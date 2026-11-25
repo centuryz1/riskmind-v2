@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RiskMind · 代码与分析助手</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231f6b54'/%3E%3Ctext x='16' y='22' font-family='Arial' font-size='16' font-weight='bold' fill='white' text-anchor='middle'%3ER%3C/text%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <!-- Shared RiskMind UI SVG symbols -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <filter id="vzoomWhiteCut" color-interpolation-filters="sRGB" x="-5%" y="-5%" width="110%" height="110%">
+        <feColorMatrix type="matrix" values="1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 -.8 -.8 -.8 0 2.4"/>
+      </filter>
+      <symbol id="ic-panel" viewBox="0 0 24 24">
+        <rect x="3" y="4" width="18" height="16" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.6"/>
+        <line x1="15" y1="4" x2="15" y2="20" stroke="currentColor" stroke-width="1.6"/>
+      </symbol>
+      <symbol id="ic-sidebar" viewBox="0 0 24 24">
+        <rect x="3" y="4" width="18" height="16" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.6"/>
+        <line x1="9" y1="4" x2="9" y2="20" stroke="currentColor" stroke-width="1.6"/>
+      </symbol>
+      <symbol id="ic-plus" viewBox="0 0 24 24">
+        <line x1="12" y1="5" x2="12" y2="19" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+        <line x1="5" y1="12" x2="19" y2="12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+      </symbol>
+      <symbol id="ic-arrow-up" viewBox="0 0 24 24">
+        <line x1="12" y1="19" x2="12" y2="5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+        <polyline points="6 11 12 5 18 11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      </symbol>
+      <symbol id="ic-download" viewBox="0 0 24 24">
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+        <polyline points="7 10 12 15 17 10" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+        <line x1="12" y1="15" x2="12" y2="3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+      </symbol>
+      <symbol id="ic-branch" viewBox="0 0 24 24">
+        <circle cx="6" cy="6" r="2.2" fill="none" stroke="currentColor" stroke-width="1.7"/>
+        <circle cx="18" cy="6" r="2.2" fill="none" stroke="currentColor" stroke-width="1.7"/>
+        <circle cx="6" cy="18" r="2.2" fill="none" stroke="currentColor" stroke-width="1.7"/>
+        <path d="M6 8.2v7.6M18 8.2c0 4-4 4-12 5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+      </symbol>
+      <symbol id="ic-settings" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="3.1" fill="none" stroke="currentColor" stroke-width="1.7"/>
+        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/>
+      </symbol>
+      <symbol id="ic-database" viewBox="0 0 24 24">
+        <ellipse cx="12" cy="5.5" rx="7.5" ry="3" fill="none" stroke="currentColor" stroke-width="1.65"/>
+        <path d="M4.5 5.5v6.5c0 1.66 3.36 3 7.5 3s7.5-1.34 7.5-3V5.5" fill="none" stroke="currentColor" stroke-width="1.65"/>
+        <path d="M4.5 12v6.5c0 1.66 3.36 3 7.5 3s7.5-1.34 7.5-3V12" fill="none" stroke="currentColor" stroke-width="1.65"/>
+      </symbol>
+      <symbol id="ic-pool" viewBox="0 0 24 24">
+        <path d="M9.2 6.2h10.6M9.2 12h10.6M9.2 17.8h10.6" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/>
+        <circle cx="4.8" cy="6.2" r="1.2" fill="currentColor"/>
+        <circle cx="4.8" cy="12" r="1.2" fill="currentColor"/>
+        <circle cx="4.8" cy="17.8" r="1.2" fill="currentColor"/>
+      </symbol>
+      <symbol id="ic-algo" viewBox="0 0 24 24">
+        <rect x="9" y="3" width="6" height="5" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.65"/>
+        <path d="M12 8v4M6 16v-4h12v4" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/>
+        <rect x="3" y="16" width="6" height="5" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.65"/>
+        <rect x="15" y="16" width="6" height="5" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.65"/>
+      </symbol>
+      <symbol id="ic-sample" viewBox="0 0 24 24">
+        <ellipse cx="12" cy="6.4" rx="6.6" ry="2.6" fill="none" stroke="currentColor" stroke-width="1.65"/>
+        <path d="M5.4 6.4v11.2c0 1.4 3 2.6 6.6 2.6s6.6-1.2 6.6-2.6V6.4" fill="none" stroke="currentColor" stroke-width="1.65"/>
+        <path d="M5.4 12c0 1.4 3 2.6 6.6 2.6s6.6-1.2 6.6-2.6" fill="none" stroke="currentColor" stroke-width="1.65"/>
+      </symbol>
+      <symbol id="ic-ref" viewBox="0 0 24 24">
+        <path d="M13.6 3.6H7.2A1.6 1.6 0 0 0 5.6 5.2v13.6A1.6 1.6 0 0 0 7.2 20.4h9.6a1.6 1.6 0 0 0 1.6-1.6V8.4z" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round"/>
+        <path d="M13.6 3.6v4.8h4.8M9 13h6M9 16.4h4" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/>
+      </symbol>
+      <symbol id="ic-know" viewBox="0 0 24 24">
+        <path d="M4 5.6A1.6 1.6 0 0 1 5.6 4h4.2A2.2 2.2 0 0 1 12 6.2 2.2 2.2 0 0 1 14.2 4h4.2A1.6 1.6 0 0 1 20 5.6v11.8A1.6 1.6 0 0 1 18.4 19h-4.6A1.8 1.8 0 0 0 12 20.4 1.8 1.8 0 0 0 10.2 19H5.6A1.6 1.6 0 0 1 4 17.4z" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round"/>
+        <path d="M12 6.2v14.2" fill="none" stroke="currentColor" stroke-width="1.65"/>
+      </symbol>
+    </defs>
+  </svg>
+
+  <div class="app-shell" id="appShell">
+    <!-- Left Sidebar (Quiet RiskMind Rail) -->
+    <aside class="sidebar" id="sidebar" aria-label="项目导航">
+      <div class="sidebar-head">
+        <div class="brand">
+          <div class="brand-copy">
+            <b>RiskMind</b>
+            <small>代码与分析助手</small>
+          </div>
+        </div>
+        <button id="newCaseBtn" class="compose-btn" type="button">
+          <svg width="15" height="15" viewBox="0 0 24 24"><use href="#ic-plus"/></svg>
+          <span>新建项目</span>
+        </button>
+      </div>
+
+      <div class="sidebar-scroll">
+
+
+        <div class="rail-label">
+          <span>我的项目</span>
+          <span id="projectCount" class="rail-count">0</span>
+        </div>
+        <div id="caseList" class="project-list"></div>
+
+        <div id="branchSection" class="branch-wrap" hidden>
+          <div class="rail-label"><span>对话分支</span></div>
+          <div id="branchList" class="branch-list"></div>
+        </div>
+      </div>
+
+      <div class="sidebar-foot">
+        <div class="env-vendor">
+          <svg class="vendor-mark" viewBox="171 90 300 273" role="img" aria-label="微众信科">
+            <image href="/assets/vzoom-company-logo.jpg" x="0" y="0" width="640" height="640" filter="url(#vzoomWhiteCut)"/>
+          </svg>
+          <div class="vendor-word">
+            <span>微众信科</span>
+            <small>VZOOM CREDITTECH</small>
+          </div>
+        </div>
+        <button id="settingsBtn" class="settings-btn" type="button" title="设置" aria-label="打开设置">
+          <svg width="17" height="17" viewBox="0 0 24 24"><use href="#ic-settings"/></svg>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Area: Context Header + Centered White Conversation + Optional Right Drawer -->
+    <div class="workspace-main">
+      <header class="context-bar">
+        <div class="context-left">
+          <button id="sidebarToggleBtn" class="icon-btn" type="button" title="收起或展开侧栏 (Ctrl+B)" aria-label="切换侧栏">
+            <svg width="18" height="18" viewBox="0 0 24 24"><use href="#ic-sidebar"/></svg>
+          </button>
+          <div class="crumbs">
+            <span class="crumb-root">RiskMind</span>
+            <span class="crumb-sep">/</span>
+            <strong id="activeCaseTitle" class="crumb-current">新对话</strong>
+          </div>
+          <span id="phasePill" class="status-pill" hidden></span>
+          <span id="isolationPill" class="status-pill is-safe" hidden></span>
+        </div>
+
+        <div class="context-right">
+
+
+          <button id="caseDataBtn" class="ghost-btn" type="button" hidden title="查看和管理项目文件">
+            <svg width="14" height="14" viewBox="0 0 24 24"><use href="#ic-database"/></svg>
+            <span>项目文件</span>
+            <span id="caseDataBadge" class="count-dot" hidden></span>
+          </button>
+          <button id="exportNbBtn" class="ghost-btn" type="button" hidden title="导出可复现的 Jupyter Notebook">
+            <svg width="14" height="14" viewBox="0 0 24 24"><use href="#ic-download"/></svg>
+            <span>导出代码</span>
+          </button>
+          <button id="drawerToggleBtn" class="ghost-btn" type="button" title="展开或收起右侧成果画布">
+            <svg width="15" height="15" viewBox="0 0 24 24"><use href="#ic-panel"/></svg>
+            <span>成果画布</span>
+            <span id="artifactTotalBadge" class="count-dot" hidden>0</span>
+          </button>
+        </div>
+      </header>
+
+      <div class="workspace-body" id="workspaceBody">
+        <!-- Center Conversation Canvas -->
+        <section class="conversation-col" id="chatDropZone">
+          <div id="chatDropOverlay" class="chat-drop-overlay" hidden aria-hidden="true">
+            <span>拖入图片或文件</span>
+          </div>
+          <div id="chatStream" class="conversation-scroll">
+            <!-- Welcome view rendered dynamically when no messages -->
+          </div>
+
+
+
+          <!-- Floating Claude/ChatGPT-style Composer -->
+          <div class="composer-dock">
+            <div class="composer-inner">
+              <div class="ask-dock" id="askDock" hidden></div>
+              <div class="composer-box">
+                <div id="chatAttachmentDrafts" class="attachment-drafts" aria-label="待发送附件" hidden></div>
+                <input id="chatAttachmentInput" type="file" multiple accept=".png,.jpg,.jpeg,.webp,.gif,.csv,.tsv,.txt,.xlsx,.xlsm,.xls,.parquet,.json,.csv.gz,.tsv.gz,.pdf,.docx,.pptx" hidden />
+                <textarea
+                  id="chatInput"
+                  rows="2"
+                  aria-label="消息"
+                  aria-describedby="chatComposerFeedback"
+                  placeholder="发消息，或拖入图片和数据文件…"
+                ></textarea>
+                <div id="chatComposerFeedback" class="composer-feedback" role="status" aria-live="polite" hidden></div>
+                <div class="composer-bar">
+                  <div class="composer-bar-left">
+                    <div class="composer-add">
+                      <button id="composerNewBtn" class="composer-plus-btn" type="button" title="添加附件" aria-label="添加附件或管理项目文件" aria-haspopup="menu" aria-expanded="false" aria-controls="composerAddMenu">
+                        <svg width="16" height="16" viewBox="0 0 24 24"><use href="#ic-plus"/></svg>
+                      </button>
+                      <div id="composerAddMenu" class="composer-add-menu" role="menu" hidden>
+                        <button id="attachChatFilesBtn" type="button" role="menuitem"><svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-plus"/></svg>添加图片或文件</button>
+                        <button id="manageProjectDataBtn" type="button" role="menuitem"><svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-database"/></svg>项目文件</button>
+                      </div>
+                    </div>
+                    <select id="modelSelect" class="model-select" title="切换模型"></select>
+                    <span id="streamStatus" class="stream-status" hidden><i class="pulse-dot"></i>正在思考与分析…</span>
+                  </div>
+                  <div class="composer-bar-right">
+                    <span class="enter-hint">Enter 发送 · Shift+Enter 换行</span>
+                    <button id="abortBtn" class="stop-btn" type="button" hidden title="暂停" aria-label="暂停当前任务">■</button>
+                    <button id="resumeAgentBtn" class="ghost-btn sm" type="button" hidden>继续</button>
+                    <details id="agentControlMenu" class="agent-control-menu" hidden>
+                      <summary class="icon-btn" aria-label="更多任务操作" title="更多任务操作">⋯</summary>
+                      <div><button id="cancelAgentBtn" type="button">取消任务</button></div>
+                    </details>
+                    <button id="sendBtn" class="send-btn" type="button" title="发送消息" aria-label="发送消息">
+                      <svg width="16" height="16" viewBox="0 0 24 24"><use href="#ic-arrow-up"/></svg>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Slide-over Right Artifact Canvas (Closed by default until opened or artifacts arrive) -->
+        <aside class="artifact-drawer" id="artifactDrawer" hidden>
+          <div class="drawer-head">
+            <div class="drawer-tabs" role="tablist">
+              <button class="dtab active" data-tab="charts" type="button">图表 <span id="tabCountCharts" class="dtab-n">0</span></button>
+              <button class="dtab" data-tab="experiments" type="button">文件 <span id="tabCountExps" class="dtab-n">0</span></button>
+              <button class="dtab" data-tab="code" type="button">运行记录 <span id="tabCountCells" class="dtab-n">0</span></button>
+              <button class="dtab" data-tab="delivery" type="button">成果</button>
+            </div>
+            <button id="drawerCloseBtn" class="icon-btn" type="button" title="收起画布">✕</button>
+          </div>
+
+
+          <div class="drawer-body">
+            <div id="tab-charts" class="dpanel active"></div>
+            <div id="tab-experiments" class="dpanel"></div>
+            <div id="tab-code" class="dpanel"></div>
+            <div id="tab-delivery" class="dpanel"></div>
+          </div>
+        </aside>
+      </div>
+
+
+
+    </div>
+  </div>
+
+  <!-- New Project Modal -->
+  <div id="newCaseModal" class="modal-backdrop" hidden>
+    <div class="modal-card">
+      <div class="modal-head"><div><h3>新建项目</h3><p class="modal-sub">从一个目标开始，按需添加文件和专属能力</p></div><button id="closeModalBtn" class="icon-btn" type="button" aria-label="关闭新建项目">✕</button></div>
+      <div class="seg-tabs cols-2"><button class="stab new-tab active" data-mtab="blank" type="button">空白项目</button><button class="stab new-tab" data-mtab="upload" type="button">添加文件</button></div>
+      <form id="newCaseForm" class="modal-form">
+        <div id="mtab-blank" class="mpanel new-panel active"></div>
+        <div id="mtab-upload" class="mpanel new-panel">
+          <label class="field"><span>输入表格（可选）</span><input type="file" id="datasetFileInput" accept=".csv,.tsv,.xlsx,.xlsm,.xls,.parquet,.json,.gz" /></label>
+          <label class="field"><span>数据字典（可选）</span><input type="file" id="dictFileInput" accept=".csv,.tsv,.xlsx,.xlsm,.xls,.parquet,.json" /></label>
+          <label class="field"><span>其他文件（可多选）</span><input type="file" id="rawFilesInput" multiple /></label>
+        </div>
+        <label class="field"><span>项目名称（可选）</span><input type="text" id="caseIdInput" placeholder="例如：客户数据分析" /></label>
+        <label class="field"><span>项目目标（可选）</span><textarea id="goalInput" rows="2" placeholder="描述想完成的代码任务或分析问题…"></textarea></label>
+        <fieldset id="capabilitySection" class="capability-section" hidden><legend>专属能力（可选）</legend><div id="capabilityPicker" class="capability-picker"></div></fieldset>
+        <div id="createCaseError" class="error-banner" hidden></div>
+        <div class="modal-foot"><button type="button" id="cancelModalBtn" class="ghost-btn">取消</button><button type="submit" id="submitCaseBtn" class="pri-btn">创建项目</button></div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Project Files Modal -->
+  <div id="caseDataModal" class="modal-backdrop" hidden>
+    <div class="modal-card is-wide">
+      <div class="modal-head"><div><h3>项目文件</h3><p class="modal-sub">查看输入、上传文件或更新数据字典</p></div><button id="closeDataModalBtn" class="icon-btn" type="button" aria-label="关闭项目文件">✕</button></div>
+      <div id="caseDataStatus" class="data-status-bar"></div>
+      <div class="seg-tabs cols-3"><button class="stab data-tab active" data-dtab="dataset" type="button">输入表格</button><button class="stab data-tab" data-dtab="dictionary" type="button">数据字典</button><button class="stab data-tab" data-dtab="raw" type="button">其他文件</button></div>
+      <div class="modal-form">
+        <div id="dtab-dataset" class="mpanel data-panel active">
+          <div id="currentDatasetInfo"></div>
+          <div id="datasetUploadSection" class="set-section"><div class="set-sec-title">上传或替换输入表格</div>
+            <label class="field"><span>表格文件</span><input type="file" id="attachDatasetInput" accept=".csv,.tsv,.xlsx,.xlsm,.xls,.parquet,.json,.gz" /></label>
+            <label class="field"><span>数据字典（可选）</span><input type="file" id="attachDatasetDictInput" accept=".csv,.tsv,.xlsx,.xlsm,.xls,.parquet,.json" /></label>
+            <div class="inline-actions"><button type="button" id="uploadDatasetBtn" class="pri-btn sm">上传表格</button></div>
+          </div>
+          <div id="scratchLockSection" class="set-section"><div class="set-sec-title">从项目中选择表格</div><div id="scratchTablesList"></div></div>
+        </div>
+        <div id="dtab-dictionary" class="mpanel data-panel"><div id="currentDictInfo"></div>
+          <div id="dictionaryUploadSection" class="set-section"><label class="field"><span>上传或更新数据字典</span><input type="file" id="attachDictOnlyInput" accept=".csv,.tsv,.xlsx,.xlsm,.xls,.parquet,.json" /></label>
+            <div class="inline-actions"><button type="button" id="uploadDictBtn" class="pri-btn sm">上传字典</button></div>
+          </div>
+        </div>
+        <div id="dtab-raw" class="mpanel data-panel">
+          <div id="rawUploadSection" class="set-section"><label class="field"><span>添加文件（可多选）</span><input type="file" id="uploadRawFilesInput" multiple /></label>
+            <div class="inline-actions"><button type="button" id="uploadRawBtn" class="pri-btn sm">上传文件</button><button type="button" id="askJoinRawBtn" class="ghost-btn sm" hidden>让助手分析</button></div>
+          </div><div id="rawFilesList"></div>
+        </div>
+        <div id="caseDataError" class="error-banner" hidden></div><div id="caseDataSuccess" class="save-hint" hidden></div>
+        <div class="modal-foot"><button type="button" id="closeDataModalFootBtn" class="ghost-btn">关闭</button></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings Modal -->
+  <div id="settingsModal" class="modal-backdrop" hidden>
+    <div class="modal-card is-wide">
+      <div class="modal-head"><div><h3>设置</h3><p class="modal-sub">对话偏好与运行环境</p></div><button id="closeSettingsBtn" class="icon-btn" type="button" aria-label="关闭设置">✕</button></div>
+      <div class="seg-tabs cols-2"><button class="stab set-tab active" data-stab="general" type="button">对话偏好</button><button class="stab set-tab" data-stab="about" type="button">运行环境</button></div>
+      <form id="settingsForm" class="modal-form">
+        <div id="stab-general" class="mpanel set-panel active">
+          <label class="field"><span>你的称呼</span><input type="text" id="setUserName" maxlength="24" /></label>
+          <div class="set-grid-2"><label class="field"><span>默认对话模型</span><select id="setDefaultModel"></select></label><label class="field"><span>回复风格</span><select id="setReportStyle"><option value="concise">简洁</option><option value="detailed">详细</option></select></label></div>
+          <label class="toggle-row"><div><strong>自动展开成果画布</strong><small>生成图表或文件时展开右侧画布</small></div><input type="checkbox" id="setAutoOpenDrawer" class="toggle-input" checked /></label>
+        </div>
+        <div id="stab-about" class="mpanel set-panel"><div id="settingsAboutBody" class="about-list"></div></div>
+        <div id="settingsError" class="error-banner" hidden></div>
+        <div class="modal-foot is-split"><div><span id="settingsSavedHint" class="save-hint" hidden>已保存</span></div><div class="modal-foot-right"><button type="button" id="cancelSettingsBtn" class="ghost-btn">关闭</button><button type="submit" id="saveSettingsBtn" class="pri-btn">保存设置</button></div></div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Chart Lightbox -->
+  <div id="lightbox" class="modal-backdrop" hidden>
+    <div class="lightbox-card">
+      <div class="lightbox-head">
+        <span id="lightboxTitle"></span>
+        <button id="closeLightboxBtn" class="icon-btn" type="button">✕</button>
+      </div>
+      <div class="lightbox-body">
+        <img id="lightboxImg" alt="图片放大预览" />
+      </div>
+    </div>
+  </div>
+
+  <script src="/chat-attachments.js"></script>
+  <script src="/agent-interactions.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>
