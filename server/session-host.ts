@@ -312,7 +312,7 @@ export class SessionHost {
 		if (!fs.existsSync(path.join(caseRoot, "case.json"))) {
 			throw new Error(`案件不存在: ${caseId}`);
 		}
-		const sessionDir = path.join(caseRoot, "scratch", "sessions");
+		const sessionDir = this.sessionDirectory(caseRoot);
 		fs.mkdirSync(sessionDir, { recursive: true });
 		const interactions = new AgentInteractionStore(caseRoot);
 
@@ -384,11 +384,7 @@ export class SessionHost {
 		};
 
 		// Resume latest session in this case if one exists, otherwise create a fresh persistent session
-		const existingFiles = fs
-			.readdirSync(sessionDir)
-			.filter((f) => f.endsWith(".jsonl") && this.compatibleSession(path.join(sessionDir, f), caseRoot))
-			.map((f) => projectPath(caseRoot, path.join("scratch/sessions", f)))
-			.sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs);
+		const existingFiles = this.listSessionFiles(caseId).filter(file => file.compatible).map(file => file.path);
 
 		const sessionManager =
 			existingFiles.length > 0
@@ -656,26 +652,43 @@ export class SessionHost {
 		return { cancelled: result.cancelled, sessionFile: managed.runtime.session.sessionFile };
 	}
 
-	async getConversationView(caseId: string) {
+	async getConversationView(caseId: string, sessionPath?: string) {
 		const root = this.caseService.caseRoot(caseId);
-		if (isLegacyProject(root)) return this.readLegacyConversation(caseId);
+		const files = this.listSessionFiles(caseId);
+		if (sessionPath !== undefined) return this.readHistoryConversation(caseId, files, this.selectHistoryFile(files, sessionPath).path);
+		if (isLegacyProject(root) || (!this.sessions.has(caseId) && files.length && !files.some(file => file.compatible))) {
+			return this.readHistoryConversation(caseId, files, files[0]?.path);
+		}
 		const managed = await this.ensureSession(caseId);
 		const session = managed.runtime.session;
 		const sm = session.sessionManager;
-		const branch = sm.getBranch();
 		const activeModel = session.model
 			? { provider: session.model.provider, id: session.model.id, name: session.model.name, input: session.model.input, supportsImages: session.model.input.includes("image") }
 			: null;
+		return {
+			readOnly: false,
+			sessionId: session.sessionId,
+			interaction: managed.interactions.view(session.sessionId),
+			isStreaming: session.isStreaming,
+			activeModel,
+			activeTools: session.getActiveToolNames(),
+			messages: this.conversationMessages(caseId, sm.getBranch()),
+			sessionFiles: this.listSessionFiles(caseId).map(file => ({ ...file, active: Boolean(session.sessionFile && path.resolve(session.sessionFile) === file.path) })),
+		};
+	}
 
+	private conversationMessages(caseId: string, branch: any[]): ConversationMessage[] {
 		const messages: ConversationMessage[] = [];
 
 		const presentation = this.attachmentService.presentationResolver(caseId);
 		for (const entry of branch) {
-			if (entry.type === "custom_message" && entry.customType === "riskmind_user_answer" && entry.display) {
-				messages.push({ entryId: entry.id, role: "user", text: String(entry.content), timestamp: entry.timestamp });
+			if (entry.type === "custom_message" && entry.display) {
+				const text = typeof entry.content === "string" ? entry.content : (Array.isArray(entry.content) ? entry.content.filter((block: any) => block.type === "text").map((block: any) => block.text).join("\n") : "");
+				messages.push({ entryId: entry.id, role: entry.customType === "riskmind_user_answer" ? "user" : "assistant", text, timestamp: entry.timestamp });
 			}
 			if (entry.type !== "message") continue;
 			const msg: any = entry.message;
+			if (!msg || typeof msg !== "object") continue;
 			if (msg.role === "user") {
 				const text =
 					typeof msg.content === "string"
@@ -731,34 +744,7 @@ export class SessionHost {
 			}
 		}
 
-		// List session files (branches/forks) in this case
-		const sessionDir = path.join(managed.caseRoot, "scratch", "sessions");
-		const sessionFiles = fs.existsSync(sessionDir)
-			? fs
-					.readdirSync(sessionDir)
-					.filter((f) => f.endsWith(".jsonl"))
-					.map((filename) => {
-						const full = path.join(sessionDir, filename);
-						return {
-							filename,
-							path: full,
-							active: session.sessionFile ? path.resolve(session.sessionFile) === path.resolve(full) : false,
-							mtime: fs.statSync(full).mtime.toISOString(),
-						};
-					})
-					.sort((a, b) => b.mtime.localeCompare(a.mtime))
-			: [];
-
-		return {
-			readOnly: false,
-			sessionId: session.sessionId,
-			interaction: managed.interactions.view(session.sessionId),
-			isStreaming: session.isStreaming,
-			activeModel,
-			activeTools: session.getActiveToolNames(),
-			messages,
-			sessionFiles,
-		};
+		return messages;
 	}
 
     private sessionRecords(file: string): any[] {
@@ -771,29 +757,40 @@ export class SessionHost {
         const profile = this.sessionRecords(file).find(entry => entry.type === "custom" && entry.customType === "generic_agent_runtime")?.data;
         return profile?.runtime_profile === GENERIC_RUNTIME_PROFILE && JSON.stringify(profile.capability_ids) === JSON.stringify(meta.capability_ids);
     }
-    private readLegacyConversation(caseId: string) {
+    private sessionDirectory(root: string): string {
+        for (const candidate of [path.join(root, "scratch"), path.join(root, "scratch/sessions")]) {
+            if (fs.lstatSync(candidate, { throwIfNoEntry: false })?.isSymbolicLink()) throw new CaseServiceError(403, "SESSION_PATH_DENIED: 会话目录不可使用链接");
+        }
+        return projectPath(root, "scratch/sessions");
+    }
+    private listSessionFiles(caseId: string) {
         const root = this.caseService.caseRoot(caseId);
-        const directory = projectPath(root, "scratch/sessions");
-        const files = fs.existsSync(directory) ? fs.readdirSync(directory).filter(file => file.endsWith(".jsonl")).map(filename => ({ filename, path: projectPath(root, `scratch/sessions/${filename}`), active: false, mtime: fs.statSync(projectPath(root, `scratch/sessions/${filename}`)).mtime.toISOString() })).sort((a,b) => b.mtime.localeCompare(a.mtime)) : [];
-        const records = files.length ? this.sessionRecords(files[0].path) : [];
+        const directory = this.sessionDirectory(root), legacy = isLegacyProject(root);
+        return fs.existsSync(directory) ? fs.readdirSync(directory, { withFileTypes: true }).filter(entry => entry.isFile() && !entry.isSymbolicLink() && entry.name.endsWith(".jsonl")).map(entry => {
+            const file = projectPath(root, `scratch/sessions/${entry.name}`);
+            const compatible = !legacy && this.compatibleSession(file, root);
+            return { filename: entry.name, path: file, active: false, compatible, readOnly: !compatible, mtime: fs.statSync(file).mtime.toISOString() };
+        }).sort((a, b) => b.mtime.localeCompare(a.mtime) || a.filename.localeCompare(b.filename)) : [];
+    }
+    private selectHistoryFile(files: ReturnType<SessionHost["listSessionFiles"]>, requested: string) {
+        const selected = files.find(file => file.path === requested || file.filename === requested);
+        if (!selected) throw new CaseServiceError(403, "SESSION_PATH_DENIED: 请选择当前项目列出的会话文件");
+        return selected;
+    }
+    private readHistoryConversation(caseId: string, files: ReturnType<SessionHost["listSessionFiles"]>, selected?: string) {
+        const records = selected ? this.sessionRecords(selected) : [];
         const entries = records.filter(entry => entry.id && entry.type !== "session"), byId = new Map(entries.map(entry => [entry.id, entry]));
         const branch: any[] = []; let leaf = entries.at(-1); const seen = new Set();
         while (leaf && !seen.has(leaf.id)) { seen.add(leaf.id); branch.unshift(leaf); leaf = byId.get(leaf.parentId); }
-        const messages: ConversationMessage[] = branch.filter(entry => entry.type === "message").map(entry => {
-            const message = entry.message, text = typeof message.content === "string" ? message.content : (message.content || []).filter((block: any) => block.type === "text").map((block: any) => block.text).join("\n");
-            return { entryId: String(entry.id), role: String(message.role), text: String(text), timestamp: String(entry.timestamp || "") };
-        });
-        return { readOnly: true, sessionId: records.find(entry => entry.type === "session")?.id || "", isStreaming: false, activeModel: null, activeTools: [] as string[], messages, sessionFiles: files, interaction: null };
+        return { readOnly: true, sessionId: records.find(entry => entry.type === "session")?.id || "", isStreaming: false, activeModel: null, activeTools: [] as string[], messages: this.conversationMessages(caseId, branch), sessionFiles: files.map(file => ({ ...file, active: file.path === selected })), interaction: null };
     }
 
 	async switchSession(caseId: string, sessionPath: string) {
+		this.caseService.assertMutable(caseId);
+		const selected = this.selectHistoryFile(this.listSessionFiles(caseId), sessionPath);
+		if (!selected.compatible) throw new CaseServiceError(409, "INCOMPATIBLE_SESSION: 此历史会话不能在当前配置下执行");
 		const managed = await this.ensureSession(caseId);
-		const sessionDir = path.join(managed.caseRoot, "scratch", "sessions");
-		const resolved = realPath(sessionPath);
-		if (!isWithin(resolved, realPath(sessionDir)) || !this.compatibleSession(resolved, managed.caseRoot)) {
-			throw new CaseServiceError(409, "INCOMPATIBLE_SESSION: 此历史会话不能在当前配置下执行");
-		}
-		const result = await managed.runtime.switchSession(resolved);
+		const result = await managed.runtime.switchSession(selected.path);
 		this.broadcast(caseId, "case_updated", { caseId });
 		return result;
 	}

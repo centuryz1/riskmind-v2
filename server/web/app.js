@@ -32,6 +32,7 @@
     activeView: "chat",
     detail: null,
     conversation: null,
+    viewedSessionPath: null,
     interaction: null,
     interactionGeneration: 0,
     sse: null,
@@ -451,6 +452,7 @@
     state.activeCaseId = caseId;
     state.detail = null;
     state.conversation = null;
+    state.viewedSessionPath = null;
     state.interaction = null;
     state.streaming = false;
     state.streamBubbleEl = null;
@@ -475,7 +477,7 @@
     if (!s) return;
     $("activeCaseTitle").textContent = s.caseId;
     $("activeCaseTitle").title = s.goal || "";
-    $("phasePill").textContent = "历史项目 · 只读";
+    $("phasePill").textContent = s.readOnly ? "历史项目 · 只读" : "历史会话 · 只读";
     $("phasePill").hidden = !isReadOnlyProject();
     $("caseDataBtn").hidden = false;
     const files = state.detail.dataFiles || {};
@@ -498,7 +500,8 @@
     if (!state.activeCaseId) return;
     const caseId = state.activeCaseId;
     const generation = state.interactionGeneration;
-    const data = await api(`/api/v2/cases/${encodeURIComponent(caseId)}`);
+    const historyQuery = state.viewedSessionPath ? `?sessionPath=${encodeURIComponent(state.viewedSessionPath)}` : "";
+    const data = await api(`/api/v2/cases/${encodeURIComponent(caseId)}${historyQuery}`);
     if (state.activeCaseId !== caseId || state.interactionGeneration !== generation || olderInteractionSnapshot(data.conversation?.interaction)) return;
     if (state.interaction && state.interaction.sessionId !== data.conversation?.sessionId) state.interactionGeneration++;
     state.detail = data.detail;
@@ -777,21 +780,42 @@
     $("branchList").innerHTML = files
       .map(
         (f, i) => `
-      <button type="button" class="branch-item ${f.active ? "active" : ""}" ${isReadOnlyProject() || f.compatible === false ? "disabled" : ""} data-path="${esc(f.path)}">
+      <button type="button" class="branch-item ${f.active ? "active" : ""}" data-path="${esc(f.path)}">
         <span>分支 ${files.length - i}</span>
-        <small>${f.active ? "当前" : ""}</small>
+        <small>${[f.active ? "当前" : "", f.readOnly || f.compatible === false || state.detail?.snapshot?.readOnly ? "只读" : ""].filter(Boolean).join(" · ")}</small>
       </button>`,
       )
       .join("");
     $("branchList").querySelectorAll(".branch-item").forEach((node) => {
       node.addEventListener("click", async () => {
-        if (executionUnavailable() || node.disabled) return;
-        await api(`/api/v2/cases/${encodeURIComponent(state.activeCaseId)}/session/switch`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ sessionPath: node.dataset.path }),
-        });
-        await reloadActiveCase();
+        const caseId = state.activeCaseId;
+        const file = files.find(item => item.path === node.dataset.path);
+        if (!caseId || !file || node.disabled) return;
+        const readOnly = state.detail?.snapshot?.readOnly || file.readOnly || file.compatible === false;
+        let generation;
+        try {
+          if (!readOnly) {
+            const switching = api(`/api/v2/cases/${encodeURIComponent(caseId)}/session/switch`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ sessionPath: file.path }),
+            });
+            generation = state.interactionGeneration;
+            await switching;
+          } else generation = ++state.interactionGeneration;
+          if (state.activeCaseId !== caseId || state.interactionGeneration !== generation) return;
+          state.viewedSessionPath = readOnly ? file.path : null;
+          state.interaction = null;
+          state.streaming = false;
+          state.streamBubbleEl = null;
+          state.streamText = "";
+          if (state.sse) { state.sse.close(); state.sse = null; }
+          await reloadActiveCase();
+          if (state.activeCaseId === caseId && state.interactionGeneration === generation && !isReadOnlyProject()) {
+            connectSse(caseId);
+            await reloadActiveCase();
+          }
+        } catch (error) { alert(error.message); }
       });
     });
   }

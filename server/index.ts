@@ -299,7 +299,7 @@ export function createRiskMindServer(config: AppConfig) {
 
 				if (rest === "" && method === "GET") {
 					const detail = caseService.getCaseDetail(caseId);
-					const conversation = await sessionHost.getConversationView(caseId);
+					const conversation = await sessionHost.getConversationView(caseId, url.searchParams.get("sessionPath") ?? undefined);
 					sendJson(res, 200, { detail, conversation });
 					return;
 				}

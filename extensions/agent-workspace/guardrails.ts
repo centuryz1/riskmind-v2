@@ -9,7 +9,7 @@ export interface GuardCheckResult { allowed: boolean; reason?: string; resolvedP
 export function realPath(raw: string): string {
 	let current = path.resolve(raw);
 	const tail: string[] = [];
-	while (!fs.existsSync(current)) {
+	while (!fs.lstatSync(current, { throwIfNoEntry: false })) {
 		const parent = path.dirname(current);
 		if (parent === current) throw new Error(`无法解析路径: ${raw}`);
 		tail.unshift(path.basename(current));
@@ -29,6 +29,15 @@ function writableRelative(root: string, target: string): boolean {
 	return parts[0] === "workspace" || (parts[0] === "scratch" && !HOST_SCRATCH.has(parts[1]));
 }
 
+function lexicalProjectRoot(root: string, target: string): string | null {
+	if (isWithin(target, root)) return root;
+	let alias: string | null = null;
+	for (let ancestor = target;; ancestor = path.dirname(ancestor)) {
+		if (path.relative(root, realPath(ancestor)) === "") alias = ancestor;
+		if (path.dirname(ancestor) === ancestor) return alias;
+	}
+}
+
 export function assertWorkspaceReadAllowed(options: WorkspaceOptions, rawPath: string): GuardCheckResult {
 	try {
 		const root = realPath(options.caseRoot);
@@ -45,7 +54,8 @@ export function assertWorkspaceWriteAllowed(options: WorkspaceOptions, rawPath: 
 		const root = realPath(options.caseRoot);
 		const lexical = path.resolve(root, rawPath);
 		const resolved = realPath(lexical);
-		if (isWithin(lexical, root) && isWithin(resolved, root) && writableRelative(root, lexical) && writableRelative(root, resolved)) {
+		const lexicalRoot = lexicalProjectRoot(root, lexical);
+		if (lexicalRoot && isWithin(resolved, root) && writableRelative(lexicalRoot, lexical) && writableRelative(root, resolved)) {
 			return { allowed: true, resolvedPath: resolved };
 		}
 	} catch { /* Invalid paths are denied. */ }

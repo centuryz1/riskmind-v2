@@ -12,18 +12,21 @@ const plain = (value: unknown) => JSON.parse(JSON.stringify(value));
 function page() {
 	const { document: parsedDocument, window: domWindow } = parseHTML(readFileSync(web("index.html"), "utf8"));
 	const document: any = parsedDocument;
-	const requests: { url: string; options: any }[] = [], streams: string[] = [], errors: string[] = [];
+	const requests: { url: string; options: any }[] = [], streams: string[] = [], closedStreams: string[] = [], errors: string[] = [];
 	const detail = { snapshot: { caseId: "project-a", goal: "分析文件", readOnly: false }, dataFiles: { rawFiles: [], scratchTables: [] }, charts: [], cells: [], artifacts: [], capabilities: [] };
+	const conversation: any = { sessionId: "session-a", messages: [], sessionFiles: [] };
+	const histories = new Map<string, any>();
 	const sandbox: Record<string, any> = {
 		console, document, URL, File, Blob, FormData, setTimeout, clearTimeout,
 		addEventListener: domWindow.addEventListener.bind(domWindow),
-		EventSource: class { constructor(url: string) { streams.push(url); } addEventListener() {} close() {} },
+		EventSource: class { url: string; constructor(url: string) { this.url = url; streams.push(url); } addEventListener() {} close() { closedStreams.push(this.url); } },
 		fetch: async (url: string, options = {}) => {
 			requests.push({ url, options });
 			if (url === "/api/v2/cases" && (options as any).method === "POST") return json({ caseId: "project-a" });
 			if (url === "/api/v2/cases") return json({ cases: [detail.snapshot] });
 			if (url === "/api/v2/settings") return json({ preferences: {} });
-			return json({ detail, conversation: { sessionId: "session-a", messages: [], sessionFiles: [] } });
+			const selected = new URL(url, "http://test.local").searchParams.get("sessionPath");
+			return json({ detail, conversation: selected ? histories.get(selected) || conversation : conversation });
 		},
 		alert: (message: string) => errors.push(message), confirm: () => true,
 	};
@@ -32,10 +35,10 @@ function page() {
 	for (const name of ["chat-attachments.js", "agent-interactions.js"]) runInNewContext(readFileSync(web(name), "utf8"), sandbox, { timeout: 5000 });
 	const source = readFileSync(web("app.js"), "utf8").replace(/  init\(\);\s*\}\)\(\);\s*$/, `
   globalThis.webTestApp = { state, attachmentDraft, questionDraft, bindStaticEvents, openNewCaseModal, renderComposerDraft, updateStreamingUI, selectCase, renderDeliveryTab, renderExperimentsTab,
-    renderCapabilities: typeof renderCapabilities === "function" ? renderCapabilities : null, sendMessage, controlAgent, forkAt };
+    renderCapabilities: typeof renderCapabilities === "function" ? renderCapabilities : null, sendMessage, controlAgent, forkAt, renderBranches, reloadActiveCase };
 })();`);
 	runInNewContext(source, sandbox, { filename: web("app.js"), timeout: 5000 });
-	return { app: sandbox.webTestApp, document, requests, streams, errors, detail, Event: domWindow.Event };
+	return { app: sandbox.webTestApp, document, requests, streams, closedStreams, errors, detail, conversation, histories, Event: domWindow.Event };
 }
 
 async function settled() { for (let i = 0; i < 12; i++) await new Promise(resolve => setImmediate(resolve)); }
@@ -104,6 +107,60 @@ describe("generic workbench", () => {
 		await ui.app.sendMessage(); await ui.app.forkAt("entry-a"); await ui.app.controlAgent("resume");
 		assert.equal(ui.requests.some(r => ["POST", "PUT", "DELETE"].includes(r.options.method)), false);
 		assert.match(ui.document.getElementById("phasePill")!.textContent || "", /历史.*只读/);
+		ui.app.attachmentDraft.dispose();
+	});
+
+	it("opens each legacy branch through read-only GET and keeps the selected history during reload", async () => {
+		const ui = page();
+		ui.detail.snapshot.readOnly = true;
+		const files = [
+			{ filename: "new.jsonl", path: "/project/scratch/sessions/new.jsonl", active: true, readOnly: true, compatible: false },
+			{ filename: "old.jsonl", path: "/project/scratch/sessions/old.jsonl", active: false, readOnly: true, compatible: false },
+		];
+		Object.assign(ui.conversation, { readOnly: true, sessionId: "new-history", messages: [{ entryId: "new", role: "user", text: "最新历史" }], sessionFiles: files });
+		ui.histories.set(files[1].path, { readOnly: true, sessionId: "old-history", messages: [{ entryId: "old", role: "user", text: "较早历史和真实回答" }], sessionFiles: files.map(file => ({ ...file, active: file.filename === "old.jsonl" })) });
+		await ui.app.selectCase("project-a");
+		const older = ui.document.querySelectorAll("#branchList .branch-item")[1] as any;
+		assert.equal(Boolean(older.disabled), false);
+		older.dispatchEvent(new ui.Event("click"));
+		await settled();
+		assert.match(ui.document.getElementById("chatStream")!.textContent || "", /较早历史和真实回答/);
+		assert.equal(ui.document.querySelector("#branchList .active")!.getAttribute("data-path"), files[1].path);
+		await ui.app.reloadActiveCase();
+		assert.match(ui.document.getElementById("chatStream")!.textContent || "", /较早历史和真实回答/);
+		assert.equal(ui.document.getElementById("sendBtn")!.disabled, true);
+		assert.deepEqual(ui.streams, []);
+		assert.equal(ui.requests.some(request => request.options.method === "POST"), false);
+		ui.app.attachmentDraft.dispose();
+	});
+
+	it("views incompatible history without execution and can return to a compatible generic session", async () => {
+		const ui = page();
+		const files = [
+			{ filename: "current.jsonl", path: "/project/scratch/sessions/current.jsonl", active: true, readOnly: false, compatible: true },
+			{ filename: "old.jsonl", path: "/project/scratch/sessions/old.jsonl", active: false, readOnly: true, compatible: false },
+		];
+		Object.assign(ui.conversation, { readOnly: false, sessionFiles: files });
+		ui.histories.set(files[1].path, { readOnly: true, sessionId: "old-history", messages: [{ entryId: "old", role: "user", text: "不兼容的历史内容" }], sessionFiles: files.map(file => ({ ...file, active: file.filename === "old.jsonl" })) });
+		await ui.app.selectCase("project-a");
+		ui.app.attachmentDraft.setText("继续通用会话");
+		const older = ui.document.querySelectorAll("#branchList .branch-item")[1] as any;
+		assert.equal(Boolean(older.disabled), false);
+		older.dispatchEvent(new ui.Event("click"));
+		await settled();
+		assert.match(ui.document.getElementById("chatStream")!.textContent || "", /不兼容的历史内容/);
+		assert.equal(ui.document.getElementById("sendBtn")!.disabled, true);
+		assert.equal(ui.closedStreams.length, 1);
+		assert.equal(ui.requests.some(request => request.options.method === "POST"), false);
+		const current = ui.document.querySelectorAll("#branchList .branch-item")[0] as any;
+		current.dispatchEvent(new ui.Event("click"));
+		await settled();
+		assert.equal(ui.document.getElementById("sendBtn")!.disabled, false, JSON.stringify({ draft: ui.app.attachmentDraft.getState(), conversation: ui.app.state.conversation, viewed: ui.app.state.viewedSessionPath, errors: ui.errors, requests: ui.requests.map(request => ({ url: request.url, method: request.options.method })) }));
+		assert.equal(ui.streams.length, 2);
+		const switched = ui.requests.find(request => request.url.endsWith("/session/switch"));
+		assert.ok(switched);
+		assert.equal(JSON.parse(switched.options.body).sessionPath, files[0].path);
+		assert.equal(ui.app.state.conversation.readOnly, false);
 		ui.app.attachmentDraft.dispose();
 	});
 

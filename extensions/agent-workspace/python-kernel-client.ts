@@ -68,6 +68,7 @@ class CaseKernelProcess {
 
 			const rl = readline.createInterface({ input: child.stdout, crlfDelay: Infinity });
 			rl.on("line", (line) => {
+				if (this.proc !== child) return;
 				const trimmed = line.trim();
 				if (!trimmed) return;
 				let msg: any;
@@ -104,6 +105,7 @@ class CaseKernelProcess {
 					readyResolved = true;
 					reject(err);
 				}
+				if (this.proc !== child) return;
 				this.failAllPending(err);
 				this.proc = null;
 				this.readyPromise = null;
@@ -117,6 +119,7 @@ class CaseKernelProcess {
 					readyResolved = true;
 					reject(err);
 				}
+				if (this.proc !== child) return;
 				this.failAllPending(err);
 				this.proc = null;
 				this.readyPromise = null;
@@ -137,6 +140,7 @@ class CaseKernelProcess {
 		const task = this.queue.then(async () => {
 			if (signal?.aborted) throw new Error("Operation aborted");
 			await this.ensureStarted();
+			if (signal?.aborted) throw new Error("Operation aborted");
 			const child = this.proc;
 			if (!child || child.killed) {
 				throw new Error("Python kernel is not running");
@@ -199,19 +203,21 @@ class CaseKernelProcess {
 	}
 
 	kill(): void {
-		if (this.proc && !this.proc.killed) {
+		const child = this.proc;
+		this.proc = null;
+		this.readyPromise = null;
+		this.failAllPending(new Error("Python kernel stopped."));
+		if (child && !child.killed) {
 			try {
-				this.proc.kill("SIGKILL");
+				child.kill("SIGKILL");
 			} catch {
 				try {
-					this.proc.kill();
+					child.kill();
 				} catch {
 					// ignore
 				}
 			}
 		}
-		this.proc = null;
-		this.readyPromise = null;
 	}
 }
 

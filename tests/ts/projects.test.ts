@@ -36,6 +36,19 @@ test("compressed input and dictionary retain provenance and actual checksums", a
 	assert.equal(detail.dataFiles.dataset!.sourceName, "source.csv.gz");
 	assert.equal(detail.dataFiles.dictionary!.sha256, sha(dict));
 });
+
+test("failed multi-input preparation removes its successfully decompressed temporary file", async () => {
+	const source = path.join(root, "prepare-failure.csv.gz");
+	fs.writeFileSync(source, zlib.gzipSync(Buffer.from("x\n1\n")));
+	const dictionary = path.join(root, "broken-dictionary.csv.gz");
+	const compressed = zlib.gzipSync(crypto.randomBytes(512 * 1024));
+	compressed[compressed.length - 8] ^= 0x80;
+	fs.writeFileSync(dictionary, compressed);
+	const before = fs.readdirSync(config.uploadsRoot).sort();
+	await assert.rejects(cases.createCase({ caseId: "prepare-failure", datasetPath: source, dictionaryPath: dictionary }), /解压失败/);
+	assert.deepEqual(fs.readdirSync(config.uploadsRoot).sort(), before);
+	assert.equal(fs.existsSync(cases.caseRoot("prepare-failure")), false);
+});
 test("input replacement keeps versions and never deletes business decisions", async () => {
 	const id = "versions"; await cases.createCase({ caseId: id });
 	const project = cases.caseRoot(id);

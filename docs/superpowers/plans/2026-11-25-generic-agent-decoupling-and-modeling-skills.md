@@ -6,7 +6,7 @@
 
 **Architecture:** 保留 Pi 会话和通用交互，提取独立的工作区工具、Python 执行、项目存储和成果视图。能力清单只声明 Skill 和资源，项目按 ID 显式启用；算法、预处理与建模校验放在能力目录中。
 
-**Tech Stack:** Pi 1.6.0、Node.js ≥ 22.19.0、TypeScript、Python、pandas、NumPy、matplotlib；示例额外使用 scikit-learn 和 XGBoost。
+**Tech Stack:** Pi 1.6.0、Node.js ≥ 24.15.0、TypeScript、Python、pandas、NumPy、matplotlib；示例额外使用 scikit-learn 和 XGBoost。
 
 **Spec:** `C:/Users/century/Desktop/abwang/riskmind_v2/docs/superpowers/specs/2026-11-25-generic-agent-decoupling-design.md`，含本轮评分卡与 XGBoost 补充范围。
 
@@ -14,7 +14,7 @@
 
 ## Global Constraints
 
-- 继续使用 Pi 1.6.0；Node.js ≥ 22.19.0。
+- 继续使用 Pi 1.6.0；保留的遥测插件要求 Node.js ≥ 24.15.0。
 - 不删除相邻 `model_agent_v1`、`riskmind_expert`、现有业务数据、模型产物或会话历史。
 - 核心代码不导入旧建模扩展、CLI runner 或 v1 资产桥接。
 - 本次执行能力范围仍为持久 Python 与项目文件操作；现有外部子进程限制继续生效。

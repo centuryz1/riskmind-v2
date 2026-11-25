@@ -6,6 +6,7 @@ import sys
 from pathlib import Path
 
 import pandas as pd
+import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 WORKER = ROOT / "python_worker/project_kernel.py"
@@ -95,3 +96,48 @@ def test_captures_chart_and_exports_actual_generic_notebook(tmp_path):
     notebook = module.build_notebook(root)
     assert any("plt.plot" in "".join(cell["source"]) for cell in notebook["cells"])
     assert any(output.get("data", {}).get("image/png") for cell in notebook["cells"] for output in cell.get("outputs", []))
+
+
+@pytest.mark.parametrize("filename", ["data.json", "chinese.csv"])
+def test_exported_notebook_reexecutes_supported_tables_like_the_worker(tmp_path, filename):
+    root = project(tmp_path)
+    if filename.endswith(".json"):
+        (root / "inputs" / filename).write_text('[{"x":1,"name":"甲"},{"x":2,"name":"乙"}]', encoding="utf8")
+    else:
+        (root / "inputs" / filename).write_bytes("x,name\n1,甲\n2,乙\n".encode("gb18030"))
+    code = f"int(load_table('inputs/{filename}')['x'].sum())"
+    result = run(root, [code])[0]
+    assert result["ok"], result["error"]
+    assert result["result"] == "3"
+    source = ROOT / "python_worker/project_notebook_export.py"
+    spec = importlib.util.spec_from_file_location("generic_notebook_replay", source)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    notebook = module.build_notebook(root)
+    codes = ["".join(cell["source"]) for cell in notebook["cells"] if cell["cell_type"] == "code"]
+    assert codes[1] == code
+    namespace = {}
+    exec(codes[0], namespace)
+    assert eval(codes[1], namespace) == 3
+
+
+def test_absolute_project_alias_writes_preserve_host_and_input_protection(tmp_path):
+    root = project(tmp_path)
+    alias = tmp_path / "alias"
+    def junction(target, link):
+        if sys.platform == "win32":
+            import _winapi
+            _winapi.CreateJunction(str(target), str(link))
+        else:
+            link.symlink_to(target, target_is_directory=True)
+    junction(root, alias)
+    junction(root / "workspace", root / "inputs/writable-link")
+    junction(root, root / "inputs/project-link")
+    junction(root / "runtime", root / "workspace/host-link")
+    targets = ["workspace/result.txt", "inputs/writable-link/forged.txt", "inputs/project-link/workspace/forged.txt", "workspace/host-link/forged.json", "scratch/sessions/forged.jsonl"]
+    results = run(alias, [f"Path({str(alias / name)!r}).write_text('42')" for name in targets])
+    assert results[0]["ok"], results[0]["error"]
+    assert (root / "workspace/result.txt").read_text() == "42"
+    assert all(not r["ok"] and "PermissionError" in r["error"] for r in results[1:])
+    assert not (root / "workspace/forged.txt").exists()
+    assert not (root / "runtime/forged.json").exists()

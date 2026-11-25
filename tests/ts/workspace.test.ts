@@ -45,6 +45,37 @@ test("directory links cannot escape project or resource boundaries", async () =>
   assert.equal(g.assertWorkspaceWriteAllowed(options, "workspace/escaped/result.md").allowed, false);
   assert.equal(g.assertWorkspaceReadAllowed(options, path.join(resources, "escaped/secret.csv")).allowed, false);
 });
+
+test("absolute project junction aliases preserve writable and protected path semantics", async () => {
+  const g = await guards();
+  const alias = path.join(root, "project-alias");
+  fs.symlinkSync(project, alias, "junction");
+  fs.mkdirSync(path.join(project, "runtime"), { recursive: true });
+  fs.symlinkSync(path.join(project, "workspace"), path.join(project, "inputs/writable-link"), "junction");
+  fs.symlinkSync(project, path.join(project, "inputs/project-link"), "junction");
+  fs.symlinkSync(path.join(project, "runtime"), path.join(project, "workspace/host-link"), "junction");
+  for (const aliased of [options, { ...options, caseRoot: alias }]) {
+  for (const file of ["workspace/src/alias.py", "scratch/notes.txt"]) {
+    const checked = g.assertWorkspaceWriteAllowed(aliased, path.join(alias, file));
+    assert.equal(checked.allowed, true, file);
+    fs.mkdirSync(path.dirname(checked.resolvedPath), { recursive: true });
+    fs.writeFileSync(checked.resolvedPath, "alias-result");
+    assert.equal(fs.readFileSync(path.join(project, file), "utf8"), "alias-result");
+  }
+  for (const file of ["inputs/dataset.csv", "inputs/writable-link/forged.txt", "inputs/project-link/workspace/forged.txt", "runtime/state.json", "scratch/sessions/forged.jsonl", "workspace/host-link/state.json"]) {
+    assert.equal(g.assertWorkspaceWriteAllowed(aliased, path.join(alias, file)).allowed, false, file);
+  }
+  }
+});
+
+test("dangling directory links are denied before an output path is authorized", async () => {
+  const g = await guards();
+  const missing = path.join(other, "not-created");
+  fs.symlinkSync(missing, path.join(project, "workspace/dangling"), "junction");
+  assert.equal(g.assertWorkspaceWriteAllowed(options, "workspace/dangling/result.txt").allowed, false);
+  assert.equal(g.assertWorkspaceReadAllowed(options, "workspace/dangling/result.txt").allowed, false);
+  assert.equal(fs.existsSync(missing), false);
+});
 test("sensitive output is redacted and long output is retained outside writable records", async () => {
   const g = await guards();
   const output = g.sanitizeToolOutput("13812345678 11010119900101123X\n" + "row\n".repeat(250), project, "python_exec");

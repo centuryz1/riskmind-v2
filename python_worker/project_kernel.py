@@ -26,6 +26,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+from project_tables import read_project_table
 
 plt.rcParams["font.sans-serif"] = ["Microsoft YaHei", "SimHei", "DejaVu Sans"]
 plt.rcParams["axes.unicode_minus"] = False
@@ -72,12 +73,23 @@ class WorkspaceGuard:
         p = self.resolve(raw)
         if p is None:
             return
-        # Check lexical path as well so aliases cannot make inputs writable.
+        # Keep the outer project alias so links below inputs cannot grant writes.
         lexical = Path(os.path.abspath(os.fsdecode(os.fspath(raw))))
-        for candidate in (p, lexical):
-            if not under(candidate, self.root):
+        lexical_root = self.root if under(lexical, self.root) else None
+        if lexical_root is None:
+            ancestor = lexical
+            while True:
+                if ancestor.resolve() == self.root:
+                    lexical_root = ancestor
+                if ancestor.parent == ancestor:
+                    break
+                ancestor = ancestor.parent
+        if lexical_root is None:
+            raise PermissionError(f"WORKSPACE_WRITE_DENIED: {p}")
+        for candidate, root in ((p, self.root), (lexical, lexical_root)):
+            if not under(candidate, root):
                 raise PermissionError(f"WORKSPACE_WRITE_DENIED: {p}")
-            parts = candidate.relative_to(self.root).parts
+            parts = candidate.relative_to(root).parts
             top = parts[0].lower() if parts else ""
             second = parts[1].lower() if len(parts) > 1 else ""
             if top not in {"workspace", "scratch"} or (top == "scratch" and second in self.HOST_SCRATCH):
@@ -164,20 +176,7 @@ class ProjectKernel:
         if not p.is_absolute():
             p = self.root / p
         self.guard.read(p)
-        name = p.name.lower()
-        if p.suffix.lower() == ".parquet":
-            return pd.read_parquet(p)
-        if p.suffix.lower() in {".xlsx", ".xls", ".xlsm"}:
-            return pd.read_excel(p)
-        if p.suffix.lower() == ".json":
-            return pd.read_json(p)
-        sep = "\t" if name.endswith((".tsv", ".tsv.gz")) else ","
-        for encoding in ("utf-8-sig", "gb18030"):
-            try:
-                return pd.read_csv(p, sep=sep, encoding=encoding, low_memory=False)
-            except UnicodeDecodeError:
-                continue
-        raise ValueError(f"无法解码表格: {p.name}")
+        return read_project_table(p)
 
     def load_dictionary(self):
         files = sorted(p for p in (self.root / "inputs").glob("dictionary*") if p.is_file())

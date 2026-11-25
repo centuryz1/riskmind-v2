@@ -84,12 +84,20 @@ export class CaseService {
     async createCase(input: { caseId?: string; goal?: string; datasetPath?: string; datasetOriginalName?: string; dictionaryPath?: string; dictionaryOriginalName?: string; rawFiles?: FileInputSpec[]; label?: string; capabilityIds?: string[] }): Promise<{ caseId: string }> {
         const enabled = resolveCapabilities(discoverCapabilities(this.config.capabilityDir), input.capabilityIds ?? []);
         const stem = sanitizeCaseId(input.caseId || `project-${Date.now()}`);
-        let caseId = stem, suffix = 1;
-        while (fs.existsSync(this.caseRoot(caseId))) caseId = `${stem}-${++suffix}`;
-        const root = this.caseRoot(caseId);
-        const prepared = await Promise.all([input.datasetPath ? this.prepare(input.datasetPath, input.datasetOriginalName) : null, input.dictionaryPath ? this.prepare(input.dictionaryPath, input.dictionaryOriginalName) : null]);
+        const preparation = await Promise.allSettled([input.datasetPath ? this.prepare(input.datasetPath, input.datasetOriginalName) : null, input.dictionaryPath ? this.prepare(input.dictionaryPath, input.dictionaryOriginalName) : null]);
+        const prepared = preparation.map(result => result.status === "fulfilled" ? result.value : null);
         try {
+            for (const result of preparation) if (result.status === "rejected") throw result.reason;
             for (const raw of input.rawFiles ?? []) if (!fs.existsSync(raw.path) || !fs.statSync(raw.path).isFile()) throw new CaseServiceError(400, "原始文件不存在");
+            let caseId = stem, suffix = 1, root = this.caseRoot(caseId);
+            for (;;) {
+                try { fs.mkdirSync(root); break; }
+                catch (error) {
+                    if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+                    caseId = `${stem}-${++suffix}`;
+                    root = this.caseRoot(caseId);
+                }
+            }
             for (const dir of ["inputs/raw", "workspace", "scratch/charts", "scratch/sessions", "runtime", "manifests", "requests"]) fs.mkdirSync(projectPath(root, dir), { recursive: true });
             const meta: ProjectMetadata = { schema_version: "2.0", case_id: caseId, runtime_profile: GENERIC_RUNTIME_PROFILE, goal: input.goal?.trim() || "通用代码与数据分析", created_at: new Date().toISOString(), capability_ids: enabled.items.map(item => item.id) };
             writeJson(projectPath(root, "case.json"), meta);
