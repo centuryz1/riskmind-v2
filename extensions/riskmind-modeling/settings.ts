@@ -1,0 +1,322 @@
+import * as fs from "node:fs";
+import * as path from "node:path";
+
+export type ReportStyle = "concise" | "detailed";
+export type SplitMethod = "time" | "random";
+export type ModelingPresetId = "standard" | "sme" | "consumer" | "custom";
+
+export interface UserPreferences {
+	userName: string;
+	defaultModel: string; // "provider/modelId" or ""
+	reportStyle: ReportStyle;
+	autoOpenDrawer: boolean;
+}
+
+export interface ModelingRuleSettings {
+	splitMethod: SplitMethod;
+	validationRatio: number; // e.g. 0.2
+	folds: number; // e.g. 5
+	minIv: number; // e.g. 0.02
+	maxMissingRate: number; // e.g. 0.95
+	correlationThreshold: number; // e.g. 0.85
+	maxFeatures: number; // e.g. 30
+	baseScore: number; // e.g. 600
+	goodBadOdds: number; // e.g. 20
+	pdo: number; // e.g. 20
+	minAuc: number; // e.g. 0.60
+	minKs: number; // e.g. 0.20
+	psiMonitor: number; // e.g. 0.10
+}
+
+export interface PersistedSettings {
+	preferences: UserPreferences;
+	modelingPreset: ModelingPresetId;
+	modeling: ModelingRuleSettings;
+}
+
+export const DEFAULT_PREFERENCES: UserPreferences = {
+	userName: "",
+	defaultModel: "",
+	reportStyle: "concise",
+	autoOpenDrawer: true,
+};
+
+export const MODELING_PRESETS: Record<Exclude<ModelingPresetId, "custom">, ModelingRuleSettings> = {
+	standard: {
+		splitMethod: "time",
+		validationRatio: 0.2,
+		folds: 5,
+		minIv: 0.02,
+		maxMissingRate: 0.95,
+		correlationThreshold: 0.85,
+		maxFeatures: 30,
+		baseScore: 600,
+		goodBadOdds: 20,
+		pdo: 20,
+		minAuc: 0.6,
+		minKs: 0.2,
+		psiMonitor: 0.1,
+	},
+	sme: {
+		splitMethod: "time",
+		validationRatio: 0.2,
+		folds: 5,
+		minIv: 0.01,
+		maxMissingRate: 0.98,
+		correlationThreshold: 0.9,
+		maxFeatures: 35,
+		baseScore: 600,
+		goodBadOdds: 20,
+		pdo: 20,
+		minAuc: 0.58,
+		minKs: 0.18,
+		psiMonitor: 0.12,
+	},
+	consumer: {
+		splitMethod: "time",
+		validationRatio: 0.2,
+		folds: 5,
+		minIv: 0.05,
+		maxMissingRate: 0.85,
+		correlationThreshold: 0.8,
+		maxFeatures: 20,
+		baseScore: 600,
+		goodBadOdds: 20,
+		pdo: 20,
+		minAuc: 0.65,
+		minKs: 0.25,
+		psiMonitor: 0.1,
+	},
+};
+
+export const DEFAULT_MODELING_RULES: ModelingRuleSettings = { ...MODELING_PRESETS.standard };
+
+function clampNum(val: unknown, fallback: number, min: number, max: number, decimals = 4): number {
+	const n = typeof val === "number" ? val : Number(val);
+	if (!Number.isFinite(n)) return fallback;
+	const clamped = Math.min(max, Math.max(min, n));
+	const p = 10 ** decimals;
+	return Math.round(clamped * p) / p;
+}
+
+function clampInt(val: unknown, fallback: number, min: number, max: number): number {
+	const n = typeof val === "number" ? val : Number(val);
+	if (!Number.isFinite(n)) return fallback;
+	return Math.min(max, Math.max(min, Math.round(n)));
+}
+
+function sanitizePreferences(raw: Partial<UserPreferences> | undefined, base: UserPreferences): UserPreferences {
+	return {
+		userName:
+			typeof raw?.userName === "string"
+				? raw.userName.trim().slice(0, 24)
+				: base.userName,
+		defaultModel:
+			typeof raw?.defaultModel === "string"
+				? raw.defaultModel.trim().slice(0, 120)
+				: base.defaultModel,
+		reportStyle: raw?.reportStyle === "detailed" || raw?.reportStyle === "concise"
+			? raw.reportStyle
+			: base.reportStyle,
+		autoOpenDrawer:
+			typeof raw?.autoOpenDrawer === "boolean"
+				? raw.autoOpenDrawer
+				: base.autoOpenDrawer,
+	};
+}
+
+export function sanitizeModelingRules(
+	raw: Partial<ModelingRuleSettings> | undefined,
+	base: ModelingRuleSettings = DEFAULT_MODELING_RULES,
+): ModelingRuleSettings {
+	return {
+		splitMethod: raw?.splitMethod === "random" || raw?.splitMethod === "time"
+			? raw.splitMethod
+			: base.splitMethod,
+		validationRatio: clampNum(raw?.validationRatio, base.validationRatio, 0.1, 0.4, 2),
+		folds: clampInt(raw?.folds, base.folds, 3, 10),
+		minIv: clampNum(raw?.minIv, base.minIv, 0.0, 0.5, 3),
+		maxMissingRate: clampNum(raw?.maxMissingRate, base.maxMissingRate, 0.2, 0.99, 2),
+		correlationThreshold: clampNum(raw?.correlationThreshold, base.correlationThreshold, 0.5, 0.99, 2),
+		maxFeatures: clampInt(raw?.maxFeatures, base.maxFeatures, 5, 100),
+		baseScore: clampInt(raw?.baseScore, base.baseScore, 300, 900),
+		goodBadOdds: clampNum(raw?.goodBadOdds, base.goodBadOdds, 1, 100, 1),
+		pdo: clampInt(raw?.pdo, base.pdo, 5, 100),
+		minAuc: clampNum(raw?.minAuc, base.minAuc, 0.5, 0.95, 2),
+		minKs: clampNum(raw?.minKs, base.minKs, 0.05, 0.8, 2),
+		psiMonitor: clampNum(raw?.psiMonitor, base.psiMonitor, 0.05, 0.3, 2),
+	};
+}
+
+export function detectModelingPreset(m: ModelingRuleSettings): ModelingPresetId {
+	for (const key of ["standard", "sme", "consumer"] as const) {
+		const p = MODELING_PRESETS[key];
+		const match = (Object.keys(p) as Array<keyof ModelingRuleSettings>).every((k) => p[k] === m[k]);
+		if (match) return key;
+	}
+	return "custom";
+}
+
+export function buildEffectiveModelingYaml(m: ModelingRuleSettings): string {
+	const devRatio = Math.round((1 - m.validationRatio) * 100) / 100;
+	const psiSevere = Math.min(0.5, Math.round(Math.max(m.psiMonitor + 0.15, 0.25) * 100) / 100);
+	return `# Auto-generated by RiskMind v2 SettingsService (safe per-workbench/per-case override)
+schema_version: "1.0"
+
+data:
+  read:
+    encoding: null
+    sheet_name: 0
+  mapping:
+    label: null
+    subject_id: null
+    observation_date: null
+  label:
+    positive_values: [1, "1", 1.0, "bad", "B", "y", "Y", "yes", "TRUE", true]
+    negative_values: [0, "0", 0.0, "good", "G", "n", "N", "no", "FALSE", false]
+  date:
+    time_format: null
+  profile:
+    example_values: 3
+    max_categorical_detail: 50
+
+split:
+  method: ${m.splitMethod}
+  development_ratio: ${devRatio}
+  validation_ratio: ${m.validationRatio}
+  folds: ${m.folds}
+  seed: 20240101
+  strategy: stratified
+
+features:
+  min_iv: ${m.minIv}
+  max_iv: 5.0
+  max_missing_rate: ${m.maxMissingRate}
+  max_unique_ratio: 0.98
+  correlation_threshold: ${m.correlationThreshold}
+  max_features: ${m.maxFeatures}
+  min_bin_good: 20
+  min_bin_bad: 5
+  binning:
+    max_prebins: 12
+    max_bins: 8
+    min_bin_ratio: 0.03
+    min_bin_good: 20
+    min_bin_bad: 5
+    smoothing_alpha: 0.5
+    special_values: []
+    merge_adjacent: false
+
+model:
+  algorithm: WOE_LR
+  lr:
+    C: 1.0
+    penalty: l2
+    solver: lbfgs
+    max_iter: 2000
+    fit_intercept: true
+  sign_check: true
+  vif_limit: 5.0
+  platt: auto
+  scale:
+    base_score: ${m.baseScore}
+    good_bad_odds: ${m.goodBadOdds}
+    pdo: ${m.pdo}
+  budget:
+    max_experiments: 8
+
+validation:
+  threshold: 0.5
+  psi_monitor: ${m.psiMonitor}
+  psi_severe: ${psiSevere}
+  min_auc: ${m.minAuc}
+  min_ks: ${m.minKs}
+  min_validation_samples: 50
+  min_validation_bad: 5
+
+delivery:
+  score_decimals: 2
+  explain_top_n: 3
+`;
+}
+
+export class SettingsService {
+	readonly settingsFilePath: string;
+	readonly effectiveModelingYamlPath: string;
+	private current: PersistedSettings;
+
+	constructor(workbenchRoot: string) {
+		fs.mkdirSync(workbenchRoot, { recursive: true });
+		this.settingsFilePath = path.join(workbenchRoot, "_settings.json");
+		this.effectiveModelingYamlPath = path.join(workbenchRoot, "_effective_modeling.yaml");
+		this.current = this.loadFromDisk();
+		this.syncEffectiveYaml();
+	}
+
+	private loadFromDisk(): PersistedSettings {
+		try {
+			if (fs.existsSync(this.settingsFilePath)) {
+				const parsed = JSON.parse(fs.readFileSync(this.settingsFilePath, "utf-8"));
+				const modeling = sanitizeModelingRules(parsed?.modeling, DEFAULT_MODELING_RULES);
+				return {
+					preferences: sanitizePreferences(parsed?.preferences, DEFAULT_PREFERENCES),
+					modelingPreset: detectModelingPreset(modeling),
+					modeling,
+				};
+			}
+		} catch {
+			// Fall back cleanly to defaults if corrupt
+		}
+		return {
+			preferences: { ...DEFAULT_PREFERENCES },
+			modelingPreset: "standard",
+			modeling: { ...DEFAULT_MODELING_RULES },
+		};
+	}
+
+	private persist(): void {
+		fs.writeFileSync(this.settingsFilePath, JSON.stringify(this.current, null, 2), "utf-8");
+		this.syncEffectiveYaml();
+	}
+
+	private syncEffectiveYaml(): void {
+		fs.writeFileSync(this.effectiveModelingYamlPath, buildEffectiveModelingYaml(this.current.modeling), "utf-8");
+	}
+
+	getSettings(): PersistedSettings {
+		return {
+			preferences: { ...this.current.preferences },
+			modelingPreset: this.current.modelingPreset,
+			modeling: { ...this.current.modeling },
+		};
+	}
+
+	updateSettings(patch: {
+		preferences?: Partial<UserPreferences>;
+		modelingPreset?: ModelingPresetId;
+		modeling?: Partial<ModelingRuleSettings>;
+	}): PersistedSettings {
+		const baseModeling =
+			patch.modelingPreset && patch.modelingPreset !== "custom" && MODELING_PRESETS[patch.modelingPreset]
+				? MODELING_PRESETS[patch.modelingPreset]
+				: this.current.modeling;
+		const modeling = sanitizeModelingRules(patch.modeling, baseModeling);
+		this.current = {
+			preferences: sanitizePreferences(patch.preferences, this.current.preferences),
+			modelingPreset: detectModelingPreset(modeling),
+			modeling,
+		};
+		this.persist();
+		return this.getSettings();
+	}
+
+	resetModelingDefaults(): PersistedSettings {
+		this.current = {
+			preferences: { ...this.current.preferences },
+			modelingPreset: "standard",
+			modeling: { ...DEFAULT_MODELING_RULES },
+		};
+		this.persist();
+		return this.getSettings();
+	}
+}

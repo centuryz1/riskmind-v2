@@ -155,10 +155,14 @@ def main() -> int:
     parser.add_argument("--case-root", required=True)
     parser.add_argument("--output", help="Output .ipynb path (defaults to scratch/exploration.ipynb)")
     parser.add_argument("--include-failed", action="store_true")
+    parser.add_argument("--stdout", action="store_true", help="Return the notebook without writing project files")
     args = parser.parse_args()
 
     case_root = Path(args.case_root).resolve()
     nb = build_notebook(case_root, include_failed=args.include_failed)
+    if args.stdout:
+        print(json.dumps(nb, ensure_ascii=False))
+        return 0
     out = Path(args.output).resolve() if args.output else (case_root / "scratch" / "exploration.ipynb")
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(nb, ensure_ascii=False, indent=2), encoding="utf-8")

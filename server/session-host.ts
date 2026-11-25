@@ -1,0 +1,820 @@
+import * as fs from "node:fs";
+import * as path from "node:path";
+import type { ServerResponse } from "node:http";
+import {
+	type AgentSession,
+	type AgentSessionEvent,
+	type AgentSessionRuntime,
+	type CreateAgentSessionRuntimeFactory,
+	createAgentSessionFromServices,
+	createAgentSessionRuntime,
+	createAgentSessionServices,
+	ModelRuntime,
+	SessionManager,
+	SettingsManager,
+} from "@earendil-works/pi-coding-agent";
+import { createAgentWorkspaceExtension } from "../extensions/agent-workspace/index.ts";
+import { assertMutableProject, isLegacyProject, GENERIC_RUNTIME_PROFILE, readProjectMetadata, projectPath } from "./project-storage.ts";
+import { discoverCapabilities, resolveCapabilities } from "./capabilities.ts";
+import { realPath, isWithin } from "../extensions/agent-workspace/guardrails.ts";
+import { createAgentInteractionsExtension } from "../extensions/agent-interactions/index.ts";
+import { createPiPluginsExtension } from "../extensions/pi-plugins/index.ts";
+import { KernelManager } from "../extensions/agent-workspace/python-kernel-client.ts";
+import type { AppConfig } from "./config.ts";
+import type { CaseService } from "./case-service.ts";
+import { CaseServiceError } from "./case-service.ts";
+import { ChatAttachmentService, type ChatAttachment } from "./chat-attachments.ts";
+import type { UserPreferences } from "./settings-service.ts";
+import { AgentInteractionStore, type InteractionView } from "./agent-interactions.ts";
+
+const RISKMIND_V2_SYSTEM_PROMPT = `你是 RiskMind v2，一个通用代码与分析 Agent。
+根据用户目标组织代码、文件处理、数据分析、研究与报告任务，按实际需要选择方法和已启用的 Skill。
+使用项目工具读取输入，代码和结果保存到 workspace/，临时文件保存到 scratch/。如实区分已执行结果、推测、合成示例与真实业务结论。
+先用上下文和工具解决技术细节。只有缺失信息影响结果且无法自行核实时才调用 ask_user；收到 WAITING_USER 后停止执行，等待用户真实回答。
+尊重暂停、取消和会话归属；恢复时继续原任务，不代用户回答。用清晰简洁的中文交流。`;
+
+
+interface ConversationMessage {
+    entryId: string; role: string; text: string; timestamp: string;
+    errorMessage?: string; thinking?: string; attachments?: ChatAttachment[];
+    toolCalls?: Array<{ id: string; name: string; args: unknown }>;
+    toolResult?: { toolCallId: string; toolName: string; isError: boolean; text: string; details?: any };
+}
+
+interface ManagedCaseSession {
+	caseId: string;
+	caseRoot: string;
+	runtime: AgentSessionRuntime;
+	unsubscribe: () => void;
+	clients: Set<ServerResponse>;
+	interactions: AgentInteractionStore;
+	continuations: Map<AgentSession, Promise<void>>;
+	promptPreflights: Map<Promise<unknown>, AgentSession>;
+	stopping: { session: AgentSession; promise: Promise<void> } | null;
+}
+
+export class SessionHost {
+	private readonly config: AppConfig;
+	private readonly caseService: CaseService;
+	private readonly kernelManager: KernelManager;
+	private readonly getPreferences?: () => UserPreferences;
+	private readonly sessions = new Map<string, ManagedCaseSession>();
+	private readonly sessionLoads = new Map<string, Promise<ManagedCaseSession>>();
+	private modelRuntimePromise: Promise<ModelRuntime> | null = null;
+	private readonly attachmentService: ChatAttachmentService;
+
+	constructor(config: AppConfig, caseService: CaseService, getPreferences?: () => UserPreferences, attachmentService?: ChatAttachmentService) {
+		this.config = config;
+		this.caseService = caseService;
+		this.getPreferences = getPreferences;
+		this.kernelManager = new KernelManager(config.pythonExe, config.workerScriptPath);
+		this.attachmentService = attachmentService || new ChatAttachmentService(caseService);
+	}
+
+	private getModelRuntime(): Promise<ModelRuntime> {
+		if (!this.modelRuntimePromise) {
+			const authPath = path.join(this.config.agentDir, "auth.json");
+			const modelsPath = path.join(this.config.agentDir, "models.json");
+			this.modelRuntimePromise = ModelRuntime.create({
+				authPath,
+				modelsPath: fs.existsSync(modelsPath) ? modelsPath : undefined,
+				allowModelNetwork: false,
+				refreshOnCreate: false,
+			});
+		}
+		return this.modelRuntimePromise;
+	}
+
+	private readPreferredModelSpec(): { provider?: string; modelId?: string } {
+		const settingsPath = path.join(this.config.agentDir, "settings.json");
+		try {
+			if (fs.existsSync(settingsPath)) {
+				const raw = JSON.parse(fs.readFileSync(settingsPath, "utf-8"));
+				if (raw.defaultProvider && raw.defaultModel) {
+					return { provider: String(raw.defaultProvider), modelId: String(raw.defaultModel) };
+				}
+			}
+		} catch {
+			// ignore
+		}
+		return {};
+	}
+
+	private modelUsesConfiguredAuthEndpoint(model: { provider: string; baseUrl: string }): boolean {
+		const endpoint = process.env.ANTHROPIC_BASE_URL;
+		if (model.provider !== "anthropic" || !endpoint || !process.env.ANTHROPIC_AUTH_TOKEN) return true;
+		try {
+			const authPath = path.join(this.config.agentDir, "auth.json");
+			const credential = fs.existsSync(authPath) ? JSON.parse(fs.readFileSync(authPath, "utf8")).anthropic : undefined;
+			if (credential?.type === "api_key" || credential?.type === "oauth") return true;
+			const normalize = (url: string) => { const parsed = new URL(url); return parsed.origin + parsed.pathname.replace(/\/+$/, ""); };
+			return normalize(endpoint) === normalize(model.baseUrl);
+		} catch { return false; }
+	}
+
+	async listAvailableModels() {
+		const mr = await this.getModelRuntime();
+		const pref = this.readPreferredModelSpec();
+		const configuredModels: Array<{ provider: string; id: string; name: string; isDefault: boolean; input: string[]; supportsImages: boolean }> = [];
+
+		// Prefer providers defined explicitly in ~/.pi/agent/models.json first
+		const modelsJsonPath = path.join(this.config.agentDir, "models.json");
+		const customProviders = new Set<string>();
+		try {
+			if (fs.existsSync(modelsJsonPath)) {
+				const raw = JSON.parse(fs.readFileSync(modelsJsonPath, "utf-8"));
+				for (const pname of Object.keys(raw.providers || {})) {
+					customProviders.add(pname);
+				}
+			}
+		} catch {
+			// ignore
+		}
+
+		const available = await mr.getAvailable();
+		for (const m of available) {
+			if (!this.modelUsesConfiguredAuthEndpoint(m)) continue;
+			if (customProviders.size > 0 && !customProviders.has(m.provider) && m.provider !== pref.provider && !m.input.includes("image")) {
+				continue;
+			}
+			configuredModels.push({
+				provider: m.provider,
+				id: m.id,
+				name: m.name || m.id,
+				isDefault: m.provider === pref.provider && m.id === pref.modelId,
+				input: m.input,
+				supportsImages: m.input.includes("image"),
+			});
+		}
+
+		if (configuredModels.length === 0) {
+			for (const m of available.filter((model) => this.modelUsesConfiguredAuthEndpoint(model)).slice(0, 20)) {
+				configuredModels.push({
+					provider: m.provider,
+					id: m.id,
+					name: m.name || m.id,
+					isDefault: m.provider === pref.provider && m.id === pref.modelId,
+					input: m.input,
+					supportsImages: m.input.includes("image"),
+				});
+			}
+		}
+		return configuredModels;
+	}
+
+	private async resolveModel(provider?: string, modelId?: string) {
+		const mr = await this.getModelRuntime();
+		if (provider && modelId) {
+			const explicit = mr.getModel(provider, modelId);
+			if (explicit) {
+				if (!this.modelUsesConfiguredAuthEndpoint(explicit)) throw new CaseServiceError(400, "该模型尚未配置匹配的接口，请配置可用视觉接口后再试。");
+				return explicit;
+			}
+		}
+		const pref = this.readPreferredModelSpec();
+		if (pref.provider && pref.modelId) {
+			const preferred = mr.getModel(pref.provider, pref.modelId);
+			if (preferred && this.modelUsesConfiguredAuthEndpoint(preferred)) return preferred;
+		}
+		const available = await mr.getAvailable();
+		const compatible = available.find((model) => this.modelUsesConfiguredAuthEndpoint(model));
+		if (!compatible && available.length) throw new CaseServiceError(400, "尚未配置匹配的模型接口，请检查接口和凭据后再试。");
+		return compatible;
+	}
+
+	private broadcast(caseId: string, eventName: string, data: unknown): void {
+		const managed = this.sessions.get(caseId);
+		if (!managed) return;
+		const payload = `event: ${eventName}\ndata: ${JSON.stringify(data)}\n\n`;
+		for (const res of managed.clients) {
+			try {
+				res.write(payload);
+			} catch {
+				managed.clients.delete(res);
+			}
+		}
+	}
+
+	private attachSessionSubscription(managed: ManagedCaseSession, session: AgentSession): void {
+		managed.unsubscribe?.();
+		managed.unsubscribe = session.subscribe((event: AgentSessionEvent) => {
+			if (event.type === "message_end" && event.message.role === "toolResult" && event.message.toolName === "ask_user" && managed.interactions.blocked(session.sessionId)) {
+				// The result is already in the transcript. Abort without awaiting from
+				// this callback, which itself participates in settling the same run.
+				void session.abort().catch((error) => this.broadcast(managed.caseId, "error", { message: String(error) }));
+			}
+			if (event.type === "message_end" && event.message.role === "assistant" && event.message.stopReason === "error") {
+				if (!managed.interactions.blocked(session.sessionId)) {
+					managed.interactions.setStatus(session.sessionId, "failed", event.message.errorMessage || "模型请求失败，请点击继续重试。");
+					this.emitInteraction(managed, session);
+				}
+				// Pending follow-ups may be visible in the client but are not yet in SDK messages.
+				const user = session.messages.slice().reverse().find((message) => message.role === "user");
+				const prompt = typeof user?.content === "string"
+					? user.content
+					: Array.isArray(user?.content) ? user.content.filter((block) => block.type === "text").map((block) => block.text).join("\n") : "";
+				const presentation = user ? this.attachmentService.presentationResolver(managed.caseId)(prompt) : undefined;
+				this.broadcast(managed.caseId, "error", {
+					message: event.message.errorMessage || "模型请求失败，请重试。",
+					retryMessage: presentation ? { caseId: managed.caseId, text: presentation.text, attachments: presentation.attachments || [] } : undefined,
+				});
+				return;
+			}
+			if (event.type === "message_update") {
+				const sub = event.assistantMessageEvent;
+				if (sub.type === "text_delta") {
+					this.broadcast(managed.caseId, "text_delta", { delta: sub.delta });
+				} else if (sub.type === "thinking_delta") {
+					this.broadcast(managed.caseId, "thinking_delta", { delta: sub.delta });
+				}
+				return;
+			}
+			if (event.type === "tool_execution_start") {
+				this.broadcast(managed.caseId, "tool_start", {
+					toolCallId: event.toolCallId,
+					toolName: event.toolName,
+					args: event.args,
+				});
+				return;
+			}
+			if (event.type === "tool_execution_end") {
+				this.broadcast(managed.caseId, "tool_end", {
+					toolCallId: event.toolCallId,
+					toolName: event.toolName,
+					isError: event.isError,
+					details: event.result?.details ?? null,
+					textPreview: Array.isArray(event.result?.content)
+						? event.result.content
+								.filter((c: any) => c.type === "text")
+								.map((c: any) => c.text)
+								.join("\n")
+								.slice(0, 4000)
+						: "",
+				});
+				this.broadcast(managed.caseId, "case_updated", { caseId: managed.caseId });
+				return;
+			}
+			if (event.type === "agent_start") {
+				if (!managed.interactions.blocked(session.sessionId)) managed.interactions.setStatus(session.sessionId, "running");
+				this.emitInteraction(managed, session);
+				this.broadcast(managed.caseId, "agent_start", { caseId: managed.caseId });
+				return;
+			}
+			if (event.type === "agent_end") {
+				this.broadcast(managed.caseId, "agent_end", {
+					caseId: managed.caseId,
+					willRetry: event.willRetry,
+				});
+				return;
+			}
+			if (event.type === "agent_settled") {
+				const status = managed.interactions.view(session.sessionId).status;
+				if ((status === "pausing" && managed.stopping?.session !== session) || (status === "running" && event.aborted)) managed.interactions.setStatus(session.sessionId, "paused");
+				else if (status === "running") managed.interactions.setStatus(session.sessionId, "idle");
+				this.emitInteraction(managed, session);
+				this.broadcast(managed.caseId, "agent_settled", { caseId: managed.caseId });
+				this.broadcast(managed.caseId, "case_updated", { caseId: managed.caseId });
+				return;
+			}
+			if (event.type === "auto_retry_start") {
+				this.broadcast(managed.caseId, "retry", {
+					attempt: event.attempt,
+					maxAttempts: event.maxAttempts,
+					errorMessage: event.errorMessage,
+				});
+				return;
+			}
+			if (event.type === "compaction_start" || event.type === "compaction_end") {
+				this.broadcast(managed.caseId, event.type, { caseId: managed.caseId });
+			}
+		});
+	}
+
+	async ensureSession(caseId: string): Promise<ManagedCaseSession> {
+		const existing = this.sessions.get(caseId);
+		if (existing) return existing;
+		const pending = this.sessionLoads.get(caseId);
+		if (pending) return pending;
+		const load = this.createCaseSession(caseId);
+		this.sessionLoads.set(caseId, load);
+		try { return await load; }
+		finally { if (this.sessionLoads.get(caseId) === load) this.sessionLoads.delete(caseId); }
+	}
+
+	private async createCaseSession(caseId: string): Promise<ManagedCaseSession> {
+
+		const caseRoot = this.caseService.caseRoot(caseId);
+		assertMutableProject(caseRoot);
+		const meta = readProjectMetadata(caseRoot)!;
+		const enabled = resolveCapabilities(discoverCapabilities(this.config.capabilityDir), meta.capability_ids);
+		const extraRoots = this.config.additionalSkillPaths.map(p => realPath(fs.statSync(p).isFile() ? path.dirname(p) : p));
+		const resourceRoots = [...enabled.resourceRoots, ...extraRoots];
+		if (!fs.existsSync(path.join(caseRoot, "case.json"))) {
+			throw new Error(`案件不存在: ${caseId}`);
+		}
+		const sessionDir = path.join(caseRoot, "scratch", "sessions");
+		fs.mkdirSync(sessionDir, { recursive: true });
+		const interactions = new AgentInteractionStore(caseRoot);
+
+		const modelRuntime = await this.getModelRuntime();
+		const defaultModel = await this.resolveModel();
+
+		const settingsManager = SettingsManager.inMemory({
+			compaction: { enabled: true },
+			retry: { enabled: true, maxRetries: 2 },
+		});
+
+		const extFactory = createAgentWorkspaceExtension({
+			workbenchRoot: this.config.workbenchRoot,
+			caseId,
+			pythonExe: this.config.pythonExe,
+			workerScriptPath: this.config.workerScriptPath,
+			notebookScriptPath: this.config.notebookScriptPath,
+			kernelManager: this.kernelManager,
+			onCaseUpdate: (cid) => this.broadcast(cid, "case_updated", { caseId: cid }),
+			resourceRoots,
+		});
+
+		const prefs = this.getPreferences?.();
+		const styleAddendum =
+			prefs?.reportStyle === "detailed"
+				? "\n表达偏好：给出核心结论和必要的过程、证据与参数依据。"
+				: "\n表达偏好：先简洁给出核心结论和证据，再按需展开。";
+
+		const createRuntime: CreateAgentSessionRuntimeFactory = async ({
+			cwd,
+			agentDir,
+			sessionManager,
+			sessionStartEvent,
+		}) => {
+			const services = await createAgentSessionServices({
+				cwd,
+				agentDir,
+				modelRuntime,
+				settingsManager,
+				resourceLoaderOptions: {
+					noExtensions: true,
+					noSkills: true,
+					noPromptTemplates: true,
+					noThemes: true,
+					noContextFiles: true,
+					additionalSkillPaths: [...enabled.skillPaths, ...this.config.additionalSkillPaths],
+					extensionFactories: [
+						{ name: "agent-workspace", factory: extFactory },
+						{ name: "agent-interactions", factory: createAgentInteractionsExtension(interactions, (sessionId) => this.broadcast(caseId, "interaction_updated", interactions.view(sessionId))) },
+						{ name: "pi-plugins", factory: createPiPluginsExtension(caseRoot) },
+					],
+					systemPrompt: `${RISKMIND_V2_SYSTEM_PROMPT}${styleAddendum}\nCase ID: ${caseId}\n项目目标: ${meta.goal}`,
+				},
+			});
+			const created = await createAgentSessionFromServices({
+				services,
+				sessionManager,
+				sessionStartEvent,
+				model: defaultModel,
+				thinkingLevel: "off",
+				noTools: "builtin",
+				excludeTools: ["mcp__*", "codemode", "tool_search"],
+			});
+			return {
+				...created,
+				services,
+				diagnostics: services.diagnostics,
+			};
+		};
+
+		// Resume latest session in this case if one exists, otherwise create a fresh persistent session
+		const existingFiles = fs
+			.readdirSync(sessionDir)
+			.filter((f) => f.endsWith(".jsonl") && this.compatibleSession(path.join(sessionDir, f), caseRoot))
+			.map((f) => projectPath(caseRoot, path.join("scratch/sessions", f)))
+			.sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs);
+
+		const sessionManager =
+			existingFiles.length > 0
+				? SessionManager.open(existingFiles[0], sessionDir)
+				: SessionManager.create(caseRoot, sessionDir);
+
+		if (!existingFiles.length) sessionManager.appendCustomEntry("generic_agent_runtime", { runtime_profile: GENERIC_RUNTIME_PROFILE, capability_ids: meta.capability_ids, resource_roots: resourceRoots });
+		const runtime = await createAgentSessionRuntime(createRuntime, {
+			cwd: caseRoot,
+			agentDir: this.config.agentDir,
+			sessionManager,
+		});
+
+		const managed: ManagedCaseSession = {
+			caseId,
+			caseRoot,
+			runtime,
+			unsubscribe: () => {},
+			clients: new Set(),
+			interactions,
+			continuations: new Map(),
+			promptPreflights: new Map(),
+			stopping: null,
+		};
+
+		const rebind = async (session: AgentSession) => {
+			interactions.recover(session.sessionId);
+			await session.bindExtensions({
+				mode: "json",
+				onError: (err) => {
+					this.broadcast(caseId, "error", {
+						message: `Extension error (${err.event}): ${err.error}`,
+					});
+				},
+			});
+			this.attachSessionSubscription(managed, session);
+		};
+
+		runtime.setRebindSession(rebind);
+		await rebind(runtime.session);
+		this.sessions.set(caseId, managed);
+		return managed;
+	}
+
+	async subscribeSse(caseId: string, res: ServerResponse): Promise<void> {
+		const managed = await this.ensureSession(caseId);
+		res.writeHead(200, {
+			"Content-Type": "text/event-stream; charset=utf-8",
+			"Cache-Control": "no-cache, no-transform",
+			Connection: "keep-alive",
+		});
+		managed.clients.add(res);
+		res.write(`event: connected\ndata: ${JSON.stringify({ caseId, streaming: managed.runtime.session.isStreaming })}\n\n`);
+
+		const hb = setInterval(() => {
+			try {
+				res.write(": heartbeat\n\n");
+			} catch {
+				clearInterval(hb);
+				managed.clients.delete(res);
+			}
+		}, 20_000);
+
+		res.on("close", () => {
+			clearInterval(hb);
+			managed.clients.delete(res);
+		});
+	}
+
+	async sendChat(
+		caseId: string,
+		message: string,
+		opts?: { streamingBehavior?: "steer" | "followUp"; provider?: string; modelId?: string; attachmentIds?: unknown },
+	): Promise<{ accepted: boolean; streaming: boolean }> {
+		const managed = await this.ensureSession(caseId);
+		const session = managed.runtime.session;
+		const view = managed.interactions.view(session.sessionId);
+		if (view.status === "cancelling" || managed.stopping?.session === session) throw new CaseServiceError(409, "正在停止执行，请稍后再发送新消息。");
+		if (["waiting_user", "paused", "pausing"].includes(view.status)) throw new CaseServiceError(409, view.status === "waiting_user" ? "请先回答当前问题，再继续任务。" : "当前会话已暂停，请先点击继续。");
+		if (view.status === "cancelled") managed.interactions.setStatus(view.sessionId, "idle");
+		const revision = managed.interactions.revision(session.sessionId);
+		return this.promptSession(caseId, message, opts, {
+			session,
+			valid: () => managed.runtime.session === session && managed.interactions.revision(session.sessionId) === revision && !managed.interactions.blocked(session.sessionId),
+		});
+	}
+
+	private async promptSession(
+		caseId: string,
+		message: string,
+		opts?: { streamingBehavior?: "steer" | "followUp"; provider?: string; modelId?: string; attachmentIds?: unknown },
+		binding?: { session: AgentSession; valid: () => boolean },
+	): Promise<{ accepted: boolean; streaming: boolean }> {
+		const prepared = this.attachmentService.preparePrompt(caseId, message, opts?.attachmentIds);
+		const managed = await this.ensureSession(caseId);
+		const session = binding?.session ?? managed.runtime.session;
+		const valid = binding?.valid ?? (() => managed.runtime.session === session);
+		const interrupted = () => new CaseServiceError(409, "当前任务已停止或对话已切换，消息未发送。");
+		if (!valid()) throw interrupted();
+
+		if (opts?.provider && opts?.modelId) {
+			const target = await this.resolveModel(opts.provider, opts.modelId);
+			if (!valid()) throw interrupted();
+			if (target && (!session.model || session.model.provider !== target.provider || session.model.id !== target.id)) {
+				if (session.isStreaming) throw new CaseServiceError(409, "当前响应尚未结束，请等待完成后再切换模型并重试。");
+				await session.setModel(target);
+			}
+		}
+
+		if (!valid()) throw interrupted();
+		if (prepared.images.length && !session.model?.input.includes("image")) throw new CaseServiceError(400, "当前模型不支持图片识别，请切换支持视觉的模型后重试");
+		this.attachmentService.rememberPrompt(caseId, prepared);
+		// Wait only for SDK preflight, not the whole model response. This lets
+		// the client retain its draft when auth/queue validation rejects a send.
+		const preflight = new Promise<string>((resolve, reject) => {
+			let accepted = false;
+			// Runtime replacement disposes Pi's internal event subscription. Keep
+			// this guard until the prompt exits so a stale preflight cannot send.
+			const unsubscribeStart = session.agent.subscribe((event) => {
+				if (event.type === "agent_start" && !valid()) session.agent.abort();
+			});
+			const run = session.prompt(prepared.prompt, {
+				images: prepared.images.length ? prepared.images : undefined,
+				streamingBehavior: opts?.streamingBehavior ?? "steer",
+				expandPromptTemplates: prepared.attachments.length ? false : undefined,
+				preflightResult(result) {
+					accepted = true;
+					if (!valid()) {
+						// The run is still starting; the Agent guard also observes this
+						// invalidation once its abort controller has been created.
+						if (result === "queued") session.clearQueue();
+						void session.abort().catch(() => {});
+						reject(interrupted());
+					} else resolve(result);
+				},
+			});
+			run.catch((error) => {
+				const text = error instanceof Error ? error.message : String(error);
+				if (!accepted) reject(new CaseServiceError(400, text));
+				else if (valid()) this.broadcast(caseId, "error", { message: text, retryMessage: { caseId, text: prepared.text, attachments: prepared.attachments } });
+			}).finally(unsubscribeStart);
+		});
+		managed.promptPreflights.set(preflight, session);
+		let disposition: string;
+		try { disposition = await preflight; }
+		finally { managed.promptPreflights.delete(preflight); }
+		return { accepted: true, streaming: disposition !== "handled" };
+	}
+
+	async abort(caseId: string): Promise<void> {
+		const managed = await this.ensureSession(caseId);
+		await this.controlSession(caseId, "pause", managed.runtime.session.sessionId);
+	}
+
+	private emitInteraction(managed: ManagedCaseSession, session = managed.runtime.session): void {
+		this.broadcast(managed.caseId, "interaction_updated", managed.interactions.view(session.sessionId));
+	}
+
+	async getInteractionView(caseId: string): Promise<InteractionView> {
+		const managed = await this.ensureSession(caseId);
+		return managed.interactions.view(managed.runtime.session.sessionId);
+	}
+
+	private assertActiveSession(managed: ManagedCaseSession, sessionId: unknown): AgentSession {
+		const session = managed.runtime.session;
+		if (sessionId !== session.sessionId) throw new CaseServiceError(409, "当前对话已切换，请刷新后再操作。");
+		return session;
+	}
+
+	async answerUser(caseId: string, requestId: string, sessionId: unknown, answers: unknown): Promise<InteractionView> {
+		const managed = await this.ensureSession(caseId);
+		const session = this.assertActiveSession(managed, sessionId);
+		const request = managed.interactions.answer(session.sessionId, requestId, answers);
+		this.emitInteraction(managed, session);
+		const status = managed.interactions.view(session.sessionId).status;
+		if (request.continuation !== "started" && !["paused", "pausing"].includes(status)) this.scheduleContinuation(managed);
+		return managed.interactions.view(session.sessionId);
+	}
+
+	private scheduleContinuation(managed: ManagedCaseSession, manual = false): void {
+		const session = managed.runtime.session;
+		if (managed.continuations.has(session)) return;
+		const sessionId = session.sessionId;
+		const revision = managed.interactions.revision(sessionId);
+		const valid = () => managed.runtime.session === session && managed.interactions.revision(sessionId) === revision && !["paused", "pausing", "cancelling", "cancelled"].includes(managed.interactions.view(sessionId).status);
+		const continuation = (async () => {
+			await session.waitForIdle();
+			if (!valid()) return;
+			const request = managed.interactions.currentRequest(sessionId);
+			if (request?.status === "pending" || (!manual && request?.continuation === "started")) return;
+			if (request?.status === "answered" && request.continuation !== "started") {
+				const recorded = session.sessionManager.getBranch().some((entry) => entry.type === "custom_message" && entry.customType === "riskmind_user_answer" && (entry.details as any)?.requestId === request.id);
+				if (!recorded) {
+					const content = request.questions.map((question) => `${question.question}\n${request.answers![question.id]}`).join("\n\n");
+					await session.sendCustomMessage({ customType: "riskmind_user_answer", content, display: true, details: { requestId: request.id, sessionId, answers: request.answers } }, { triggerTurn: false });
+				}
+				managed.interactions.markContinuation(sessionId, request.id, "delivered");
+			}
+			if (!valid()) return;
+			managed.interactions.setStatus(sessionId, "running");
+			this.emitInteraction(managed, session);
+			await this.promptSession(managed.caseId, request?.status === "answered" ? "请根据我刚才的回答，继续当前任务。" : "请继续刚才暂停的任务。", { streamingBehavior: "followUp" }, { session, valid });
+			if (valid() && request?.status === "answered") managed.interactions.markContinuation(sessionId, request.id, "started");
+		})().catch((error) => {
+			if (managed.runtime.session === session && managed.interactions.revision(sessionId) === revision) {
+				managed.interactions.setStatus(sessionId, "failed", error instanceof Error ? error.message : String(error));
+				this.emitInteraction(managed, session);
+			}
+		}).finally(() => {
+			if (managed.continuations.get(session) === continuation) managed.continuations.delete(session);
+		});
+		managed.continuations.set(session, continuation);
+	}
+
+	async controlSession(caseId: string, action: "pause" | "resume" | "cancel", sessionId: unknown): Promise<InteractionView> {
+		const managed = await this.ensureSession(caseId);
+		const session = this.assertActiveSession(managed, sessionId);
+		const store = managed.interactions;
+		const status = store.view(session.sessionId).status;
+		if (action === "cancel" || action === "pause") {
+			if (action === "cancel") store.cancel(session.sessionId);
+			else {
+				if (status === "cancelled" || status === "cancelling") throw new CaseServiceError(409, "当前任务已取消，可发送新消息开始新任务。");
+				store.interrupt(session.sessionId);
+				store.setStatus(session.sessionId, "pausing");
+			}
+			this.emitInteraction(managed, session);
+			if (managed.stopping?.session !== session) {
+				const stopping = { session, promise: Promise.resolve() };
+				stopping.promise = (async () => {
+					await session.abort();
+					// abort() cannot see Pi's async input/auth preflight. Drain our
+					// outstanding submissions, whose guards abort before agent_start.
+					await managed.continuations.get(session);
+					await Promise.allSettled([...managed.promptPreflights].filter(([, target]) => target === session).map(([pending]) => pending));
+					await session.abort();
+					if (store.view(session.sessionId).status === "cancelling") {
+						session.clearQueue();
+						store.setStatus(session.sessionId, "cancelled");
+					} else store.setStatus(session.sessionId, "paused");
+				})().finally(() => { if (managed.stopping === stopping) managed.stopping = null; });
+				managed.stopping = stopping;
+			}
+			await managed.stopping.promise;
+		} else {
+			if (status === "cancelled") throw new CaseServiceError(409, "当前任务已取消，可发送新消息开始新任务。");
+			if (status === "pausing" || status === "cancelling" || managed.stopping?.session === session) throw new CaseServiceError(409, "正在停止执行，请稍后继续。");
+			if (status === "running" || status === "idle") return store.view(session.sessionId);
+			if (store.currentRequest(session.sessionId)?.status === "pending") store.setStatus(session.sessionId, "waiting_user");
+			else {
+				store.setStatus(session.sessionId, "waiting_user");
+				this.scheduleContinuation(managed, true);
+			}
+		}
+		this.emitInteraction(managed, session);
+		return store.view(session.sessionId);
+	}
+
+	async fork(caseId: string, entryId: string): Promise<{ cancelled: boolean; sessionFile?: string }> {
+		const managed = await this.ensureSession(caseId);
+		const entry = managed.runtime.session.sessionManager.getEntry(entryId);
+		const atAnswer = entry?.type === "custom_message" && entry.customType === "riskmind_user_answer";
+		const result = await managed.runtime.fork(entryId, atAnswer ? { position: "at" } : undefined);
+		this.broadcast(caseId, "case_updated", { caseId });
+		return { cancelled: result.cancelled, sessionFile: managed.runtime.session.sessionFile };
+	}
+
+	async getConversationView(caseId: string) {
+		const root = this.caseService.caseRoot(caseId);
+		if (isLegacyProject(root)) return this.readLegacyConversation(caseId);
+		const managed = await this.ensureSession(caseId);
+		const session = managed.runtime.session;
+		const sm = session.sessionManager;
+		const branch = sm.getBranch();
+		const activeModel = session.model
+			? { provider: session.model.provider, id: session.model.id, name: session.model.name, input: session.model.input, supportsImages: session.model.input.includes("image") }
+			: null;
+
+		const messages: ConversationMessage[] = [];
+
+		const presentation = this.attachmentService.presentationResolver(caseId);
+		for (const entry of branch) {
+			if (entry.type === "custom_message" && entry.customType === "riskmind_user_answer" && entry.display) {
+				messages.push({ entryId: entry.id, role: "user", text: String(entry.content), timestamp: entry.timestamp });
+			}
+			if (entry.type !== "message") continue;
+			const msg: any = entry.message;
+			if (msg.role === "user") {
+				const text =
+					typeof msg.content === "string"
+						? msg.content
+						: Array.isArray(msg.content)
+							? msg.content
+									.filter((b: any) => b.type === "text")
+									.map((b: any) => b.text)
+									.join("\n")
+							: "";
+				messages.push({ entryId: entry.id, role: "user", ...presentation(text), timestamp: entry.timestamp });
+			} else if (msg.role === "assistant") {
+				const blocks = Array.isArray(msg.content) ? msg.content : [];
+				const text = blocks
+					.filter((b: any) => b.type === "text")
+					.map((b: any) => b.text)
+					.join("\n");
+				const thinking = blocks
+					.filter((b: any) => b.type === "thinking")
+					.map((b: any) => b.thinking)
+					.join("\n");
+				const toolCalls = blocks
+					.filter((b: any) => b.type === "toolCall")
+					.map((b: any) => ({ id: b.id, name: b.name, args: b.arguments }));
+				messages.push({
+					entryId: entry.id,
+					role: "assistant",
+					text,
+					errorMessage: msg.stopReason === "error" ? String(msg.errorMessage || "模型请求失败，请重试。") : undefined,
+					thinking: thinking || undefined,
+					toolCalls: toolCalls.length > 0 ? toolCalls : undefined,
+					timestamp: entry.timestamp,
+				});
+			} else if (msg.role === "toolResult") {
+				const blocks = Array.isArray(msg.content) ? msg.content : [];
+				const text = blocks
+					.filter((b: any) => b.type === "text")
+					.map((b: any) => b.text)
+					.join("\n");
+				messages.push({
+					entryId: entry.id,
+					role: "toolResult",
+					text,
+					toolResult: {
+						toolCallId: msg.toolCallId,
+						toolName: msg.toolName,
+						isError: Boolean(msg.isError),
+						text: text.slice(0, 4000),
+						details: msg.details,
+					},
+					timestamp: entry.timestamp,
+				});
+			}
+		}
+
+		// List session files (branches/forks) in this case
+		const sessionDir = path.join(managed.caseRoot, "scratch", "sessions");
+		const sessionFiles = fs.existsSync(sessionDir)
+			? fs
+					.readdirSync(sessionDir)
+					.filter((f) => f.endsWith(".jsonl"))
+					.map((filename) => {
+						const full = path.join(sessionDir, filename);
+						return {
+							filename,
+							path: full,
+							active: session.sessionFile ? path.resolve(session.sessionFile) === path.resolve(full) : false,
+							mtime: fs.statSync(full).mtime.toISOString(),
+						};
+					})
+					.sort((a, b) => b.mtime.localeCompare(a.mtime))
+			: [];
+
+		return {
+			readOnly: false,
+			sessionId: session.sessionId,
+			interaction: managed.interactions.view(session.sessionId),
+			isStreaming: session.isStreaming,
+			activeModel,
+			activeTools: session.getActiveToolNames(),
+			messages,
+			sessionFiles,
+		};
+	}
+
+    private sessionRecords(file: string): any[] {
+        if (!fs.existsSync(file)) return [];
+        return fs.readFileSync(file, "utf8").split(/\r?\n/).flatMap(line => { try { return line.trim() ? [JSON.parse(line)] : []; } catch { return []; } });
+    }
+    private compatibleSession(file: string, root: string): boolean {
+        if (!isWithin(realPath(file), realPath(root))) return false;
+        const meta = readProjectMetadata(root)!;
+        const profile = this.sessionRecords(file).find(entry => entry.type === "custom" && entry.customType === "generic_agent_runtime")?.data;
+        return profile?.runtime_profile === GENERIC_RUNTIME_PROFILE && JSON.stringify(profile.capability_ids) === JSON.stringify(meta.capability_ids);
+    }
+    private readLegacyConversation(caseId: string) {
+        const root = this.caseService.caseRoot(caseId);
+        const directory = projectPath(root, "scratch/sessions");
+        const files = fs.existsSync(directory) ? fs.readdirSync(directory).filter(file => file.endsWith(".jsonl")).map(filename => ({ filename, path: projectPath(root, `scratch/sessions/${filename}`), active: false, mtime: fs.statSync(projectPath(root, `scratch/sessions/${filename}`)).mtime.toISOString() })).sort((a,b) => b.mtime.localeCompare(a.mtime)) : [];
+        const records = files.length ? this.sessionRecords(files[0].path) : [];
+        const entries = records.filter(entry => entry.id && entry.type !== "session"), byId = new Map(entries.map(entry => [entry.id, entry]));
+        const branch: any[] = []; let leaf = entries.at(-1); const seen = new Set();
+        while (leaf && !seen.has(leaf.id)) { seen.add(leaf.id); branch.unshift(leaf); leaf = byId.get(leaf.parentId); }
+        const messages: ConversationMessage[] = branch.filter(entry => entry.type === "message").map(entry => {
+            const message = entry.message, text = typeof message.content === "string" ? message.content : (message.content || []).filter((block: any) => block.type === "text").map((block: any) => block.text).join("\n");
+            return { entryId: String(entry.id), role: String(message.role), text: String(text), timestamp: String(entry.timestamp || "") };
+        });
+        return { readOnly: true, sessionId: records.find(entry => entry.type === "session")?.id || "", isStreaming: false, activeModel: null, activeTools: [] as string[], messages, sessionFiles: files, interaction: null };
+    }
+
+	async switchSession(caseId: string, sessionPath: string) {
+		const managed = await this.ensureSession(caseId);
+		const sessionDir = path.join(managed.caseRoot, "scratch", "sessions");
+		const resolved = realPath(sessionPath);
+		if (!isWithin(resolved, realPath(sessionDir)) || !this.compatibleSession(resolved, managed.caseRoot)) {
+			throw new CaseServiceError(409, "INCOMPATIBLE_SESSION: 此历史会话不能在当前配置下执行");
+		}
+		const result = await managed.runtime.switchSession(resolved);
+		this.broadcast(caseId, "case_updated", { caseId });
+		return result;
+	}
+
+	async notifyDataChanged(caseId: string, invalidateKernelCache = true): Promise<void> {
+		if (invalidateKernelCache) {
+			try {
+				await this.kernelManager.invalidateCaseCache(this.caseService.caseRoot(caseId));
+			} catch {
+				// Ignore invalid caseId or inactive kernel
+			}
+		}
+		this.broadcast(caseId, "case_updated", { caseId });
+	}
+
+	async disposeAll(): Promise<void> {
+		for (const managed of this.sessions.values()) {
+			managed.unsubscribe();
+			await managed.runtime.dispose();
+		}
+		this.sessions.clear();
+		this.kernelManager.disposeAll();
+	}
+}

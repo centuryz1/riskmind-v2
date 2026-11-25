@@ -1,0 +1,308 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
+import { test } from "node:test";
+import { AssetsService } from "../../extensions/riskmind-modeling/assets-service.ts";
+import type { CaseService } from "../../extensions/riskmind-modeling/case-service.ts";
+import type { AppConfig } from "../../extensions/riskmind-modeling/config.ts";
+
+function assetBrowser(api: (url: string) => Promise<any>) {
+  const elements = new Map<string, any>();
+  const controls = new Map<string, any[]>();
+  const topic = { dataset: { kbTopic: "feature_engineering" }, handlers: {} as Record<string, () => void>,
+    addEventListener(name: string, fn: () => void) { this.handlers[name] = fn; } };
+  function element(id: string) {
+    if (!elements.has(id)) elements.set(id, { innerHTML: "", textContent: "", hidden: true, value: "",
+      classList: { toggle() {} }, addEventListener() {}, querySelectorAll() { return []; } });
+    return elements.get(id);
+  }
+  const window: any = {};
+  const document = { getElementById: element, querySelectorAll(selector: string) {
+    if (selector === "[data-kb-topic]") return [topic];
+    const found: any[] = [];
+    if (selector.startsWith(".")) for (const match of element("assetWorkspace").innerHTML.matchAll(/<button\b([^>]*)>/g)) {
+      const classes = /class="([^"]*)"/.exec(match[1])?.[1].split(/\s+/) || [];
+      if (!classes.includes(selector.slice(1))) continue;
+      const dataset = Object.fromEntries([...match[1].matchAll(/data-([\w-]+)="([^"]*)"/g)]
+        .map((attribute) => [attribute[1].replace(/-([a-z])/g, (_: string, c: string) => c.toUpperCase()), attribute[2]]));
+      const control = { dataset, handlers: {} as Record<string, () => any>,
+        addEventListener(name: string, fn: () => any) { this.handlers[name] = fn; } };
+      found.push(control);
+    }
+    controls.set(selector, found);
+    return found;
+  } };
+  const context = { window, document, URLSearchParams, console };
+  runInNewContext(readFileSync(new URL("../../server/web/asset-results.js", import.meta.url), "utf8"), context);
+  runInNewContext(readFileSync(new URL("../../server/web/assets.js", import.meta.url), "utf8"), context);
+  const esc = (value: unknown) => String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  const appSource = readFileSync(new URL("../../server/web/app.js", import.meta.url), "utf8");
+  const markdownStart = appSource.indexOf("  function renderMarkdown(md) {");
+  const markdownEnd = appSource.indexOf("  async function api(", markdownStart);
+  const renderMarkdown = runInNewContext(`${appSource.slice(markdownStart, markdownEnd)}\nrenderMarkdown;`, { esc });
+  window.RiskMindAssets.init({ api, esc, renderMarkdown,
+    onEnterAssetView() {}, formatBytes: () => "", phaseLabel: (value: string) => value,
+    getActiveCaseId: () => null, getActiveCaseDetail: () => null });
+  return { assets: window.RiskMindAssets, workspace: element("assetWorkspace"), topic,
+    detailBody: element("assetDetailBody"), click: (selector: string) => controls.get(selector)![0].handlers.click() };
+}
+
+const taxonomy = { topics: [{ key: "feature_engineering", name: "特征工程" }],
+  subtopics: [{ key: "binning_woe", name: "分箱与 WOE", topic_key: "feature_engineering" }],
+  natures: [{ key: "method", name: "方法规则" }], domains: [{ key: "tax", name: "税务" }] };
+
+test("knowledge browsing consumes the original Chinese taxonomy and facet counts", async () => {
+  const browser = assetBrowser(async (url) => {
+    if (url.endsWith("summary")) return { counts: { kbPackages: 23 } };
+    if (url.endsWith("taxonomy")) return taxonomy;
+    return { items: [], total: 23, facets: { topics: [{ key: "feature_engineering", n: 23 }],
+      subtopics: [{ key: "binning_woe", n: 7 }] } };
+  });
+  await browser.assets.openAsset("knowledge");
+  assert.match(browser.workspace.innerHTML, /data-kb-topic="feature_engineering"[^>]*>\s*<span>特征工程<\/span><small>23<\/small>/);
+  assert.match(browser.workspace.innerHTML, />方法规则<\/option>/);
+  assert.match(browser.workspace.innerHTML, />税务<\/option>/);
+  browser.topic.handlers.click();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.match(browser.workspace.innerHTML, /data-kb-sub="binning_woe"[^>]*>分箱与 WOE <small>7<\/small>/);
+});
+
+test("a slow asset response cannot replace the page selected after it", async () => {
+  let release!: (value: unknown) => void;
+  const pending = new Promise((resolve) => { release = resolve; });
+  const browser = assetBrowser(async (url) => {
+    if (url.endsWith("summary")) return { counts: {} };
+    if (url.endsWith("algorithms")) return pending;
+    return { catalog: [], projects: [], counts: {} };
+  });
+  const earlier = browser.assets.openAsset("algorithms");
+  await browser.assets.openAsset("samples");
+  const samplePage = browser.workspace.innerHTML;
+  release({ algorithms: [], families: [] });
+  await earlier;
+  assert.equal(browser.workspace.innerHTML, samplePage);
+});
+
+test("results bind development metrics and PSI to the selected validated model", async () => {
+  const caseService = { listCases: () => [{ caseId: "case-one", goal: "评分卡", phase: "VALIDATED" }],
+    getCaseDetail: () => ({ experiments: [
+      { model_id: "selected-lr", algorithm: "WOE_LR", kind: "FORMAL", feature_count: 8, oof: { auc: 0.72, ks: 0.31 } },
+      { model_id: "explore-tree", algorithm: "XGBOOST", kind: "FORMAL", feature_count: 24, oof: { auc: 0.91, ks: 0.62 } },
+    ], snapshot: { selectedModelId: "selected-lr", validated: true }, dataFiles: {}, planSummary: {},
+      validation: { model: { model_id: "selected-lr", algorithm: "WOE_LR" }, metrics: { auc: 0.71, ks: 0.3 },
+        stability: { detail: { pd_psi: 0.12 } } }, delivery: {}, scoringFiles: [] }) } as unknown as CaseService;
+  const config = { repoRoot: process.cwd(), presets: [] } as unknown as AppConfig;
+  const service = new AssetsService(config, caseService);
+  try {
+    const results = await service.getResults();
+    assert.equal(results.v2[0].primaryAlgorithm, "WOE_LR");
+    assert.equal(results.v2[0].featureCount, 8);
+    assert.equal(results.v2[0].bestOofAuc, 0.72);
+    assert.equal(results.v2[0].valPsi, 0.12);
+  } finally { service.dispose(); }
+});
+
+function projectBrowser(api: (url: string) => Promise<any>) {
+  const elements = new Map<string, any>();
+  const controls = new Map<string, any>();
+  const workspace = { innerHTML: "" };
+  let detail: any = null;
+  function element(id: string) {
+    if (!elements.has(id)) elements.set(id, { handlers: {} as Record<string, (event: any) => void>,
+      addEventListener(name: string, fn: (event: any) => void) { this.handlers[name] = fn; } });
+    return elements.get(id);
+  }
+  const document = { getElementById: element, querySelectorAll(selector: string) {
+    const attribute = selector.slice(1, -1);
+    const result: any[] = [];
+    for (const match of workspace.innerHTML.matchAll(/<button\b([^>]*)>/g)) {
+      const value = new RegExp(`${attribute}="([^"]*)"`).exec(match[1]);
+      if (!value) continue;
+      const control = { dataset: { [attribute.slice(5).replace(/-([a-z])/g, (_, c) => c.toUpperCase())]: value[1] },
+        handlers: {} as Record<string, () => void>, addEventListener(name: string, fn: () => void) { this.handlers[name] = fn; } };
+      controls.set(`${attribute}:${value[1]}`, control);
+      result.push(control);
+    }
+    return result;
+  } };
+  const window: any = {};
+  runInNewContext(readFileSync(new URL("../../server/web/asset-projects.js", import.meta.url), "utf8"),
+    { window, document, URLSearchParams });
+  window.RiskMindAssetProjects.init({ api, esc: (v: unknown) => String(v ?? ""), isProjectView: () => true,
+    pageHead: (title: string) => `<h2>${title}</h2>`, renderWorkspace: (html: string) => { workspace.innerHTML = html; },
+    openDetailModal: (value: any) => { detail = value; }, renderBinBars: () => "" });
+  return { projects: window.RiskMindAssetProjects, workspace,
+    click: (attribute: string, value: string) => controls.get(`${attribute}:${value}`).handlers.click(),
+    change: (id: string, value: string, event = "change") => element(id).handlers[event]({ target: { value } }),
+    detail: () => detail };
+}
+
+test("changing a project snapshot keeps its experiment metrics with that snapshot", async () => {
+  const project = { source: "v1", store: "archive", project_id: "p-one", name: "样本项目" };
+  const browser = projectBrowser(async (url) => {
+    if (url.endsWith("/projects")) return { items: [project] };
+    const snapshotId = new URL(url, "http://localhost").searchParams.get("snapshotId") || "d-a";
+    return { project: { ...project, snapshot_id: snapshotId }, snapshots: [{ snapshot_id: "d-a", column_count: 1 },
+      { snapshot_id: "d-b", column_count: 1 }], snapshot: {}, versions: [], fields: [{ field_name: "income", description: snapshotId }],
+      indicator_experiments: [{ id: "exp-a", revision: "r1", snapshot_id: "d-a", label: "WOE_LR", trained: true, params: {},
+        metrics: [{ field_name: "income", iv: 0.11, selected: true }] },
+      { id: "exp-b", revision: "r1", snapshot_id: "d-b", label: "WOE_LR", trained: true, params: {},
+        metrics: [{ field_name: "income", iv: 0.77, selected: true }] }] };
+  });
+  await browser.projects.show("indicators");
+  browser.click("data-project", "v1:archive:p-one");
+  await new Promise((resolve) => setImmediate(resolve));
+  browser.click("data-ind-project-tab", "experiments");
+  assert.match(browser.workspace.innerHTML, /0\.1100/);
+  browser.change("projectSnapshot", "d-b");
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.match(browser.workspace.innerHTML, /0\.7700/);
+  assert.doesNotMatch(browser.workspace.innerHTML, /0\.1100/);
+  browser.click("data-project-field", "income");
+  assert.match(browser.detail().bodyHtml, /d-b/);
+  assert.match(browser.detail().bodyHtml, /0\.7700/);
+});
+
+test("project field browsing includes fields beyond the first server page", async () => {
+  const fields = Array.from({ length: 250 }, (_, i) => ({ field_name: `field_${i}`, iv: i / 1000 }));
+  const browser = projectBrowser(async (url) => {
+    if (url.endsWith("/projects")) return { items: [{ source: "v2", caseId: "live", project_id: "live", name: "实时项目" }] };
+    if (url.startsWith("/api/v2/cases/")) return { detail: { dataFiles: {} } };
+    const offset = Number(new URL(url, "http://localhost").searchParams.get("offset") || 0);
+    return { items: fields.slice(offset, offset + 200), has_more: offset + 200 < fields.length };
+  });
+  await browser.projects.show("indicators");
+  browser.click("data-project", "v2::live");
+  await new Promise((resolve) => setImmediate(resolve));
+  browser.click("data-ind-project-tab", "fields");
+  browser.change("projectFieldSearch", "field_249", "input");
+  assert.match(browser.workspace.innerHTML, /field_249/);
+  assert.match(browser.workspace.innerHTML, /0\.2490/);
+});
+
+test("re-entering project assets includes projects created since the previous visit", async () => {
+  const items = [{ source: "v2", caseId: "before", project_id: "before", name: "已有项目" }];
+  const browser = projectBrowser(async (url) => {
+    assert.equal(url, "/api/v2/assets/projects");
+    return { items: [...items] };
+  });
+  await browser.projects.show("samples");
+  items.push({ source: "v2", caseId: "after", project_id: "after", name: "刚刚创建的项目" });
+  await browser.projects.show("samples");
+  assert.match(browser.workspace.innerHTML, /刚刚创建的项目/);
+});
+
+async function archivedReport(markdown: string) {
+  const browser = assetBrowser(async (url) => {
+    if (url.endsWith("summary")) return { counts: {} };
+    if (url.endsWith("/results")) return { v2: [], v1: [{ store: "archive", run_id: "run-one", revision: "r1",
+      project_name: "归档项目", status: "completed", has_report: true }], counts: { v1: 1, v2: 0 } };
+    assert.equal(url, "/api/v2/assets/results/v1-report?store=archive&runId=run-one&revision=r1");
+    return { markdown, filename: "model_report.md" };
+  });
+  await browser.assets.openAsset("results");
+  await browser.click(".res-v1-report-btn");
+  return browser.detailBody.innerHTML;
+}
+
+test("archived report measurements render as closed disclosures with escaped content", async () => {
+  const html = await archivedReport([
+    "# 验证结论", "AUC 为 0.79", "<details><summary>完整测量 <img src=x onerror=alert(1)></summary>",
+    "```json", '{"note":"</details>","source":"<script>alert(1)</script>"}', "```", "</details>", "## 后续结论",
+  ].join("\n"));
+  assert.match(html, /<details\b[^>]*><summary>完整测量 &lt;img/);
+  assert.doesNotMatch(html, /<details\b[^>]*\bopen\b|<img\b|<script\b/);
+  assert.match(html, /<pre><code[^>]*>[\s\S]*&lt;\/details&gt;[\s\S]*<\/code><\/pre>\s*<\/details>/);
+  assert.match(html, /<h2>后续结论<\/h2>/);
+});
+
+test("literal disclosure examples in report code blocks remain escaped", async () => {
+  const html = await archivedReport("```html\n<details><summary>示例</summary>\n正文\n</details>\n```");
+  assert.doesNotMatch(html, /<details\b/);
+  assert.match(html, /<pre><code[^>]*>&lt;details&gt;&lt;summary&gt;示例/);
+});
+
+function resultBrowser(api: (url: string) => Promise<any>) {
+  const elements = new Map<string, any>();
+  const controls = new Map<string, any[]>();
+  const element = (id: string) => {
+    if (!elements.has(id)) elements.set(id, { innerHTML: "", value: "", scrollTop: 0,
+      addEventListener() {}, scrollIntoView() {} });
+    return elements.get(id);
+  };
+  const document = { getElementById: element, querySelectorAll(selector: string) {
+    const found: any[] = [];
+    for (const match of element("assetWorkspace").innerHTML.matchAll(/<button\b([^>]*)>/g)) {
+      const classes = /class="([^"]*)"/.exec(match[1])?.[1].split(/\s+/) || [];
+      if (!selector.startsWith(".") || !classes.includes(selector.slice(1))) continue;
+      const dataset = Object.fromEntries([...match[1].matchAll(/data-([\w-]+)="([^"]*)"/g)]
+        .map((a) => [a[1].replace(/-([a-z])/g, (_: string, c: string) => c.toUpperCase()), a[2]]));
+      const control = { dataset, handlers: {} as Record<string, () => any>,
+        addEventListener(name: string, fn: () => any) { this.handlers[name] = fn; } };
+      found.push(control);
+    }
+    controls.set(selector, found);
+    return found;
+  } };
+  const window: any = {};
+  runInNewContext(readFileSync(new URL("../../server/web/asset-results.js", import.meta.url), "utf8"),
+    { window, document, URLSearchParams, console });
+  window.RiskMindAssetResults.init({ api, esc: (v: unknown) => String(v ?? ""), isActive: () => true,
+    renderWorkspace: (html: string) => { element("assetWorkspace").innerHTML = html; },
+    pageHead: (title: string, controls: string) => `<h2>${title}</h2>${controls}` });
+  return { results: window.RiskMindAssetResults, workspace: element("assetWorkspace"),
+    click: (selector: string, index = 0) => controls.get(selector)![index].handlers.click() };
+}
+
+const resultFixture = { v2: [], v1: [
+  { store: "archive", project_id: "p-one", project_name: "税票贷", run_id: "r-one", revision: "r1", status: "completed",
+    primary_experiment_id: "e-lr", experiments: [
+      { experiment_id: "e-lr", algorithm: "WOE_LR", selected_feature_count: 8, cv_auc: 0.72 },
+      { experiment_id: "e-tree", algorithm: "XGBOOST", selected_feature_count: 12, cv_auc: 0.8 } ],
+    validations: [ { experiment_id: "e-lr", algorithm: "WOE_LR", val_auc: 0.71, val_ks: 0.3 },
+      { experiment_id: "e-tree", algorithm: "XGBOOST", val_auc: 0.77, val_ks: 0.4 } ] },
+  { store: "archive", project_id: "p-two", project_name: "个体户", run_id: "r-two", revision: "r1", status: "incomplete",
+    experiments: [], validations: [] },
+], counts: { v1: 2, v2: 0 } };
+
+test("project results expose each model and keep unfinished tasks without empty metric cards", async () => {
+  const browser = resultBrowser(async () => resultFixture);
+  await browser.results.show();
+  assert.match(browser.workspace.innerHTML, /0\.7100/);
+  assert.match(browser.workspace.innerHTML, /0\.7700/);
+  assert.equal((browser.workspace.innerHTML.match(/class="result-open-model"/g) || []).length, 2);
+  await browser.click(".result-project-button", 1);
+  assert.doesNotMatch(browser.workspace.innerHTML, /0\.7100|0\.7700|验证 AUC/);
+  assert.match(browser.workspace.innerHTML, /未完成/);
+});
+
+test("the dashboard pairs a validation with its exact experiment rather than another model of that algorithm", async () => {
+  const browser = resultBrowser(async (url) => {
+    if (url.endsWith("/results")) return resultFixture;
+    assert.equal(url, "/api/v2/assets/results/v1-detail?store=archive&runId=r-one&revision=r1");
+    return { run_id: "r-one", revision: "r1", features: [], records: [], experiments: [
+      { experiment_id: "e-tree", algorithm: "XGBOOST", cv_metrics: { auc: 0.8 } },
+      { experiment_id: "unrelated", algorithm: "XGBOOST", cv_metrics: { auc: 0.99 } } ],
+      validations: [{ experiment_id: "e-tree", algorithm: "XGBOOST", metrics: { auc: 0.77, ks: 0.4 } }] };
+  });
+  await browser.results.show();
+  await browser.click(".result-open-model", 1);
+  assert.match(browser.workspace.innerHTML, /0\.7700/);
+  assert.match(browser.workspace.innerHTML, /0\.8000/);
+  assert.doesNotMatch(browser.workspace.innerHTML, /0\.9900/);
+});
+
+test("a delayed model detail cannot overwrite a different selected project", async () => {
+  let release!: (value: any) => void;
+  const pending = new Promise((resolve) => { release = resolve; });
+  const browser = resultBrowser(async (url) => url.endsWith("/results") ? resultFixture : pending);
+  await browser.results.show();
+  const opening = browser.click(".result-open-model");
+  await browser.click(".result-back-button");
+  await browser.click(".result-project-button", 1);
+  const secondProject = browser.workspace.innerHTML;
+  release({ run_id: "r-one", revision: "r1", experiments: [], validations: [], features: [], records: [] });
+  await opening;
+  assert.equal(browser.workspace.innerHTML, secondProject);
+});

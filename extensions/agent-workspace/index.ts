@@ -1,7 +1,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import type { ImageContent, TextContent } from "@earendil-works/pi-ai";
-import type { ExtensionFactory } from "@earendil-works/pi-coding-agent";
+import { formatSkillsForPrompt, type ExtensionFactory } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { assertWorkspaceReadAllowed, assertWorkspaceWriteAllowed, sanitizeToolOutput, realPath, isWithin } from "./guardrails.ts";
 import { KernelManager } from "./python-kernel-client.ts";
@@ -24,6 +24,12 @@ export function createAgentWorkspaceExtension(options: AgentWorkspaceOptions): E
 	const manager = options.kernelManager ?? new KernelManager(options.pythonExe, options.workerScriptPath);
 	const blocked = (reason: string) => ({ content: [{ type: "text" as const, text: reason }], details: { blocked: true } as Record<string, unknown>, isError: true });
 	return pi => {
+		pi.on("before_agent_start", event => {
+			// Pi 1.6 only emits its built-in Skill section when read/bash is active.
+			// This host uses a scoped reader; expose the actual loaded Skills here.
+			const skills = formatSkillsForPrompt(event.systemPromptOptions.skills, "indirect");
+			if (skills) event.systemPromptOptions.sections.skills = `使用 dev_read 读取所需 Skill 的完整说明，再按任务选择其中的方法。\n${skills}`;
+		});
 		pi.registerTool({
 			name: "python_exec", label: "Python 执行",
 			description: "在当前项目的持久 Python 内核执行代码。使用 load_table(path) 读取表格，load_dictionary() 读取字典，list_raw_files()/load_raw_df(name) 读取输入。save_chart(name,title) 或 plt.show() 自动记录图表。load_resource_script(path) 加载已启用能力的只读脚本。代码和结果写入 workspace/，临时文件写入 scratch/；输入和宿主记录只读。",
