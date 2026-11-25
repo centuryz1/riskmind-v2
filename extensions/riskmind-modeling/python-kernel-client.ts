@@ -1,0 +1,264 @@
+import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
+import * as crypto from "node:crypto";
+import * as path from "node:path";
+import * as readline from "node:readline";
+
+export interface KernelChartEntry {
+	id: string;
+	filename: string;
+	path: string;
+	rel_path: string;
+	title: string;
+	created_at: string;
+	size: number;
+}
+
+export interface KernelExecResult {
+	ok: boolean;
+	stdout: string;
+	stderr: string;
+	result: string | null;
+	error: string | null;
+	charts: KernelChartEntry[];
+	duration_ms: number;
+	cell_index: number;
+	split_locked: boolean;
+}
+
+interface PendingReq {
+	resolve: (value: any) => void;
+	reject: (err: Error) => void;
+	timer?: NodeJS.Timeout;
+}
+
+class CaseKernelProcess {
+	private proc: ChildProcessWithoutNullStreams | null = null;
+	private readyPromise: Promise<void> | null = null;
+	private pending = new Map<string, PendingReq>();
+	private queue: Promise<unknown> = Promise.resolve();
+	private readonly pythonExe: string;
+	private readonly workerScript: string;
+	private readonly caseRoot: string;
+
+	constructor(pythonExe: string, workerScript: string, caseRoot: string) {
+		this.pythonExe = pythonExe;
+		this.workerScript = workerScript;
+		this.caseRoot = path.resolve(caseRoot);
+	}
+
+	private async ensureStarted(): Promise<void> {
+		if (this.proc && !this.proc.killed && this.readyPromise) {
+			return this.readyPromise;
+		}
+		this.readyPromise = new Promise<void>((resolve, reject) => {
+			const child = spawn(this.pythonExe, ["-X", "utf8", this.workerScript, "--case-root", this.caseRoot], {
+				cwd: this.caseRoot,
+				env: {
+					...process.env,
+					PYTHONUTF8: "1",
+					PYTHONIOENCODING: "utf-8",
+					MPLBACKEND: "Agg",
+				},
+				stdio: ["pipe", "pipe", "pipe"],
+			});
+			this.proc = child;
+			let readyResolved = false;
+			let stderrTail = "";
+
+			const rl = readline.createInterface({ input: child.stdout, crlfDelay: Infinity });
+			rl.on("line", (line) => {
+				const trimmed = line.trim();
+				if (!trimmed) return;
+				let msg: any;
+				try {
+					msg = JSON.parse(trimmed);
+				} catch {
+					return;
+				}
+				if (msg.type === "ready" && !readyResolved) {
+					readyResolved = true;
+					resolve();
+					return;
+				}
+				if (msg.id && this.pending.has(msg.id)) {
+					const req = this.pending.get(msg.id)!;
+					this.pending.delete(msg.id);
+					if (req.timer) clearTimeout(req.timer);
+					if (msg.data !== undefined) {
+						req.resolve(msg.data);
+					} else if (msg.ok === false) {
+						req.reject(new Error(msg.error || "Kernel execution failed"));
+					} else {
+						req.resolve(msg);
+					}
+				}
+			});
+
+			child.stderr.on("data", (chunk) => {
+				stderrTail = (stderrTail + chunk.toString("utf-8")).slice(-2000);
+			});
+
+			child.on("error", (err) => {
+				if (!readyResolved) {
+					readyResolved = true;
+					reject(err);
+				}
+				this.failAllPending(err);
+				this.proc = null;
+				this.readyPromise = null;
+			});
+
+			child.on("exit", (code, sig) => {
+				const err = new Error(
+					`Python kernel exited (code=${code}, signal=${sig})${stderrTail ? `: ${stderrTail}` : ""}`,
+				);
+				if (!readyResolved) {
+					readyResolved = true;
+					reject(err);
+				}
+				this.failAllPending(err);
+				this.proc = null;
+				this.readyPromise = null;
+			});
+		});
+		return this.readyPromise;
+	}
+
+	private failAllPending(err: Error): void {
+		for (const [id, req] of this.pending.entries()) {
+			if (req.timer) clearTimeout(req.timer);
+			req.reject(err);
+			this.pending.delete(id);
+		}
+	}
+
+	private sendRequest<T>(payload: Record<string, unknown>, timeoutMs: number, signal?: AbortSignal): Promise<T> {
+		const task = this.queue.then(async () => {
+			if (signal?.aborted) throw new Error("Operation aborted");
+			await this.ensureStarted();
+			const child = this.proc;
+			if (!child || child.killed) {
+				throw new Error("Python kernel is not running");
+			}
+			const id = crypto.randomUUID();
+			return new Promise<T>((resolve, reject) => {
+				const onAbort = () => {
+					this.pending.delete(id);
+					if (timer) clearTimeout(timer);
+					this.kill();
+					reject(new Error("Python execution aborted; kernel restarted cleanly."));
+				};
+				const timer = setTimeout(() => {
+					this.pending.delete(id);
+					signal?.removeEventListener("abort", onAbort);
+					this.kill();
+					reject(new Error(`Python execution timed out after ${Math.round(timeoutMs / 1000)}s; kernel reset.`));
+				}, timeoutMs);
+
+				signal?.addEventListener("abort", onAbort, { once: true });
+
+				this.pending.set(id, {
+					resolve: (val) => {
+						signal?.removeEventListener("abort", onAbort);
+						resolve(val as T);
+					},
+					reject: (err) => {
+						signal?.removeEventListener("abort", onAbort);
+						reject(err);
+					},
+					timer,
+				});
+
+				child.stdin.write(`${JSON.stringify({ id, ...payload })}\n`, "utf-8");
+			});
+		});
+		this.queue = task.catch(() => {});
+		return task;
+	}
+
+	isRunning(): boolean {
+		return Boolean(this.proc && !this.proc.killed);
+	}
+
+	async exec(code: string, label = "", timeoutMs = 120_000, signal?: AbortSignal): Promise<KernelExecResult> {
+		return this.sendRequest<KernelExecResult>({ op: "exec", code, label }, timeoutMs, signal);
+	}
+
+	async state(): Promise<Record<string, unknown>> {
+		return this.sendRequest<Record<string, unknown>>({ op: "state" }, 15_000);
+	}
+
+	async reset(): Promise<{ reset: boolean }> {
+		return this.sendRequest<{ reset: boolean }>({ op: "reset" }, 15_000);
+	}
+
+	async invalidateCache(): Promise<{ invalidated: boolean }> {
+		if (!this.isRunning()) return { invalidated: true };
+		return this.sendRequest<{ invalidated: boolean }>({ op: "invalidate_cache" }, 10_000);
+	}
+
+	kill(): void {
+		if (this.proc && !this.proc.killed) {
+			try {
+				this.proc.kill("SIGKILL");
+			} catch {
+				try {
+					this.proc.kill();
+				} catch {
+					// ignore
+				}
+			}
+		}
+		this.proc = null;
+		this.readyPromise = null;
+	}
+}
+
+export class KernelManager {
+	private readonly kernels = new Map<string, CaseKernelProcess>();
+	private readonly pythonExe: string;
+	private readonly workerScript: string;
+
+	constructor(pythonExe: string, workerScript: string) {
+		this.pythonExe = pythonExe;
+		this.workerScript = workerScript;
+	}
+
+	get(caseRoot: string): CaseKernelProcess {
+		const key = path.resolve(caseRoot).toLowerCase();
+		let kernel = this.kernels.get(key);
+		if (!kernel) {
+			kernel = new CaseKernelProcess(this.pythonExe, this.workerScript, caseRoot);
+			this.kernels.set(key, kernel);
+		}
+		return kernel;
+	}
+
+	async invalidateCaseCache(caseRoot: string): Promise<void> {
+		const key = path.resolve(caseRoot).toLowerCase();
+		const kernel = this.kernels.get(key);
+		if (kernel && kernel.isRunning()) {
+			try {
+				await kernel.invalidateCache();
+			} catch {
+				// Ignore if kernel exited concurrently
+			}
+		}
+	}
+
+	disposeCase(caseRoot: string): void {
+		const key = path.resolve(caseRoot).toLowerCase();
+		const kernel = this.kernels.get(key);
+		if (kernel) {
+			kernel.kill();
+			this.kernels.delete(key);
+		}
+	}
+
+	disposeAll(): void {
+		for (const kernel of this.kernels.values()) {
+			kernel.kill();
+		}
+		this.kernels.clear();
+	}
+}

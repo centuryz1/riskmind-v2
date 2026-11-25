@@ -1,0 +1,29 @@
+# Installed dependencies and generated build files
+/node_modules/
+/.venv/
+/venv/
+/dist/
+/build/
+*.egg-info/
+
+# Case data, uploads, models, conversations and local settings
+/workbench/
+/config/model-assets.local.json
+
+# Python and test caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+coverage/
+
+# Local credentials and machine-generated files
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+Thumbs.db

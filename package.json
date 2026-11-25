@@ -1,0 +1,41 @@
+{
+  "name": "riskmind-v2",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/centuryz1/riskmind-v2.git"
+  },
+  "engines": {
+    "node": ">=24.15.0"
+  },
+  "description": "Generic coding and analysis agent powered by Pi 1.6.0, a persistent Python kernel and optional capability packs",
+  "scripts": {
+    "start": "tsx server/index.ts",
+    "dev": "tsx watch server/index.ts",
+    "typecheck": "tsc --noEmit",
+    "test:ts": "node --import tsx --test tests/ts/*.test.ts",
+    "test:py": "python -m pytest tests/py -q"
+  },
+  "dependencies": {
+    "@earendil-works/pi-agent-core": "1.6.0",
+    "@earendil-works/pi-ai": "1.6.0",
+    "@earendil-works/pi-coding-agent": "1.6.0",
+    "@spences10/pi-telemetry": "0.1.0",
+    "pi-doc-reader": "0.3.2",
+    "pi-web-access": "0.48.0",
+    "typebox": "1.3.27"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "linkedom": "0.16.11",
+    "tsx": "^4.19.3",
+    "typescript": "^5.8.2"
+  },
+  "overrides": {
+    "exceljs": {
+      "uuid": "11.1.1"
+    }
+  }
+}

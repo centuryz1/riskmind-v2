@@ -1,0 +1,120 @@
+# RiskMind v2 · 通用 Coding Agent 工作台
+
+基于 **Pi 1.6.0** 的项目工作台。Agent 围绕用户目标读取文件、编写和运行 Python、生成图表与文件成果；专属方法通过项目可选的能力包接入。
+
+代码仓库：[centuryz1/riskmind-v2](https://github.com/centuryz1/riskmind-v2)。
+
+## 当前能力
+
+- **项目与代码**：空白项目即可开始；输入保存在 `inputs/`，项目代码、报告和模型保存到 `workspace/`，运行中间文件保存在 `scratch/`。
+- **持久 Python**：同一项目保留变量和执行上下文，支持表格读取、代码执行、图表回传、运行记录和带图表的 Notebook 导出。
+- **对话与附件**：支持文件拖入、文件选择和截图粘贴。失败保留草稿，模型请求失败可以恢复原消息重试；附件按项目与会话保存并核对原文件内容。
+- **用户交互**：Agent 使用 `ask_user` 提问，支持选项和自由输入；真实回答后续接同一任务。支持暂停、继续、取消、服务重启恢复及对话分支。
+- **通用插件**：接入 Pi 网页检索、公共网页与 PDF 读取、文档读取和本地执行遥测；用法、固定版本及读取范围见 [插件说明](docs/pi-plugins.md)。
+- **可选专属能力**：本仓库提供评分卡和 XGBoost Skill 与实际脚本。普通项目默认不启用，在新建项目时选择「表格风险建模」后加载。
+- **历史查看**：没有 `generic-agent/v1` 运行配置的旧项目只读，可查看历史和下载成果；新建通用项目后继续工作。
+
+当前代码执行范围是持久 Python 和项目文件操作，尚未提供任意 Shell 执行。文件和 Python 具有应用层路径检查、宿主状态保护、脱敏与长输出截断；这些检查不等同于操作系统沙箱。
+
+## 安装与启动
+
+需要 Node.js ≥ 24.15.0 和 Python ≥ 3.10。固定版本的遥测插件使用 Node.js 内置 SQLite，最低版本与其运行要求一致。
+
+```powershell
+cd C:\Users\century\Desktop\abwang\riskmind_v2
+npm ci
+python -m venv .venv
+$riskmindPython = (Resolve-Path '.venv\Scripts\python.exe').Path
+& $riskmindPython -m pip install -r requirements.txt
+$env:RISKMIND_V2_PYTHON = $riskmindPython
+npm start
+```
+
+也可双击 `start_v2.cmd`，默认访问 `http://127.0.0.1:8820/`。Python 选择顺序为显式 `RISKMIND_V2_PYTHON`、本仓库 `.venv`、系统 PATH，不自动发现相邻旧项目环境。服务使用本机 Pi 模型配置（默认 `~/.pi/agent/models.json`）；模型接口、凭据与可用模型需要实际配置。
+
+| 环境变量 | 用途 |
+| --- | --- |
+| `RISKMIND_V2_PYTHON` | 已安装所需依赖的 Python 可执行文件绝对路径 |
+| `RISKMIND_V2_WORKBENCH` | 项目和上传文件根目录，默认本仓库 `workbench/` |
+| `RISKMIND_V2_HOST` / `RISKMIND_V2_PORT` | 默认 `127.0.0.1` / `8820` |
+| `PI_CODING_AGENT_DIR` | Pi 模型与运行配置目录 |
+| `RISKMIND_V2_CAPABILITIES` | 能力清单目录，默认本仓库 `capabilities/` |
+| `RISKMIND_V2_SKILLS` | 显式添加的全局 Skill 路径；Windows 用分号分隔，默认空 |
+| `RISKMIND_V2_TELEMETRY` | 默认启用项目本地运行追踪；设为 `0` 后重启服务关闭 |
+
+基础 Python 依赖与建模依赖分开。若项目要使用建模扩展，安装到服务实际使用的解释器：
+
+```powershell
+& $riskmindPython -m pip install -r capabilities/tabular-risk-modeling/requirements.txt
+```
+
+## 使用评分卡与 XGBoost 扩展
+
+新建项目时勾选「表格风险建模」，再说明建模目标和输入口径。两个 Skill 会进入该项目的 Pi 资源，通用工具列表保持一致；已创建项目本轮不支持热切换能力。
+
+能力包结构：
+
+```text
+capabilities/tabular-risk-modeling/
+  capability.json
+  requirements.txt
+  skills/scorecard-modeling/SKILL.md
+  skills/xgboost-modeling/SKILL.md
+  scripts/shared.py
+  scripts/train_scorecard.py
+  scripts/train_xgboost.py
+  scripts/demo.py
+  references/modeling-contract.md
+```
+
+Skill 提供方法指导，脚本提供可适配的基线与必需的数据检查。评分卡保存训练期分箱、WOE、LR 系数与评分刻度；XGBoost 保存训练期预处理与真实 Booster。两种方法都要求明确的训练/开发验证数据，并在冻结模型后使用独立测试数据评估。
+
+可直接运行合成数据演示（输出目录须为空）：
+
+```powershell
+& $riskmindPython capabilities/tabular-risk-modeling/scripts/demo.py --output .\workbench\_modeling-demo
+```
+
+演示生成相同的 720/240/240 行训练、开发验证、最终测试文件，实际训练、保存、重新加载并预测两个模型，输出 `summary.json`、`report.md`、模型 JSON、预处理、冻结 SHA256、预测文件和评估回执。AUC/KS 来自本次计算，不能代表真实业务表现。
+
+在启用能力的项目 `python_exec` 中，也可通过 `load_resource_script` 加载脚本；路径来自当前 Skill 展示的能力目录。详见 [评分卡 Skill](capabilities/tabular-risk-modeling/skills/scorecard-modeling/SKILL.md)、[XGBoost Skill](capabilities/tabular-risk-modeling/skills/xgboost-modeling/SKILL.md) 与 [脚本契约](capabilities/tabular-risk-modeling/references/modeling-contract.md)。
+
+## 添加新的专属能力
+
+在 `capabilities/` 下新增目录、Skill 与必要的脚本或参考材料，再声明清单：
+
+```json
+{
+  "id": "fraud-analysis",
+  "name": "反欺诈分析",
+  "description": "围绕欺诈模式开展表格与关系分析",
+  "skills": ["skills/fraud-analysis/SKILL.md"]
+}
+```
+
+`SKILL.md` 需要 `name`、`description` frontmatter，清单路径必须留在能力目录内。新项目通过 `capabilityIds` 选择能力；未启用的资源不能通过项目工具读取，启用后的资源仍只读。该机制支持目录级扩展，本轮没有在线安装、市场或运行中热切换。
+
+```json
+POST /api/v2/cases
+{ "goal": "分析业务数据", "capabilityIds": ["tabular-risk-modeling"] }
+```
+
+## 文件、交互与兼容
+
+保留 `/api/v2/cases` 作为项目 API。`GET /api/v2/capabilities` 返回能力目录；项目 `artifacts` 和 `files?path=...` 返回成果与授权文件下载。
+
+聊天附件支持 PNG/JPEG/WebP/GIF、CSV/TSV/TXT、Excel、Parquet、JSON、CSV/TSV gzip、PDF、DOCX 和 PPTX；每条消息最多 10 个附件，单张图片 10 MB，单份数据 100 MB，总计 200 MB。发送图片需要用户选择已配置的视觉模型。数据附件不受旧建模阶段或留出集文件名限制，但原始输入和宿主记录不能由 Agent 改写。
+
+交互状态保存在项目 `runtime/agent-interactions.json`，会话使用 JSONL。回答、暂停、继续与取消接口携带当前 `sessionId`；回答另携带 `answers`。状态 `version` 和会话归属防止旧响应覆盖新问题或分支。重启后中断的执行需要继续，闲置状态不代表业务目标完成。
+
+旧建模扩展、CLI、领域资产桥接和原 Skill 源码保留在隔离的旧实现中，默认 Agent 不加载；旧 `confirm`、`score` 等执行入口返回 HTTP 410。旧项目、模型、决策、历史以及旧设置字段保留，通用服务不原地迁移或应用旧建模规则。
+
+## 验证
+
+```powershell
+npm run typecheck
+npm run test:ts
+& $riskmindPython -X utf8 -m pytest tests/py -q
+```
+
+集成测试使用真实 Pi 工具循环、HTTP、Python、文件与会话，只替换远程模型传输为本地脚本化提供方。建模演示使用合成数据；这些验证不等同于真实 LLM 或业务数据验收。

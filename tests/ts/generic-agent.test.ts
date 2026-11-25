@@ -62,6 +62,8 @@ test("old execution routes are gone and artifacts downloads enforce real project
 	assert.ok(artifacts.items.some((a: any) => a.path === "workspace/reports/result.md"));
 	const valid = await fixture.json(id, "files?path=workspace/reports/result.md"); assert.equal(valid.status, 200); assert.equal(await valid.text(), "# Project result");
 	assert.equal((await fixture.json(id, "files?path=../../outside.txt")).status, 403);
-	fs.symlinkSync(fixture.root, path.join(root, "workspace/escaped"), "junction");
-	assert.equal((await fixture.json(id, "files?path=workspace/escaped/agent/models.json")).status, 403);
+	const link = path.join(root, "workspace/escaped");
+	fs.symlinkSync(fixture.root, link, "junction");
+	try { assert.equal((await fixture.json(id, "files?path=workspace/escaped/agent/models.json")).status, 403); }
+	finally { fs.unlinkSync(link); }
 });

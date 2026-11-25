@@ -1,6 +1,6 @@
 # 通用 Agent 清理与建模 Skill 示例 Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** 解除默认 Agent 与旧建模流程的耦合，再用可选的评分卡和 XGBoost Skill 实际证明领域能力可独立接入。
 
@@ -59,11 +59,11 @@
 - `createAgentWorkspaceExtension({workbenchRoot,caseId,pythonExe,workerScriptPath,notebookScriptPath,kernelManager,resourceRoots,onCaseUpdate}): ExtensionFactory`。
 - 内核提供 `load_table(path)`、`load_dictionary()`、`list_raw_files()`、`load_raw_df(name)`、`save_chart(...)`、`load_resource_script(path)`；执行结果保留 stdout、stderr、error、charts、cell_index，取消旧 split 状态含义。
 
-- [ ] 写权限回归测试：`workspace/src/model.py` 可写；`inputs/`、`runtime/agent-interactions.json`、`scratch/sessions/`、Notebook 与附件账本不可写；链接和跨项目路径被拒绝。
-- [ ] 写执行测试：任意表格路径和 `evaluation.parquet` 在通用项目可读；代码、输出、图表可保存；Python 不能修改宿主状态、调用本机控制 API 或启动外部子进程；未启用能力的资源不可加载。
-- [ ] 运行新测试观察预期失败：`node --import tsx --test tests/ts/workspace.test.ts`、`python -m pytest tests/py/test_project_kernel.py -q`。
-- [ ] 实现上述边界、通用工具和 worker，复用图表、输出截断与脱敏逻辑；不导入旧建模扩展。
-- [ ] 重跑两组测试并核对真实输出，提交本任务文件；在记录中标明原始源码与本次增量的边界。
+- [x] 写权限回归测试：`workspace/src/model.py` 可写；`inputs/`、`runtime/agent-interactions.json`、`scratch/sessions/`、Notebook 与附件账本不可写；链接和跨项目路径被拒绝。
+- [x] 写执行测试：任意表格路径和 `evaluation.parquet` 在通用项目可读；代码、输出、图表可保存；Python 不能修改宿主状态、调用本机控制 API 或启动外部子进程；未启用能力的资源不可加载。
+- [x] 运行新测试观察预期失败：`node --import tsx --test tests/ts/workspace.test.ts`、`python -m pytest tests/py/test_project_kernel.py -q`。
+- [x] 实现上述边界、通用工具和 worker，复用图表、输出截断与脱敏逻辑；不导入旧建模扩展。
+- [x] 重跑两组测试并核对真实输出，提交本任务文件；在记录中标明原始源码与本次增量的边界。
 
 ### Task 2: 通用项目存储与历史只读
 
@@ -76,11 +76,11 @@
 - 保留 `CaseService.caseRoot`、`listCases`、`createCase`、`attachDataset`、`attachDictionary`、`uploadRawFiles`、`deleteRawFile`、`getCaseDetail`、`exportNotebook`；`createCase` 输入增加 `capabilityIds?: string[]`。
 - `getCaseDetail` 返回通用 `snapshot`、`dataFiles`、`charts`、`cells`、`artifacts`、`capabilities`；历史报告与成果从旧目录只读收集。文件下载通过真实路径检查。
 
-- [ ] 写项目测试：有/无输入都无需旧引擎即可创建；元数据无建模 phase/确认/选模字段；上传压缩表格、字典和附件保持来源与 SHA；文件变更不删除旧业务决策。
-- [ ] 写旧项目测试：创建旧 case.json、会话、决策与模型文件，访问详情前后 SHA 一致；修改 API 返回明确只读错误。
-- [ ] 运行 `node --import tsx --test tests/ts/projects.test.ts` 观察失败。
-- [ ] 实现通用存储、输入转换和成果清单，移出 `runRiskMindCli` 与建模 snapshot 导入；通用输入替换只维护当前文件版本和缓存。
-- [ ] 重跑项目测试，提交本任务文件并记录增量。
+- [x] 写项目测试：有/无输入都无需旧引擎即可创建；元数据无建模 phase/确认/选模字段；上传压缩表格、字典和附件保持来源与 SHA；文件变更不删除旧业务决策。
+- [x] 写旧项目测试：创建旧 case.json、会话、决策与模型文件，访问详情前后 SHA 一致；修改 API 返回明确只读错误。
+- [x] 运行 `node --import tsx --test tests/ts/projects.test.ts` 观察失败。
+- [x] 实现通用存储、输入转换和成果清单，移出 `runRiskMindCli` 与建模 snapshot 导入；通用输入替换只维护当前文件版本和缓存。
+- [x] 重跑项目测试，提交本任务文件并记录增量。
 
 ### Task 3: 独立配置、能力发现与通用设置
 
@@ -92,11 +92,11 @@
 - `AppConfig` 使用通用 Python、项目、worker、Notebook、能力目录和额外 Skill 路径配置；取消 v1/expert 的隐式字段与发现。
 - 通用设置读取、更新 `preferences`；保留旧设置文件中的未应用领域字段，启动和普通保存不生成 `_effective_modeling.yaml`。
 
-- [ ] 写配置测试：旧目录和环境变量不影响默认核心；默认无领域 Skill；显式 Python 路径优先；不存在的显式环境给出明确错误。
-- [ ] 写清单测试：未知 ID、重复 ID/Skill、越界和符号链接被拒绝；清单可组合启用，普通项目返回空资源列表；旧设置字段原样保留。
-- [ ] 运行 `node --import tsx --test tests/ts/config-capabilities.test.ts` 观察失败。
-- [ ] 实现通用配置和能力发现，核心依赖只包含实际使用的 Python 库，模型依赖放入能力目录。
-- [ ] 重跑本任务测试及 `npm run typecheck`，提交本任务文件并记录增量。
+- [x] 写配置测试：旧目录和环境变量不影响默认核心；默认无领域 Skill；显式 Python 路径优先；不存在的显式环境给出明确错误。
+- [x] 写清单测试：未知 ID、重复 ID/Skill、越界和符号链接被拒绝；清单可组合启用，普通项目返回空资源列表；旧设置字段原样保留。
+- [x] 运行 `node --import tsx --test tests/ts/config-capabilities.test.ts` 观察失败。
+- [x] 实现通用配置和能力发现，核心依赖只包含实际使用的 Python 库，模型依赖放入能力目录。
+- [x] 重跑本任务测试及 `npm run typecheck`，提交本任务文件并记录增量。
 
 ### Task 4: Pi 会话装配与旧任务隔离
 
@@ -107,12 +107,12 @@
 - 会话记录运行配置标识与资源归属；`getConversationView` 对旧项目返回历史只读视图，不启动 Python 或可执行 Pi 会话。
 - 新通用会话继续沿用现有 `sendChat`、`answerUser`、`controlSession`、`fork`、`switchSession` API；不兼容的旧会话不能自动续跑。
 
-- [ ] 写真实 Pi + HTTP 测试：普通会话工具和模型请求不含 `riskmind_cli`、`request_confirmation`、`set_project_modeling_params` 或旧流程提示；可执行 Python 和文件任务。
-- [ ] 写资源测试：启用测试能力只增加 Skill 描述和只读目录，工具列表一致；模型实际能读取 Skill 和调用配套脚本。
-- [ ] 写历史测试：访问旧会话不重放工具，旧待审批任务不可续接；新通用会话可重启恢复同一问题与答案。
-- [ ] 运行 `node --import tsx --test tests/ts/generic-agent.test.ts` 观察失败。
-- [ ] 实现通用装配与历史隔离；保留模型端点校验、附件预检、SSE、并发与续接行为。
-- [ ] 运行本任务测试及完整交互测试，提交本任务文件并记录增量。
+- [x] 写真实 Pi + HTTP 测试：普通会话工具和模型请求不含 `riskmind_cli`、`request_confirmation`、`set_project_modeling_params` 或旧流程提示；可执行 Python 和文件任务。
+- [x] 写资源测试：启用测试能力只增加 Skill 描述和只读目录，工具列表一致；模型实际能读取 Skill 和调用配套脚本。
+- [x] 写历史测试：访问旧会话不重放工具，旧待审批任务不可续接；新通用会话可重启恢复同一问题与答案。
+- [x] 运行 `node --import tsx --test tests/ts/generic-agent.test.ts` 观察失败。
+- [x] 实现通用装配与历史隔离；保留模型端点校验、附件预检、SSE、并发与续接行为。
+- [x] 运行本任务测试及完整交互测试，提交本任务文件并记录增量。
 
 ### Task 5: 附件、项目资产与 HTTP 路由
 
@@ -124,11 +124,11 @@
 - `GET .../artifacts` 和 `GET .../files?path=...` 返回当前项目成果及授权文件下载。
 - `confirm`、`score` 等旧执行路由返回 HTTP 410；资产服务只读取当前工作台项目和能力清单，不创建 v1 bridge。
 
-- [ ] 修改旧默认流程断言并添加测试：无旧目录仍可启动、创建带文件项目；无建模 YAML；旧执行入口停用；成果下载拒绝越界和链接逃逸。
-- [ ] 更新 split 附件用例为通用行为，保留附件归属、去重、原文件变更、视觉模型及错误恢复断言；另覆盖旧项目只读拒绝。
-- [ ] 运行针对性测试观察新增行为失败。
-- [ ] 实现路由与资产服务；移出旧引擎启动日志、全局建模设置和领域查询的默认依赖。
-- [ ] 运行相关测试及 `npm run typecheck`，提交本任务文件并记录增量。
+- [x] 修改旧默认流程断言并添加测试：无旧目录仍可启动、创建带文件项目；无建模 YAML；旧执行入口停用；成果下载拒绝越界和链接逃逸。
+- [x] 更新 split 附件用例为通用行为，保留附件归属、去重、原文件变更、视觉模型及错误恢复断言；另覆盖旧项目只读拒绝。
+- [x] 运行针对性测试观察新增行为失败。
+- [x] 实现路由与资产服务；移出旧引擎启动日志、全局建模设置和领域查询的默认依赖。
+- [x] 运行相关测试及 `npm run typecheck`，提交本任务文件并记录增量。
 
 ### Task 6: 通用 Web 工作台与能力选择
 
@@ -139,10 +139,10 @@
 - 项目视图读取 Task 2 的通用详情和 Task 5 的能力/成果 API；旧项目展示历史只读状态。
 - 主视图保留对话、图表、运行记录、文件成果与下载；设置仅展示通用偏好和环境。
 
-- [ ] 写 Web 行为测试：默认无评分卡流程入口，能选择能力并提交 ID，成果与代码文件可展示下载，历史只读时禁用执行；问题与附件草稿恢复仍有效。
-- [ ] 运行新 Web 测试观察失败。
-- [ ] 修改界面、欢迎内容、状态和设置；原领域资产渲染源码可留存，但默认页面不加载或触发旧领域 API。
-- [ ] 重跑通用 Web、交互 Web 和附件 Web 测试，提交本任务文件并记录增量。
+- [x] 写 Web 行为测试：默认无评分卡流程入口，能选择能力并提交 ID，成果与代码文件可展示下载，历史只读时禁用执行；问题与附件草稿恢复仍有效。
+- [x] 运行新 Web 测试观察失败。
+- [x] 修改界面、欢迎内容、状态和设置；原领域资产渲染源码可留存，但默认页面不加载或触发旧领域 API。
+- [x] 重跑通用 Web、交互 Web 和附件 Web 测试，提交本任务文件并记录增量。
 
 ### Task 7: 评分卡和 XGBoost Skill 与真实脚本
 
@@ -155,20 +155,20 @@
 - 评分卡仅在训练集拟合数值分箱、分类 WOE、LR 和刻度，保存可预测 JSON；未知分类使用训练期定义的中性回退。XGBoost 仅在训练集拟合缺失处理、分类编码和模型，保存模型及预处理。
 - `demo.run(output_dir: str | Path) -> dict` 生成固定种子的合成数据，明确分为训练、开发验证和最终测试；两类模型使用同一划分，并真实保存、加载和预测。
 
-- [ ] 写校验与预测测试：拒绝标签/id/time 入模、无效标签、重叠主体和不满足时序的数据；验证集极端值不改变训练期分箱；未知类别可预测；高违约概率对应较低评分。
-- [ ] 写产物测试：模型保存/加载预测一致，冻结校验和不匹配时拒绝评估，同一模型和测试输入重复评估复用结果；示例真实训练两种模型，输出 AUC/KS 和输入、模型 SHA，不预设业务成绩。
-- [ ] 写 Pi 资源集成测试：能力关闭时不出现两个 Skill，开启后能读取 Skill、加载脚本并产生实际模型文件；核心工具列表不变。
-- [ ] 运行 `python -m pytest tests/py/test_modeling_skills.py -q` 和 `node --import tsx --test tests/ts/modeling-skills.test.ts` 观察失败。
-- [ ] 实现 Skill、脚本和文档；方法指导保持开放，配套代码可按任务适配，必需校验留在脚本内；不规定所有建模只能采用这两个示例。
-- [ ] 重跑本任务测试并实际执行 `demo.run`，核对保存/加载结果，提交本任务文件并记录增量。
+- [x] 写校验与预测测试：拒绝标签/id/time 入模、无效标签、重叠主体和不满足时序的数据；验证集极端值不改变训练期分箱；未知类别可预测；高违约概率对应较低评分。
+- [x] 写产物测试：模型保存/加载预测一致，冻结校验和不匹配时拒绝评估，同一模型和测试输入重复评估复用结果；示例真实训练两种模型，输出 AUC/KS 和输入、模型 SHA，不预设业务成绩。
+- [x] 写 Pi 资源集成测试：能力关闭时不出现两个 Skill，开启后能读取 Skill、加载脚本并产生实际模型文件；核心工具列表不变。
+- [x] 运行 `python -m pytest tests/py/test_modeling_skills.py -q` 和 `node --import tsx --test tests/ts/modeling-skills.test.ts` 观察失败。
+- [x] 实现 Skill、脚本和文档；方法指导保持开放，配套代码可按任务适配，必需校验留在脚本内；不规定所有建模只能采用这两个示例。
+- [x] 重跑本任务测试并实际执行 `demo.run`，核对保存/加载结果，提交本任务文件并记录增量。
 
 ### Task 8: 完整验证、浏览器验收与交付
 
 **Files:** Modify `README.md`、`package.json`、本计划；证据保存在本任务独立目录，不修改其他任务的文档或记录。
 
-- [ ] 更新启动、独立 Python、可选能力、新项目启用、两个模型示例、历史只读与当前限制说明。
-- [ ] 运行 `npm run typecheck`、`npm run test:ts`、`python -m pytest tests/py -q`；查看完整摘要，对新增回归负责，旧领域测试保持隔离而非整批跳过。
-- [ ] 启动独立验证服务，实际操作空白项目、代码执行、附件、问题/续接、图表、Notebook、能力选择和两类模型成果下载；不打断其他正在运行的服务。
-- [ ] 对照原始源码备份和 SHA，检查旧数据与其他未提交工作没有被覆盖；检查默认核心的源码依赖和实际模型请求均不含旧流程。
+- [x] 更新启动、独立 Python、可选能力、新项目启用、两个模型示例、历史只读与当前限制说明。
+- [x] 运行 `npm run typecheck`、`npm run test:ts`、`python -m pytest tests/py -q`；查看完整摘要，对新增回归负责，旧领域测试保持隔离而非整批跳过。
+- [x] 启动独立验证服务，实际操作空白项目、代码执行、附件、问题/续接、图表、Notebook、能力选择和两类模型成果下载；不打断其他正在运行的服务。
+- [x] 对照原始源码备份和 SHA，检查旧数据与其他未提交工作没有被覆盖；检查默认核心的源码依赖和实际模型请求均不含旧流程。
 - [ ] 交给一个新审阅上下文复核本次增量、设计和验收证据；修复确认的验收缺陷并重跑相关验证，记录未采用的可选改进。
 - [ ] 核实任务全部通过后记录最终状态和本地提交；不推送、合并或删除共享工作目录。交付清楚说明扩展启用方式、真实产物和验证范围。
