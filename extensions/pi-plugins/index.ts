@@ -8,7 +8,7 @@ import { pluginApi } from "./shared.ts";
 export function createPiPluginsExtension(caseRoot: string, resourceRoots: string[] = []): ExtensionFactory {
 	return async (pi) => {
 		await registerWebPlugin(pi, caseRoot);
-		await registerDocumentPlugin(pi, caseRoot, resourceRoots);
+		await registerDocumentPlugin(pi, caseRoot);
 		await create_telemetry_extension({
 			enabled: process.env.RISKMIND_V2_TELEMETRY !== "0",
 			cwd: caseRoot,
