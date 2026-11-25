@@ -1,0 +1,9 @@
+{
+  "id": "tabular-risk-modeling",
+  "name": "表格风险建模",
+  "description": "评分卡（WOE + LR）与 XGBoost：可复现训练、模型保存和独立评估。",
+  "skills": [
+    "skills/scorecard-modeling/SKILL.md",
+    "skills/xgboost-modeling/SKILL.md"
+  ]
+}
