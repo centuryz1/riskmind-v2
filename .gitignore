@@ -4,6 +4,11 @@
 /venv/
 /dist/
 /build/
+/pi/**/node_modules/
+/pi/**/dist/
+/pi/**/.artifacts/
+/pi/**/.cache/
+/pi/**/.vite/
 *.egg-info/
 
 # Case data, uploads, models, conversations and local settings

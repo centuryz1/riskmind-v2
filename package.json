@@ -2,6 +2,16 @@
   "name": "riskmind-v2",
   "version": "2.0.0",
   "private": true,
+  "workspaces": [
+    "pi/packages/telemetry",
+    "pi/packages/schema",
+    "pi/packages/tui",
+    "pi/packages/codemode",
+    "pi/packages/mcp",
+    "pi/packages/ai",
+    "pi/packages/agent",
+    "pi/packages/coding-agent"
+  ],
   "type": "module",
   "repository": {
     "type": "git",
@@ -12,6 +22,8 @@
   },
   "description": "Generic coding and analysis agent powered by Pi 1.6.0, a persistent Python kernel and optional capability packs",
   "scripts": {
+    "build:pi": "node scripts/build-pi.ts",
+    "check:pi": "node scripts/check-pi.ts",
     "start": "tsx server/index.ts",
     "dev": "tsx watch server/index.ts",
     "typecheck": "tsc --noEmit",
@@ -31,7 +43,7 @@
     "@types/node": "^24.0.0",
     "linkedom": "0.16.11",
     "tsx": "^4.19.3",
-    "typescript": "^5.8.2"
+    "typescript": "7.0.2"
   },
   "overrides": {
     "exceljs": {
