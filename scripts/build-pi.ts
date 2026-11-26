@@ -18,19 +18,24 @@ export async function buildPiPackages(root: string): Promise<void> {
   assertLocalPiLinks(root);
   verifyModelSnapshot(root);
   const npm = npmCliPath();
+  const runNpm = (args: string[], description: string) => new Promise<void>((resolve, reject) => {
+    const child = spawn(process.execPath, [npm, ...args], {
+      cwd: root, stdio: "inherit", windowsHide: true,
+      env: { ...process.env, PI_OFFLINE: "1", PI_SKIP_VERSION_CHECK: "1", PI_TELEMETRY: "0" },
+    });
+    child.once("error", reject);
+    child.once("exit", (code, signal) => code === 0 ? resolve() : reject(new Error(`${description}: ${signal ?? code}`)));
+  });
   for (const p of PI_PACKAGES) {
     console.log(`Building ${p.name} from ${p.directory}`);
-    await new Promise<void>((resolve, reject) => {
-      const child = spawn(process.execPath, [npm, "run", p.buildScript, `--workspace=${p.name}`], {
-        cwd: root, stdio: "inherit", windowsHide: true,
-        env: { ...process.env, PI_OFFLINE: "1", PI_SKIP_VERSION_CHECK: "1", PI_TELEMETRY: "0" },
-      });
-      child.once("error", reject);
-      child.once("exit", (code, signal) => code === 0 ? resolve() : reject(new Error(`Pi build failed for ${p.name}: ${signal ?? code}`)));
-    });
+    await runNpm(["run", "clean", `--workspace=${p.name}`], `Pi clean failed for ${p.name}`);
+    await runNpm(["run", p.buildScript, `--workspace=${p.name}`], `Pi build failed for ${p.name}`);
   }
   verifyModelSnapshot(root);
   await resolveLocalPiPackages(root);
+  // npm ci skips bin targets before dist exists. Relink only owned packages
+  // after compilation, with all install/prepare lifecycle scripts disabled.
+  await runNpm(["rebuild", "--ignore-scripts", "--bin-links", ...PI_PACKAGES.map(p => p.name)], "Pi CLI linking failed");
   console.log("All eight Pi packages built and resolved from owned source.");
 }
 

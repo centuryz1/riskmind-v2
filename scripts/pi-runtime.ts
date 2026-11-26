@@ -66,7 +66,9 @@ export async function resolveLocalPiPackages(root: string, fromDirectories?: rea
   from: string; name: string; entryPath: string;
 }[]> {
   root = fs.realpathSync(root);
-  const directories = fromDirectories ?? [root, ...["pi-web-access", "pi-doc-reader", "@spences10/pi-telemetry"].map(name => path.join(root, "node_modules", name))];
+  const directories = fromDirectories ?? [root,
+    ...["pi-web-access", "pi-doc-reader", "@spences10/pi-telemetry"].map(name => path.join(root, "node_modules", name)),
+    ...PI_PACKAGES.map(p => path.join(root, p.directory))];
   const entries: { from: string; name: string; entryPath: string }[] = [];
   // A fresh ESM process for each importer avoids the current process's resolver cache.
   const code = 'import {fileURLToPath} from "node:url"; console.log(JSON.stringify(JSON.parse(process.argv[1]).map(name => ({name, entryPath:fileURLToPath(import.meta.resolve(name))}))));';
@@ -107,4 +109,14 @@ export function verifyModelSnapshot(root: string): void {
     if (sha256(fs.readFileSync(path.join(directory, filename))) !== digest) throw new Error(`Pi model snapshot hash mismatch: ${filename}`);
   }
   validateGeneratedModelData(packageRoot);
+  // Pin complete generated modules so JSON imports, flattening calls and all
+  // three aggregator mappings are checked, including changes that typecheck.
+  // Normalize checkout line endings without relaxing the JSON byte hashes.
+  const sourceFiles = ["models.generated.ts", ...Object.keys(manifest.files).map(filename =>
+    `providers/${filename.replace(/\.json$/, ".models.ts")}`)].sort();
+  const sources = Object.fromEntries(sourceFiles.map(filename => [filename,
+    fs.readFileSync(path.join(packageRoot, "src", filename), "utf8").replace(/\r\n/g, "\n")]));
+  if (sha256(Buffer.from(JSON.stringify(sources))) !== "366131c88964cacf5c9483371d4cd3c8edaf793a95b77ff00c671976bdd5c1fd") {
+    throw new Error("Pi generated model sources differ from the pinned snapshot (shard imports, catalog calls or aggregator mappings)");
+  }
 }

@@ -189,7 +189,6 @@ test("dev IPC shutdown releases the server and Python worker", { timeout: 40_000
       settleTimer = setTimeout(() => reject(new Error("Python run did not settle")), 15_000);
     })]);
   } finally { clearTimeout(settleTimer); }
-  controller.abort();
   const view = await (await fetch(`${dev.url}api/v2/cases/${caseId}`)).json();
   const tool = view.conversation.messages.find((message: any) => message.role === "toolResult" && message.toolResult?.toolName === "python_exec");
   assert.ok(tool && !tool.toolResult.isError, JSON.stringify(view.conversation.messages));
@@ -197,10 +196,13 @@ test("dev IPC shutdown releases the server and Python worker", { timeout: 40_000
   assert.ok(match, tool.text);
   const pid = Number(match[1]);
   process.kill(pid, 0);
-  const exited = exitOf(dev.child);
-  dev.child.send({ type: "riskmind.dev.stop" });
-  dev.child.send({ type: "riskmind.dev.stop" });
-  assert.equal(await exited, 0, dev.stderr());
+  try {
+    const exited = exitOf(dev.child, 4_000);
+    dev.child.send({ type: "riskmind.dev.stop" });
+    dev.child.send({ type: "riskmind.dev.stop" });
+    assert.equal(await exited, 0, dev.stderr());
+    while (!(await reader.read()).done) { /* Drain buffered events until server EOF. */ }
+  } finally { controller.abort(); }
   await until(() => portIsFree(dev.url), "released HTTP port");
   await until(() => { try { process.kill(pid, 0); return false; } catch { return true; } }, "released Python worker");
   assert.ok(sentinel.pid); process.kill(sentinel.pid, 0);
@@ -211,9 +213,30 @@ test("parent disconnect closes the dev server", { timeout: 25_000 }, async t => 
   const fixture = await createInteractionFixture();
   const dev = await launchDev(t, fixture);
   t.after(() => fixture.close());
-  assert.equal((await fetch(`${dev.url}api/v2/health`)).status, 200);
-  const exited = exitOf(dev.child);
-  dev.child.disconnect();
-  assert.equal(await exited, 0, dev.stderr());
+  const caseId = "dev-disconnect-sse";
+  const created = await fetch(`${dev.url}api/v2/cases`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ caseId, goal: "事件流关闭验证" }) });
+  assert.equal(created.status, 201, await created.text());
+  const controller = new AbortController();
+  const stream = await fetch(`${dev.url}api/v2/cases/${caseId}/events`, { signal: controller.signal });
+  assert.equal(stream.status, 200);
+  const reader = stream.body!.getReader();
+  assert.equal((await reader.read()).done, false);
+  try {
+    const exited = exitOf(dev.child, 4_000);
+    dev.child.disconnect();
+    assert.equal(await exited, 0, dev.stderr());
+    while (!(await reader.read()).done) { /* Server closes the active SSE connection. */ }
+  } finally { controller.abort(); }
   await until(() => portIsFree(dev.url), "port released after parent disconnect");
+});
+
+test("shutdown drains a session being initialized", { timeout: 20_000 }, async t => {
+  const fixture = await createInteractionFixture();
+  t.after(() => fixture.close());
+  const caseId = await fixture.createCase();
+  const pending = fixture.app.sessionHost.ensureSession(caseId);
+  const disposed = fixture.app.sessionHost.disposeAll();
+  await pending;
+  await disposed;
+  await assert.rejects(fixture.app.sessionHost.sendChat(caseId, "关闭后不能启动新的 Agent。"), /clos|dispos|stop/i);
 });

@@ -5,8 +5,9 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { test, type TestContext } from "node:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { PI_PACKAGES, assertLocalPiLinks, resolveLocalPiPackages, verifyModelSnapshot } from "../../scripts/pi-runtime.ts";
+import { buildPiPackages, npmCliPath } from "../../scripts/build-pi.ts";
 
 const repoRoot = fileURLToPath(new URL("../../", import.meta.url));
 const dataRelative = "pi/packages/ai/src/providers/data";
@@ -41,15 +42,63 @@ function linkedFixture(t: TestContext) {
     packages[p.directory] = { name: p.name, version: "1.6.0" };
     packages[`node_modules/${p.name}`] = { resolved: p.directory, link: true };
   }
+  for (const name of pluginNames) fs.mkdirSync(path.join(root, "node_modules", name), { recursive: true });
   fs.writeFileSync(path.join(root, "package-lock.json"), JSON.stringify({ lockfileVersion: 3, packages }));
   return { parent, root };
 }
 
-test("runtime packages resolve locally from root and plugins", { timeout: 25_000 }, async () => {
+function snapshotFixture(t: TestContext) {
+  const root = temporary(t);
+  const source = path.join(root, "pi/packages/ai/src");
+  const providers = path.join(source, "providers");
+  fs.mkdirSync(providers, { recursive: true });
+  fs.cpSync(path.join(repoRoot, dataRelative), path.join(providers, "data"), { recursive: true });
+  for (const filename of fs.readdirSync(path.join(repoRoot, "pi/packages/ai/src/providers"))) {
+    if (filename.endsWith(".models.ts")) fs.copyFileSync(path.join(repoRoot, "pi/packages/ai/src/providers", filename), path.join(providers, filename));
+  }
+  fs.copyFileSync(path.join(repoRoot, "pi/packages/ai/src/models.generated.ts"), path.join(source, "models.generated.ts"));
+  return { root, source };
+}
+
+function buildFixture(t: TestContext) {
+  const { root } = linkedFixture(t);
+  const snapshot = snapshotFixture(t);
+  fs.cpSync(snapshot.source, path.join(root, "pi/packages/ai/src"), { recursive: true });
+  fs.mkdirSync(path.join(root, "pi/scripts"));
+  fs.copyFileSync(path.join(repoRoot, "pi/scripts/package-files.mjs"), path.join(root, "pi/scripts/package-files.mjs"));
+  const compiler = path.join(repoRoot, "node_modules/typescript/bin/tsc");
+  for (const p of PI_PACKAGES) {
+    const directory = path.join(root, p.directory);
+    fs.rmSync(path.join(directory, "dist"), { recursive: true });
+    fs.mkdirSync(path.join(directory, "src"), { recursive: true });
+    fs.writeFileSync(path.join(directory, "src/index.ts"), 'export { origin } from "./kept.js";\n');
+    fs.writeFileSync(path.join(directory, "src/kept.ts"), 'export const origin = "owned-source";\n');
+    fs.writeFileSync(path.join(directory, "src/obsolete.ts"), 'export const obsolete = true;\n');
+    fs.writeFileSync(path.join(directory, "tsconfig.build.json"), JSON.stringify({
+      compilerOptions: { target: "ES2024", module: "NodeNext", moduleResolution: "NodeNext", declaration: true, noEmitOnError: true, rootDir: "src", outDir: "dist", types: [] },
+      include: ["src/index.ts", "src/kept.ts", "src/obsolete.ts", "src/cli.ts"],
+    }));
+    // Real TypeScript compilation and npm lifecycle; only the input program is minimal.
+    fs.writeFileSync(path.join(directory, "compile.mjs"), `import {execFileSync} from "node:child_process"; execFileSync(process.execPath, [${JSON.stringify(compiler)}, "-p", "tsconfig.build.json"], {stdio:"inherit"});\n`);
+    const filename = path.join(directory, "package.json");
+    const manifest = JSON.parse(fs.readFileSync(filename, "utf8"));
+    manifest.scripts = { clean: "node ../../scripts/package-files.mjs clean dist", [p.buildScript]: "node compile.mjs", postinstall: "node lifecycle.mjs" };
+    fs.writeFileSync(path.join(directory, "lifecycle.mjs"), 'import fs from "node:fs"; fs.writeFileSync("lifecycle-ran", "unexpected"); process.exit(42);\n');
+    const bin = p.directory.endsWith("/coding-agent") ? "pi" : p.directory.endsWith("/ai") ? "pi-ai" : undefined;
+    if (bin) {
+      manifest.bin = { [bin]: "dist/cli.js" };
+      fs.writeFileSync(path.join(directory, "src/cli.ts"), `#!/usr/bin/env node\nconsole.log(${JSON.stringify(`owned-${bin}-cli`)});\n`);
+    }
+    fs.writeFileSync(filename, JSON.stringify(manifest));
+  }
+  return root;
+}
+
+test("runtime packages resolve locally from root, plugins and owned workspaces", { timeout: 25_000 }, async () => {
   assert.equal(PI_PACKAGES.length, 8);
   assertLocalPiLinks(repoRoot);
   const resolved = await resolveLocalPiPackages(repoRoot);
-  assert.equal(resolved.length, 32);
+  assert.equal(resolved.length, 96);
   for (const p of PI_PACKAGES) {
     const manifest = JSON.parse(fs.readFileSync(path.join(repoRoot, p.directory, "package.json"), "utf8"));
     assert.equal(manifest.version, "1.6.0");
@@ -62,6 +111,7 @@ test("runtime packages resolve locally from root and plugins", { timeout: 25_000
     }
   }
   for (const name of pluginNames) assert.ok(resolved.some(entry => entry.from === fs.realpathSync(path.join(repoRoot, "node_modules", name))));
+  for (const p of PI_PACKAGES) assert.ok(resolved.some(entry => entry.from === fs.realpathSync(path.join(repoRoot, p.directory))));
   const rpc = execFileSync(process.execPath, ["--input-type=module", "-e", 'console.log(import.meta.resolve("@earendil-works/pi-coding-agent/rpc-entry"))'], { cwd: repoRoot, encoding: "utf8", windowsHide: true });
   assert.ok(fs.existsSync(fileURLToPath(rpc.trim())));
 });
@@ -98,6 +148,23 @@ test("plugin private registry copies are rejected", { timeout: 20_000 }, async t
   assert.throws(() => assertLocalPiLinks(root), /registry|local|workspace/i);
 });
 
+test("workspace private Pi copies cannot bypass default resolution checks", { timeout: 25_000 }, async t => {
+  const { root } = linkedFixture(t);
+  const sdk = path.join(root, "pi/packages/coding-agent");
+  const agent = path.join(root, "pi/packages/agent");
+  fs.writeFileSync(path.join(agent, "dist/index.js"), 'export const origin = "owned-source";\n');
+  fs.writeFileSync(path.join(sdk, "dist/index.js"), 'export { origin } from "@earendil-works/pi-agent-core";\n');
+  const copy = path.join(sdk, "node_modules/@earendil-works/pi-agent-core");
+  fs.mkdirSync(path.dirname(copy), { recursive: true });
+  fs.cpSync(agent, copy, { recursive: true });
+  fs.writeFileSync(path.join(copy, "dist/index.js"), 'export const origin = "registry-copy";\n');
+  const actual = execFileSync(process.execPath, ["--input-type=module", "-e",
+    'console.log((await import(process.argv[1])).origin)', pathToFileURL(path.join(sdk, "dist/index.js")).href], { cwd: root, encoding: "utf8", windowsHide: true });
+  assert.equal(actual.trim(), "registry-copy", "the real SDK import must reproduce the shadowed dependency");
+  assertLocalPiLinks(root);
+  await assert.rejects(resolveLocalPiPackages(root), /local|ownership|workspace/i);
+});
+
 test("missing compiled entries fail clearly", { timeout: 20_000 }, async t => {
   const { root } = linkedFixture(t);
   fs.unlinkSync(path.join(root, PI_PACKAGES[0]!.directory, "dist/index.js"));
@@ -119,6 +186,34 @@ test("build CLI validates workspaces when invoked through a junction", { timeout
   const result = spawnSync(process.execPath, [path.join(alias, "scripts/build-pi.ts")], { cwd: alias, encoding: "utf8", windowsHide: true, timeout: 15_000 });
   assert.notEqual(result.status, 0, "CLI silently skipped its build entry");
   assert.match(result.stderr, /workspaces must explicitly list/i);
+});
+
+test("warm builds reject deleted source entries and remove obsolete modules", { timeout: 90_000 }, async t => {
+  const root = buildFixture(t);
+  await buildPiPackages(root);
+  const agent = path.join(root, "pi/packages/agent");
+  assert.ok(fs.existsSync(path.join(agent, "dist/index.js")));
+  assert.ok(fs.existsSync(path.join(agent, "dist/obsolete.js")));
+  fs.unlinkSync(path.join(agent, "src/index.ts"));
+  fs.unlinkSync(path.join(agent, "src/obsolete.ts"));
+  await assert.rejects(buildPiPackages(root), /missing|compiled entry|build failed/i);
+  assert.equal(fs.existsSync(path.join(agent, "dist/index.js")), false, "deleted source entry left an executable old export");
+  assert.equal(fs.existsSync(path.join(agent, "dist/obsolete.js")), false, "deleted source module survived the rebuild");
+});
+
+test("cold builds create both local CLI commands without install scripts", { timeout: 60_000 }, async t => {
+  const root = buildFixture(t);
+  assert.equal(fs.existsSync(path.join(root, "node_modules/.bin/pi")), false);
+  await buildPiPackages(root);
+  for (const bin of ["pi", "pi-ai"]) {
+    assert.ok(fs.existsSync(path.join(root, "node_modules/.bin", bin)), `Missing local ${bin} command`);
+    if (process.platform === "win32") {
+      for (const suffix of [".cmd", ".ps1"]) assert.ok(fs.existsSync(path.join(root, "node_modules/.bin", bin + suffix)));
+    }
+    const actual = execFileSync(process.execPath, [npmCliPath(), "exec", "--offline", "--yes=false", "--", bin], { cwd: root, encoding: "utf8", windowsHide: true, timeout: 15_000 });
+    assert.equal(actual.trim(), `owned-${bin}-cli`);
+  }
+  for (const p of PI_PACKAGES) assert.equal(fs.existsSync(path.join(root, p.directory, "lifecycle-ran")), false);
 });
 
 test("model snapshot rejects missing modified and stale data", t => {
@@ -149,20 +244,38 @@ test("model snapshot rejects missing modified and stale data", t => {
   assert.throws(() => verifyModelSnapshot(root), /shards|catalog|match/i);
 });
 
+for (const mutation of [
+  { name: "a shard importing another provider JSON", file: "providers/deepseek.models.ts", before: './data/deepseek.json', after: './data/groq.json' },
+  { name: "a shard flattening another provider", file: "providers/deepseek.models.ts", before: 'flattenChatModelCatalog("deepseek", values)', after: 'flattenChatModelCatalog("groq", values)' },
+  { name: "an aggregator importing another shard", file: "models.generated.ts", before: './providers/deepseek.models.ts', after: './providers/groq.models.ts' },
+  { name: "a wrong chat catalog mapping", file: "models.generated.ts", before: '"deepseek": DEEPSEEK_MODELS,', after: '"deepseek": GROQ_MODELS,' },
+  { name: "a wrong image catalog mapping", file: "models.generated.ts", before: '"deepseek": DEEPSEEK_IMAGE_MODELS,', after: '"deepseek": GROQ_IMAGE_MODELS,' },
+  { name: "a wrong classifier catalog mapping", file: "models.generated.ts", before: '"deepseek": DEEPSEEK_CLASSIFIER_MODELS,', after: '"deepseek": GROQ_CLASSIFIER_MODELS,' },
+]) {
+  test(`model snapshot rejects ${mutation.name}`, t => {
+    const { root, source } = snapshotFixture(t);
+    verifyModelSnapshot(root);
+    const filename = path.join(source, mutation.file);
+    const original = fs.readFileSync(filename, "utf8");
+    assert.ok(original.includes(mutation.before));
+    fs.writeFileSync(filename, original.replace(mutation.before, mutation.after));
+    assert.throws(() => verifyModelSnapshot(root), /snapshot|generated|shard|catalog|match/i);
+  });
+}
+
 test("model snapshot survives an autocrlf checkout", { timeout: 20_000 }, t => {
-  const root = temporary(t);
+  const { root, source } = snapshotFixture(t);
   const data = path.join(root, dataRelative);
-  fs.mkdirSync(data, { recursive: true });
-  fs.cpSync(path.join(repoRoot, dataRelative), data, { recursive: true });
   fs.copyFileSync(path.join(repoRoot, ".gitattributes"), path.join(root, ".gitattributes"));
-  const git = (...args: string[]) => execFileSync("git", args, { cwd: root, encoding: "utf8", windowsHide: true });
+  const git = (...args: string[]) => execFileSync("git", args, { cwd: root, encoding: "utf8", windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
   git("init", "-q");
   git("config", "core.autocrlf", "true");
-  git("add", ".gitattributes", dataRelative);
+  git("add", ".gitattributes", "pi/packages/ai/src");
   const files = fs.readdirSync(data);
-  for (const filename of files) fs.unlinkSync(path.join(data, filename));
+  fs.rmSync(source, { recursive: true });
   git("checkout-index", "--all", "--force");
   for (const filename of files) {
     assert.deepEqual(fs.readFileSync(path.join(data, filename)), fs.readFileSync(path.join(repoRoot, dataRelative, filename)), filename);
   }
+  verifyModelSnapshot(root);
 });

@@ -60,6 +60,7 @@ export class SessionHost {
 	private readonly getPreferences?: () => UserPreferences;
 	private readonly sessions = new Map<string, ManagedCaseSession>();
 	private readonly sessionLoads = new Map<string, Promise<ManagedCaseSession>>();
+	private disposal: Promise<void> | null = null;
 	private modelRuntimePromise: Promise<ModelRuntime> | null = null;
 	private readonly attachmentService: ChatAttachmentService;
 
@@ -291,6 +292,7 @@ export class SessionHost {
 	}
 
 	async ensureSession(caseId: string): Promise<ManagedCaseSession> {
+		if (this.disposal) throw new Error("Session host is closing");
 		const existing = this.sessions.get(caseId);
 		if (existing) return existing;
 		const pending = this.sessionLoads.get(caseId);
@@ -431,6 +433,7 @@ export class SessionHost {
 
 	async subscribeSse(caseId: string, res: ServerResponse): Promise<void> {
 		const managed = await this.ensureSession(caseId);
+		if (this.disposal) { res.end(); return; }
 		res.writeHead(200, {
 			"Content-Type": "text/event-stream; charset=utf-8",
 			"Cache-Control": "no-cache, no-transform",
@@ -807,11 +810,20 @@ export class SessionHost {
 	}
 
 	async disposeAll(): Promise<void> {
-		for (const managed of this.sessions.values()) {
-			managed.unsubscribe();
-			await managed.runtime.dispose();
-		}
-		this.sessions.clear();
-		this.kernelManager.disposeAll();
+		this.disposal ??= (async () => {
+			await Promise.allSettled(this.sessionLoads.values());
+			for (const managed of this.sessions.values()) {
+				managed.unsubscribe();
+				for (const client of managed.clients) client.end();
+				managed.clients.clear();
+			}
+			try {
+				await Promise.all([...this.sessions.values()].map(managed => managed.runtime.dispose()));
+			} finally {
+				this.sessions.clear();
+				this.kernelManager.disposeAll();
+			}
+		})();
+		await this.disposal;
 	}
 }
