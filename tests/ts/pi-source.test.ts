@@ -4,10 +4,12 @@ import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { test, type TestContext } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { PI_PACKAGES, assertLocalPiLinks, resolveLocalPiPackages, verifyModelSnapshot } from "../../scripts/pi-runtime.ts";
 import { buildPiPackages, npmCliPath } from "../../scripts/build-pi.ts";
+import { classifyDevChange } from "../../scripts/dev-runtime.ts";
 
 const repoRoot = fileURLToPath(new URL("../../", import.meta.url));
 const dataRelative = "pi/packages/ai/src/providers/data";
@@ -203,8 +205,22 @@ test("warm builds reject deleted source entries and remove obsolete modules", { 
 
 test("cold builds create both local CLI commands without install scripts", { timeout: 60_000 }, async t => {
   const root = buildFixture(t);
+  const inputs = ["package.json", "package-lock.json"];
+  const inputBytes = inputs.map(filename => fs.readFileSync(path.join(root, filename)));
+  const changedInputs: string[] = [];
+  const watcher = fs.watch(root, { recursive: true }, (_event, filename) => {
+    const relative = filename?.toString().replaceAll("\\", "/");
+    if (relative && classifyDevChange(relative, { root, eventType: _event }) !== "ignore") changedInputs.push(relative);
+  });
+  t.after(() => watcher.close());
   assert.equal(fs.existsSync(path.join(root, "node_modules/.bin/pi")), false);
   await buildPiPackages(root);
+  await delay(100);
+  watcher.close();
+  // Windows reports parent-directory metadata as build outputs are cleaned.
+  // Observe real compilation/linking through the same classifier used by dev.
+  assert.deepEqual(changedInputs, [], "CLI linking caused a development rebuild loop");
+  for (const [index, filename] of inputs.entries()) assert.deepEqual(fs.readFileSync(path.join(root, filename)), inputBytes[index]);
   for (const bin of ["pi", "pi-ai"]) {
     assert.ok(fs.existsSync(path.join(root, "node_modules/.bin", bin)), `Missing local ${bin} command`);
     if (process.platform === "win32") {

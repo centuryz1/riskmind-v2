@@ -35,7 +35,7 @@ export async function buildPiPackages(root: string): Promise<void> {
   await resolveLocalPiPackages(root);
   // npm ci skips bin targets before dist exists. Relink only owned packages
   // after compilation, with all install/prepare lifecycle scripts disabled.
-  await runNpm(["rebuild", "--ignore-scripts", "--bin-links", ...PI_PACKAGES.map(p => p.name)], "Pi CLI linking failed");
+  await runNpm(["rebuild", "--ignore-scripts", "--bin-links", "--no-save", ...PI_PACKAGES.map(p => p.name)], "Pi CLI linking failed");
   console.log("All eight Pi packages built and resolved from owned source.");
 }
 

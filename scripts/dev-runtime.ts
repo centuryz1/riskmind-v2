@@ -1,7 +1,17 @@
-export function classifyDevChange(relativePath: string): "pi" | "app" | "ignore" {
+import * as fs from "node:fs";
+import * as path from "node:path";
+
+export function classifyDevChange(relativePath: string, change?: { root: string; eventType: fs.WatchEventType }): "pi" | "app" | "ignore" {
   const filename = relativePath.replaceAll("\\", "/").replace(/^\.\//, "");
   const segments = filename.split("/");
   if (segments.some(segment => ["node_modules", "dist", "build", ".git", ".superpowers", ".artifacts", ".cache", ".vite", ".venv", "__pycache__", ".pytest_cache", "coverage", "workbench"].includes(segment) || segment.startsWith(".interaction-test-"))) return "ignore";
+  if (change?.eventType === "change") {
+    try {
+      // Windows reports parent metadata when child build outputs are removed.
+      // Recursive watching delivers source edits and directory moves separately.
+      if (fs.statSync(path.resolve(change.root, filename)).isDirectory()) return "ignore";
+    } catch { /* Deleted or unreadable inputs still require a rebuild. */ }
+  }
   if (["package.json", "package-lock.json", "tsconfig.json", "scripts/build-pi.ts", "scripts/pi-runtime.ts", "scripts/check-pi.ts"].includes(filename)) return "pi";
   if (filename.startsWith("pi/")) {
     if (segments.some(segment => ["test", "tests", "docs", "examples"].includes(segment)) || /\.(md|log)$/.test(filename)) return "ignore";

@@ -109,6 +109,33 @@ test("dev change classification excludes generated paths", () => {
   for (const [filename, expected] of cases) assert.equal(classifyDevChange(filename), expected, filename);
 });
 
+test("dev ignores directory metadata while observing source edits deletions and moves", async t => {
+  const fixture = await createInteractionFixture();
+  t.after(() => fixture.close());
+  const root = path.join(fixture.root, "watched source");
+  const directory = "pi/packages/agent/src";
+  fs.mkdirSync(path.join(root, directory), { recursive: true });
+  const source = `${directory}/index.ts`;
+  fs.writeFileSync(path.join(root, source), "export const value = 1;\n");
+  const classify = (filename: string, eventType: fs.WatchEventType) => classifyDevChange(filename, { root, eventType });
+  assert.equal(classify(directory, "change"), "ignore");
+  fs.writeFileSync(path.join(root, source), "export const value = 2;\n");
+  assert.equal(classify(source, "change"), "pi");
+  fs.unlinkSync(path.join(root, source));
+  assert.equal(classify(source, "rename"), "pi");
+  assert.equal(classify(source, "change"), "pi");
+  fs.renameSync(path.join(root, directory), path.join(root, `${directory}-moved`));
+  assert.equal(classify(directory, "rename"), "pi");
+  assert.equal(classify(`${directory}-moved`, "rename"), "pi");
+  fs.writeFileSync(path.join(root, "package.json"), '{"private":true}\n');
+  assert.equal(classify("package.json", "change"), "pi");
+  fs.mkdirSync(path.join(root, "server/web"), { recursive: true });
+  fs.writeFileSync(path.join(root, "server/web/app.js"), "export {};\n");
+  assert.equal(classify("server/web", "change"), "ignore");
+  assert.equal(classify("server/web/app.js", "change"), "app");
+  assert.equal(classify("pi/packages/agent/dist/index.js", "rename"), "ignore");
+});
+
 function exitOf(child: ChildProcess, timeout = 12_000): Promise<number | null> {
   if (child.exitCode !== null || child.signalCode !== null) return Promise.resolve(child.exitCode);
   return new Promise((resolve, reject) => {

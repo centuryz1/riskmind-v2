@@ -48,9 +48,9 @@ async function start() {
 }
 
 const supervisor = createDevSupervisor({ build, start, onError: error => { console.error(error); console.error("Waiting for a source correction."); } });
-const watcher = fs.watch(root, { recursive: true }, (_event, filename) => {
+const watcher = fs.watch(root, { recursive: true }, (eventType, filename) => {
   if (!filename) return;
-  const kind = classifyDevChange(filename.toString());
+  const kind = classifyDevChange(filename.toString(), { root, eventType });
   if (kind !== "ignore") supervisor.changed(kind);
 });
 let closing: Promise<void> | undefined;
