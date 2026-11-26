@@ -140,7 +140,7 @@ function serveFile(res: http.ServerResponse, filePath: string, downloadName?: st
 }
 
 export function createRiskMindServer(config: AppConfig) {
-	initializePiHttpTransport();
+	initializePiHttpTransport(config.agentDir);
 	const settingsService = new SettingsService(config.workbenchRoot);
 	const effectiveConfig = config;
 	const caseService = new CaseService(effectiveConfig);
