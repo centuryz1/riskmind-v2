@@ -12,6 +12,7 @@ import { SessionHost } from "./session-host.ts";
 import { DEFAULT_PREFERENCES, SettingsService } from "./settings-service.ts";
 import { discoverCapabilities, resolveCapabilities } from "./capabilities.ts";
 import { ProjectStorageError, projectPath } from "./project-storage.ts";
+import { initializePiHttpTransport } from "./http-runtime.ts";
 
 const MIME_TYPES: Record<string, string> = {
 	".html": "text/html; charset=utf-8",
@@ -139,6 +140,7 @@ function serveFile(res: http.ServerResponse, filePath: string, downloadName?: st
 }
 
 export function createRiskMindServer(config: AppConfig) {
+	initializePiHttpTransport();
 	const settingsService = new SettingsService(config.workbenchRoot);
 	const effectiveConfig = config;
 	const caseService = new CaseService(effectiveConfig);
