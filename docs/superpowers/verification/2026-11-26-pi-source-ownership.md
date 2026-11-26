@@ -30,6 +30,8 @@
 
 早期探针的 Node 原生异常退出、日志就绪竞态和一次初始 SSE 读空均保留在归档。最终观察性 Python 探针完整通过，初次只启动一个服务；先前初始 SSE 现象没有在最终运行复现，不宣称已确定其单一根因。控制器时间校验与副本记录问题已在验证脚本中修正，未改变产品行为。
 
+最终 task-done 首次运行的 207 个断言通过，但额外的 generic-agent 文件 after-hook 在清理临时目录时返回 Windows `EPERM`；失败没有记为任务完成。该既有 fixture 未改动，无现存测试 Python/Bash/Node 进程；同一 shell 的聚焦组 8/8 和完整重跑 207/207 均通过，未为此修改产品或测试源码。失败日志 `task-4-tests-cleanup-failed.log`、聚焦日志 `task-4-generic-teardown.log` 和残留 `.interaction-test-YM7oVY` 目录保留，未宣称已确定或修复该次系统清理异常的根因。
+
 本轮未运行全部上游提供方、TUI、其他应用或远程 API 测试。真实模型证据限于上述一次连接与回复，不代表所有提供方或业务建模验收。原失败附件任务未重放。
 
 自动批准审查拒绝删除临时目录 `C:\Users\century\AppData\Local\Temp\riskmind-pi-review-early-sse-a174b99e89f5425092ab4e2d5e432536`，返回理由仅为 `blocked by policy`；该目录保留，未换工具绕过拒绝。仅归档并清理本计划的 ignored 工作目录，原有四个 `.interaction-test-*` 保留。
