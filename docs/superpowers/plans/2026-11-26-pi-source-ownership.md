@@ -37,9 +37,9 @@
 
 当前路径 `C:\Users\century\Desktop\abwang\riskmind_v2` 指向实际 Git 根 `D:\DesktopFiles\abwang\riskmind_v2`。以下相对路径均相对于执行工作区的 Git 根；所有命令显式设置工作目录。
 
-推荐 Native：我在本会话实施四项任务，最后使用允许的 `gpt-6.1-sol max` 做一次独立迁移评审。推荐使用隔离 worktree，先检查本聊天是否已有适合的工作区，无合适对象时用原生 worktree 工具创建。此选择随本计划由用户确认，确认前不创建 worktree 或启动实施子代理。
+用户已批准 Native 执行并明确要求“直接在 main 里进行”：在当前工作区的 main 分支实施四项任务，最后使用允许的 `gpt-6.1-sol max` 做一次独立迁移评审。main 已安全快进到当前已提交的应用基线，现有未提交文件及暂存状态保留。
 
-隔离工作区先复制当前已记录的代码基线，包括相关未提交文件。记录原 Git 差异、暂存差异、未跟踪源码清单及本次可能改动文件的 SHA256；不转移用户数据或凭据。仅对本次改动暂存和提交。验证后按基线差异向原工作区应用迁移，核对并行变化，保留原暂存状态。
+在本计划的忽略工作目录记录原 Git 差异、暂存差异、未跟踪源码清单及相关文件的 SHA256；仅暂存和提交本次改动。全新安装与真实开发验证仍在临时副本及独立 workbench 中执行，排除依赖、构建产物、用户数据和凭据。最终复核当前工作区迁移内容、并行变化及原暂存状态，无需从另一 worktree 回迁。
 
 文件职责：`pi/` 保存维护的上游代码与资源；`scripts/pi-runtime.ts` 定义包元数据和归属校验；`scripts/build-pi.ts` 编排构建；`scripts/check-pi.ts` 提供校验命令；`scripts/dev-runtime.ts` 调度开发重建；`scripts/dev.ts` 连接监视与进程；`server/dev-entry.ts` 承担开发子进程的服务启动和 IPC 关闭；`scripts/verify-pi-runtime.ts` 仅执行显式的真实模型验收。
 

@@ -24,6 +24,7 @@
   "scripts": {
     "build:pi": "node scripts/build-pi.ts",
     "check:pi": "node scripts/check-pi.ts",
+    "verify:pi:live": "node --import tsx scripts/verify-pi-runtime.ts",
     "prestart": "npm run build:pi",
     "start": "tsx server/index.ts",
     "dev": "node scripts/dev.ts",

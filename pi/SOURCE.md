@@ -27,6 +27,7 @@
 - Coding Agent 的默认 `build` 调用 `build:unbundled`；`./rpc-entry` 和 CLI 入口对齐 `dist/rpc-entry.js`、`dist/cli.js`。
 - 公共文件清理脚本验证绝对路径及实际路径归属，拒绝删除包根或包外目标。
 - Coding Agent 的公共 SDK 导出已有的 `configureHttpDispatcher(timeoutMs?: number): void`，RiskMind 服务静态调用一次，让嵌入式模型请求遵循代理及 NO_PROXY 配置。真实 CONNECT 代理回归核对重复初始化和 localhost 绕过，TLS 验证继续启用。
+- SDK 会话管理用例适配 Windows 的路径分隔符、提示中规范化路径与 Git Bash `pwd -W`，仍核对真实会话目录、提示和 Bash 工作目录；测试结束统一释放会话，并在已校验的临时目录内重试 Windows 文件清理。
 
 安装使用 `npm ci --ignore-scripts`，随后执行 `npm run build:pi`。正常构建和启动不会在线生成模型目录。更新模型目录需显式执行上游生成命令，核对并同时更新生成源码、JSON、manifest、本地固定校验值和本说明，经测试后提交。后续源码改动与上游同步由 RiskMind Git 提交记录维护。
 

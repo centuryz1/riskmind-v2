@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { getModel } from "@earendil-works/pi-ai/compat";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createAgentSession } from "../src/core/sdk.ts";
@@ -10,6 +10,7 @@ describe("createAgentSession session manager defaults", () => {
 	let tempDir: string;
 	let cwd: string;
 	let agentDir: string;
+	const sessions: Array<{ dispose: () => void }> = [];
 
 	beforeEach(() => {
 		tempDir = join(tmpdir(), `pi-sdk-session-test-${Date.now()}-${Math.random().toString(36).slice(2)}`);
@@ -20,8 +21,12 @@ describe("createAgentSession session manager defaults", () => {
 	});
 
 	afterEach(() => {
+		for (const session of sessions.splice(0)) session.dispose();
 		if (tempDir && existsSync(tempDir)) {
-			rmSync(tempDir, { recursive: true, force: true });
+			const target = realpathSync(tempDir);
+			expect(dirname(target)).toBe(realpathSync(tmpdir()));
+			expect(basename(target).startsWith("pi-sdk-session-test-")).toBe(true);
+			rmSync(target, { recursive: true, force: true, maxRetries: 6, retryDelay: 100 });
 		}
 	});
 
@@ -34,6 +39,7 @@ describe("createAgentSession session manager defaults", () => {
 			agentDir,
 			model: model!,
 		});
+		sessions.push(session);
 
 		const safePath = `--${cwd.replace(/^[/\\]/, "").replace(/[/\\:]/g, "-")}--`;
 		const expectedSessionDir = join(agentDir, "sessions", safePath);
@@ -41,9 +47,8 @@ describe("createAgentSession session manager defaults", () => {
 		const sessionFile = session.sessionManager.getSessionFile();
 
 		expect(sessionDir).toBe(expectedSessionDir);
-		expect(sessionFile?.startsWith(`${expectedSessionDir}/`)).toBe(true);
+		expect(sessionFile && dirname(sessionFile)).toBe(expectedSessionDir);
 
-		session.dispose();
 	});
 
 	it("keeps an explicit sessionManager override", async () => {
@@ -57,11 +62,11 @@ describe("createAgentSession session manager defaults", () => {
 			model: model!,
 			sessionManager,
 		});
+		sessions.push(session);
 
 		expect(session.sessionManager).toBe(sessionManager);
 		expect(session.sessionManager.isPersisted()).toBe(false);
 
-		session.dispose();
 	});
 
 	it("derives cwd from an explicit sessionManager when cwd is omitted", async () => {
@@ -76,13 +81,14 @@ describe("createAgentSession session manager defaults", () => {
 			model: model!,
 			sessionManager,
 		});
+		sessions.push(session);
 
 		expect(session.sessionManager).toBe(sessionManager);
-		expect(session.systemPrompt).toContain(`<cwd>\n${sessionCwd}\n</cwd>`);
+		expect(session.systemPrompt).toContain(`<cwd>\n${sessionCwd.replaceAll("\\", "/")}\n</cwd>`);
 
 		const bashTool = session.agent.state.tools.find((tool) => tool.name === "bash");
 		expect(bashTool).toBeTruthy();
-		const result = await bashTool!.execute("test", { command: "pwd" });
+		const result = await bashTool!.execute("test", { command: process.platform === "win32" ? "pwd -W" : "pwd" });
 		const output = result.content
 			.filter((item): item is { type: "text"; text: string } => item.type === "text")
 			.map((item) => item.text)
@@ -90,7 +96,6 @@ describe("createAgentSession session manager defaults", () => {
 
 		expect(realpathSync(output.trim())).toBe(realpathSync(sessionCwd));
 
-		session.dispose();
 	});
 
 	it("exposes current session state to the built-in bash tool", async () => {
@@ -103,6 +108,7 @@ describe("createAgentSession session manager defaults", () => {
 			model: model!,
 			thinkingLevel: "high",
 		});
+		sessions.push(session);
 		expect(session.sessionFile).toBeTruthy();
 		expect(session.systemPrompt).toContain(
 			"You can inspect PI_* environment variables for current model and session details.",
@@ -126,6 +132,5 @@ describe("createAgentSession session manager defaults", () => {
 			session.thinkingLevel,
 		]);
 
-		session.dispose();
 	});
 });
