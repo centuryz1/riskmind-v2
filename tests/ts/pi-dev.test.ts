@@ -5,7 +5,7 @@ import * as net from "node:net";
 import * as path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { test, type TestContext } from "node:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { classifyDevChange, createDevSupervisor } from "../../scripts/dev-runtime.ts";
 import { createInteractionFixture, type InteractionFixture } from "./helpers/interaction-fixture.ts";
 
@@ -118,9 +118,9 @@ function exitOf(child: ChildProcess, timeout = 12_000): Promise<number | null> {
   });
 }
 
-async function launchDev(t: TestContext, fixture: InteractionFixture) {
+async function launchDev(t: TestContext, fixture: InteractionFixture, entry = path.join(repoRoot, "server/dev-entry.ts")) {
   let stderr = "";
-  const child = fork(path.join(repoRoot, "server/dev-entry.ts"), [], { cwd: repoRoot, execArgv: ["--import", "tsx"],
+  const child = fork(entry, [], { cwd: repoRoot, execArgv: ["--import", "tsx"],
     stdio: ["ignore", "pipe", "pipe", "ipc"], windowsHide: true,
     env: { ...process.env, RISKMIND_V2_WORKBENCH: path.join(fixture.root, "dev workbench"), RISKMIND_V2_PORT: "0", RISKMIND_V2_HOST: "127.0.0.1",
       PI_CODING_AGENT_DIR: fixture.config.agentDir, PI_OFFLINE: "1", PI_SKIP_VERSION_CHECK: "1", PI_TELEMETRY: "0" },
@@ -239,4 +239,71 @@ test("shutdown drains a session being initialized", { timeout: 20_000 }, async t
   await pending;
   await disposed;
   await assert.rejects(fixture.app.sessionHost.sendChat(caseId, "关闭后不能启动新的 Agent。"), /clos|dispos|stop/i);
+});
+
+function messageOf(child: ChildProcess, type: string) {
+  return new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => { child.off("message", received); reject(new Error(`Missing dev probe event: ${type}`)); }, 12_000);
+    const received = (message: unknown) => {
+      if ((message as { type?: string }).type === type) { clearTimeout(timer); child.off("message", received); resolve(); }
+    };
+    child.on("message", received);
+  });
+}
+
+test("SSE disconnect during initialization leaves no shutdown heartbeat", { timeout: 30_000 }, async t => {
+  const fixture = await createInteractionFixture();
+  t.after(() => fixture.close());
+  const entry = path.join(fixture.root, "dev-initialization-probe.mjs");
+  // Delay only the result of real initialization, then run the actual dev entry.
+  // Observing the real response close makes the early-disconnect order deterministic.
+  fs.writeFileSync(entry, `import {SessionHost} from ${JSON.stringify(pathToFileURL(path.join(repoRoot, "server/session-host.ts")).href)};
+const originalEnsure = SessionHost.prototype.ensureSession;
+let release;
+const gate = new Promise(resolve => { release = resolve; });
+SessionHost.prototype.ensureSession = async function(caseId) {
+  const pending = originalEnsure.call(this, caseId);
+  process.send({type:"probe.ensure.entered"});
+  const managed = await pending;
+  await gate;
+  return managed;
+};
+const originalSubscribe = SessionHost.prototype.subscribeSse;
+SessionHost.prototype.subscribeSse = async function(caseId, res) {
+  res.once("close", () => process.send({type:"probe.response.closed"}));
+  await originalSubscribe.call(this, caseId, res);
+  process.send({type:"probe.subscribe.finished"});
+};
+process.on("message", message => { if (message.type === "probe.release") release(); });
+await import(${JSON.stringify(pathToFileURL(path.join(repoRoot, "server/dev-entry.ts")).href)});
+`);
+  const dev = await launchDev(t, fixture, entry);
+  const controller = new AbortController();
+  try {
+    const caseId = "dev-early-sse-disconnect";
+    const created = await fetch(`${dev.url}api/v2/cases`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ caseId, goal: "初始化断连生命周期验证" }) });
+    assert.equal(created.status, 201, await created.text());
+    const entered = messageOf(dev.child, "probe.ensure.entered");
+    const closed = messageOf(dev.child, "probe.response.closed");
+    const request = fetch(`${dev.url}api/v2/cases/${caseId}/events`, { signal: controller.signal });
+    const aborted = assert.rejects(request, /abort/i);
+    await entered;
+    controller.abort();
+    await aborted;
+    await closed;
+    const subscribed = messageOf(dev.child, "probe.subscribe.finished");
+    dev.child.send({ type: "probe.release" });
+    await subscribed;
+    const exited = exitOf(dev.child, 4_000);
+    dev.child.send({ type: "riskmind.dev.stop" });
+    assert.equal(await exited, 0, dev.stderr());
+    await until(() => portIsFree(dev.url), "released early-disconnect port");
+  } finally {
+    controller.abort();
+    if (dev.child.exitCode === null && dev.child.signalCode === null) {
+      const exited = exitOf(dev.child);
+      dev.child.kill();
+      await exited;
+    }
+  }
 });

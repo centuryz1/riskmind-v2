@@ -433,7 +433,10 @@ export class SessionHost {
 
 	async subscribeSse(caseId: string, res: ServerResponse): Promise<void> {
 		const managed = await this.ensureSession(caseId);
-		if (this.disposal) { res.end(); return; }
+		if (this.disposal || res.destroyed || res.writableEnded) {
+			if (!res.destroyed && !res.writableEnded) res.end();
+			return;
+		}
 		res.writeHead(200, {
 			"Content-Type": "text/event-stream; charset=utf-8",
 			"Cache-Control": "no-cache, no-transform",
