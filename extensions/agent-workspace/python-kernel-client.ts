@@ -35,6 +35,8 @@ class CaseKernelProcess {
 	private readyPromise: Promise<void> | null = null;
 	private pending = new Map<string, PendingReq>();
 	private queue: Promise<unknown> = Promise.resolve();
+	private readonly processClosures = new Set<Promise<void>>();
+	private disposed = false;
 	private readonly pythonExe: string;
 	private readonly workerScript: string;
 	private readonly caseRoot: string;
@@ -48,6 +50,7 @@ class CaseKernelProcess {
 	}
 
 	private async ensureStarted(): Promise<void> {
+		if (this.disposed) throw new Error("Python kernel has been disposed.");
 		if (this.proc && !this.proc.killed && this.readyPromise) {
 			return this.readyPromise;
 		}
@@ -63,6 +66,9 @@ class CaseKernelProcess {
 				stdio: ["pipe", "pipe", "pipe"],
 			});
 			this.proc = child;
+			const closed = new Promise<void>(resolve => child.once("close", () => resolve()));
+			this.processClosures.add(closed);
+			void closed.then(() => this.processClosures.delete(closed));
 			let readyResolved = false;
 			let stderrTail = "";
 
@@ -139,42 +145,46 @@ class CaseKernelProcess {
 	private sendRequest<T>(payload: Record<string, unknown>, timeoutMs: number, signal?: AbortSignal): Promise<T> {
 		const task = this.queue.then(async () => {
 			if (signal?.aborted) throw new Error("Operation aborted");
-			await this.ensureStarted();
-			if (signal?.aborted) throw new Error("Operation aborted");
-			const child = this.proc;
-			if (!child || child.killed) {
-				throw new Error("Python kernel is not running");
-			}
 			const id = crypto.randomUUID();
 			return new Promise<T>((resolve, reject) => {
-				const onAbort = () => {
-					this.pending.delete(id);
-					if (timer) clearTimeout(timer);
-					this.kill();
-					reject(new Error("Python execution aborted; kernel restarted cleanly."));
-				};
-				const timer = setTimeout(() => {
-					this.pending.delete(id);
+				const cleanup = () => {
+					clearTimeout(timer);
 					signal?.removeEventListener("abort", onAbort);
-					this.kill();
-					reject(new Error(`Python execution timed out after ${Math.round(timeoutMs / 1000)}s; kernel reset.`));
-				}, timeoutMs);
-
-				signal?.addEventListener("abort", onAbort, { once: true });
-
+				};
+				const stop = (error: Error) => {
+					if (!this.pending.delete(id)) return;
+					cleanup();
+					// Drain the old process before the queue can start a replacement.
+					void this.kill().then(() => reject(error), reject);
+				};
+				const onAbort = () => stop(new Error("Python execution aborted; kernel restarted cleanly."));
+				const timer = setTimeout(() => stop(new Error(`Python execution timed out after ${Math.round(timeoutMs / 1000)}s; kernel reset.`)), timeoutMs);
 				this.pending.set(id, {
 					resolve: (val) => {
-						signal?.removeEventListener("abort", onAbort);
+						cleanup();
 						resolve(val as T);
 					},
 					reject: (err) => {
-						signal?.removeEventListener("abort", onAbort);
+						cleanup();
 						reject(err);
 					},
 					timer,
 				});
-
-				child.stdin.write(`${JSON.stringify({ id, ...payload })}\n`, "utf-8");
+				signal?.addEventListener("abort", onAbort, { once: true });
+				// The deadline and cancellation cover bootstrap as well as execution.
+				void (async () => {
+					try {
+						await this.ensureStarted();
+						if (!this.pending.has(id)) return;
+						const child = this.proc;
+						if (!child || child.killed) throw new Error("Python kernel is not running");
+						child.stdin.write(`${JSON.stringify({ id, ...payload })}\n`, "utf-8");
+					} catch (error) {
+						const req = this.pending.get(id);
+						this.pending.delete(id);
+						req?.reject(error instanceof Error ? error : new Error(String(error)));
+					}
+				})();
 			});
 		});
 		this.queue = task.catch(() => {});
@@ -202,7 +212,12 @@ class CaseKernelProcess {
 		return this.sendRequest<{ invalidated: boolean }>({ op: "invalidate_cache" }, 10_000);
 	}
 
-	kill(): void {
+	dispose(): Promise<void> {
+		this.disposed = true;
+		return this.kill();
+	}
+
+	kill(): Promise<void> {
 		const child = this.proc;
 		this.proc = null;
 		this.readyPromise = null;
@@ -218,6 +233,7 @@ class CaseKernelProcess {
 				}
 			}
 		}
+		return Promise.all(this.processClosures).then(() => {});
 	}
 }
 
@@ -253,19 +269,18 @@ export class KernelManager {
 		}
 	}
 
-	disposeCase(caseRoot: string): void {
+	async disposeCase(caseRoot: string): Promise<void> {
 		const key = path.resolve(caseRoot).toLowerCase();
 		const kernel = this.kernels.get(key);
 		if (kernel) {
-			kernel.kill();
 			this.kernels.delete(key);
+			await kernel.dispose();
 		}
 	}
 
-	disposeAll(): void {
-		for (const kernel of this.kernels.values()) {
-			kernel.kill();
-		}
+	async disposeAll(): Promise<void> {
+		const stopped = [...this.kernels.values()].map(kernel => kernel.dispose());
 		this.kernels.clear();
+		await Promise.all(stopped);
 	}
 }

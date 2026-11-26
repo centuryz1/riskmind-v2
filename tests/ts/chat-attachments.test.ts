@@ -194,7 +194,7 @@ describe("Chat image and data attachments", { concurrency: false }, () => {
 			const result = await kernel.get(path.join(cfg.workbenchRoot, caseId)).exec(`table = load_raw_df(${JSON.stringify(path.basename(attachments[1].relPath))})\nprint(int(table['income'].sum()))`, "读取聊天附件", 30_000);
 			assert.equal(result.ok, true, result.error || result.stderr);
 			assert.match(result.stdout, /300/);
-		} finally { kernel.disposeAll(); }
+		} finally { await kernel.disposeAll(); }
 	});
 
 	it("sends an attachment-only image to the real Pi provider boundary and restores its transcript", async () => {
@@ -323,7 +323,7 @@ describe("Chat image and data attachments", { concurrency: false }, () => {
 			const result = await kernel.get(path.join(cfg.workbenchRoot, caseId)).exec(`import urllib.request, urllib.error\ntry:\n    urllib.request.urlopen(${JSON.stringify(`${baseUrl}${attachment.url}`)})\nexcept urllib.error.HTTPError as error:\n    print(error.code)`, "验证附件下载隔离", 30_000);
 			assert.equal(result.ok, false);
 			assert.match(result.error!, /WORKSPACE_NETWORK_DENIED/);
-		} finally { kernel.disposeAll(); }
+		} finally { await kernel.disposeAll(); }
 		const image = await upload(caseId, [{ name: "after.png", bytes: PNG, type: "image/png" }]);
 		assert.equal(image.status, 201, await image.clone().text());
 		const imageAttachment = (await image.json()).attachments[0];

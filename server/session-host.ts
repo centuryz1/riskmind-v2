@@ -824,7 +824,7 @@ export class SessionHost {
 				await Promise.all([...this.sessions.values()].map(managed => managed.runtime.dispose()));
 			} finally {
 				this.sessions.clear();
-				this.kernelManager.disposeAll();
+				await this.kernelManager.disposeAll();
 			}
 		})();
 		await this.disposal;

@@ -24,7 +24,7 @@ for (const stop of ["abort", "timeout"] as const) {
         const timer = setTimeout(() => reject(new Error("Owned kernel did not close")), 5000);
         child.once("close", () => { clearTimeout(timer); resolve(); });
       }));
-      manager.disposeAll();
+      await manager.disposeAll();
       for (const child of children) if (!child.killed) child.kill("SIGKILL");
       await Promise.all(closed);
       assert.equal(path.dirname(root), os.tmpdir());

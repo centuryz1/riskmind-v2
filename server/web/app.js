@@ -1220,7 +1220,10 @@
         $("chatDropOverlay").hidden = !active;
       },
     });
-    window.addEventListener("beforeunload", () => {
+    window.addEventListener("pagehide", (event) => {
+      // Download navigation can fire beforeunload while this page stays open.
+      // Cached pages must retain their live drafts when the user comes back.
+      if (event.persisted) return;
       unbindFileInputs();
       closeLightbox();
       attachmentDraft.dispose();

@@ -38,12 +38,74 @@ function page() {
     renderCapabilities: typeof renderCapabilities === "function" ? renderCapabilities : null, sendMessage, controlAgent, forkAt, renderBranches, reloadActiveCase };
 })();`);
 	runInNewContext(source, sandbox, { filename: web("app.js"), timeout: 5000 });
-	return { app: sandbox.webTestApp, document, requests, streams, closedStreams, errors, detail, conversation, histories, Event: domWindow.Event };
+	return { app: sandbox.webTestApp, document, window: domWindow, location: sandbox.location, requests, streams, closedStreams, errors, detail, conversation, histories, Event: domWindow.Event };
 }
 
 async function settled() { for (let i = 0; i < 12; i++) await new Promise(resolve => setImmediate(resolve)); }
 
 describe("generic workbench", () => {
+	it("keeps the current project and draft when notebook navigation becomes a download", async () => {
+		const ui = page();
+		try {
+			ui.app.bindStaticEvents();
+			await ui.app.selectCase("project-a");
+			ui.document.getElementById("chatInput").value = "下载后继续当前项目";
+			ui.document.getElementById("chatInput").dispatchEvent(new ui.Event("input"));
+			ui.document.getElementById("exportNbBtn").click();
+			assert.equal(ui.location.href, "/api/v2/cases/project-a/export/notebook");
+			// Browsers fire beforeunload for this attempted navigation, then stay
+			// on the app when the response is an attachment rather than a page.
+			ui.window.dispatchEvent(new ui.Event("beforeunload", { cancelable: true }));
+			assert.equal(ui.app.attachmentDraft.getState().caseId, "project-a");
+			assert.equal(ui.app.attachmentDraft.getState().text, "下载后继续当前项目");
+			await ui.app.sendMessage();
+			assert.ok(ui.requests.some(r => r.url === "/api/v2/cases/project-a/chat" && r.options.method === "POST"));
+			assert.equal(ui.requests.some(r => r.url === "/api/v2/cases" && r.options.method === "POST"), false, "A download must not send the next message to a new project");
+		} finally { ui.app.attachmentDraft.dispose(); }
+	});
+
+	it("keeps the attachment picker bound after a download navigation", async () => {
+		const ui = page();
+		try {
+			ui.app.bindStaticEvents();
+			await ui.app.selectCase("project-a");
+			ui.document.getElementById("exportNbBtn").click();
+			ui.window.dispatchEvent(new ui.Event("beforeunload", { cancelable: true }));
+			const picker = ui.document.getElementById("chatAttachmentInput");
+			Object.defineProperty(picker, "files", { value: [new File(["amount\n10\n"], "after-download.csv")] });
+			picker.dispatchEvent(new ui.Event("change"));
+			assert.equal(ui.app.attachmentDraft.getState().items[0]?.name, "after-download.csv");
+		} finally { ui.app.attachmentDraft.dispose(); }
+	});
+
+	it("releases draft image previews when the page actually departs", async () => {
+		const ui = page();
+		try {
+			ui.app.bindStaticEvents();
+			await ui.app.selectCase("project-a");
+			ui.app.attachmentDraft.stageFiles([new File(["preview-bytes"], "preview.png", { type: "image/png" })]);
+			const url = ui.app.attachmentDraft.getState().items[0].previewUrl;
+			assert.equal(await (await fetch(url)).text(), "preview-bytes");
+			ui.window.dispatchEvent(new ui.Event("pagehide"));
+			assert.equal(ui.app.attachmentDraft.getState().items.length, 0);
+			await assert.rejects(fetch(url));
+		} finally { ui.app.attachmentDraft.dispose(); }
+	});
+
+	it("keeps the project draft when the browser caches the page for return", async () => {
+		const ui = page();
+		try {
+			ui.app.bindStaticEvents();
+			await ui.app.selectCase("project-a");
+			ui.app.attachmentDraft.setText("返回后继续编辑");
+			const event = new ui.Event("pagehide");
+			Object.defineProperty(event, "persisted", { value: true });
+			ui.window.dispatchEvent(event);
+			assert.equal(ui.app.attachmentDraft.getState().caseId, "project-a");
+			assert.equal(ui.app.attachmentDraft.getState().text, "返回后继续编辑");
+		} finally { ui.app.attachmentDraft.dispose(); }
+	});
+
 	it("offers projects, files and execution records without old workflow controls", () => {
 		const ui = page();
 		assert.equal(Boolean(ui.document.querySelector("#confirmDock")), false, "Old modeling approvals must leave the default page");
