@@ -1,0 +1,219 @@
+import assert from "node:assert/strict";
+import { fork, spawn, type ChildProcess } from "node:child_process";
+import * as fs from "node:fs";
+import * as net from "node:net";
+import * as path from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+import { test, type TestContext } from "node:test";
+import { fileURLToPath } from "node:url";
+import { classifyDevChange, createDevSupervisor } from "../../scripts/dev-runtime.ts";
+import { createInteractionFixture, type InteractionFixture } from "./helpers/interaction-fixture.ts";
+
+const repoRoot = fileURLToPath(new URL("../../", import.meta.url));
+function gate() {
+  let open!: () => void;
+  const promise = new Promise<void>(resolve => { open = resolve; });
+  return { promise, open };
+}
+async function until(predicate: () => boolean | Promise<boolean>, description: string, timeout = 4_000) {
+  const deadline = Date.now() + timeout;
+  while (!await predicate()) {
+    if (Date.now() >= deadline) throw new Error(`Timed out waiting for ${description}`);
+    await delay(10);
+  }
+}
+
+test("changes rebuild serially before restarting", { timeout: 12_000 }, async t => {
+  const events: string[] = [];
+  let builds = 0, maxConcurrentBuilds = 0;
+  let nextBuild: ReturnType<typeof gate> | undefined;
+  const supervisor = createDevSupervisor({ debounceMs: 5,
+    build: async () => {
+      events.push("build"); maxConcurrentBuilds = Math.max(maxConcurrentBuilds, ++builds);
+      const pending = nextBuild; nextBuild = undefined;
+      if (pending) await pending.promise;
+      builds--;
+    },
+    start: async () => { events.push("start"); return { stop: async () => { events.push("stop"); } }; },
+    onError: error => { throw error; },
+  });
+  t.after(() => supervisor.close());
+  await supervisor.start();
+  events.length = 0;
+  supervisor.changed("pi"); supervisor.changed("pi"); supervisor.changed("app");
+  await until(() => events.at(-1) === "start", "first rebuilt service");
+  assert.deepEqual(events, ["stop", "build", "start"]);
+  events.length = 0;
+  const pending = gate(); nextBuild = pending;
+  supervisor.changed("pi");
+  await until(() => builds === 1, "blocked build");
+  supervisor.changed("pi"); supervisor.changed("pi");
+  pending.open();
+  await until(() => events.at(-1) === "start", "latest source service");
+  assert.deepEqual(events, ["stop", "build", "build", "start"]);
+  assert.equal(maxConcurrentBuilds, 1);
+});
+
+test("failed builds wait for a correction without restarting", { timeout: 12_000 }, async t => {
+  const events: string[] = [], errors: unknown[] = [];
+  let fail = false;
+  const supervisor = createDevSupervisor({ debounceMs: 5,
+    build: async () => { events.push("build"); if (fail) throw new Error("compiler rejected source"); },
+    start: async () => { events.push("start"); return { stop: async () => { events.push("stop"); } }; },
+    onError: error => errors.push(error),
+  });
+  t.after(() => supervisor.close());
+  await supervisor.start(); events.length = 0;
+  fail = true; supervisor.changed("pi");
+  await until(() => errors.length === 1, "compiler failure");
+  assert.deepEqual(events, ["stop", "build"]);
+  supervisor.changed("app");
+  await until(() => errors.length === 2, "app change attempting required rebuild");
+  assert.deepEqual(events, ["stop", "build", "build"]);
+  fail = false; supervisor.changed("pi");
+  await until(() => events.at(-1) === "start", "corrected source");
+  assert.deepEqual(events, ["stop", "build", "build", "build", "start"]);
+});
+
+test("closing prevents later starts", { timeout: 12_000 }, async () => {
+  const events: string[] = [];
+  let block: ReturnType<typeof gate> | undefined;
+  const supervisor = createDevSupervisor({ debounceMs: 5,
+    build: async () => { events.push("build"); if (block) await block.promise; },
+    start: async () => { events.push("start"); return { stop: async () => { events.push("stop"); } }; },
+    onError: error => { throw error; },
+  });
+  await supervisor.start(); events.length = 0;
+  block = gate(); supervisor.changed("pi");
+  await until(() => events.at(-1) === "build", "in-flight build");
+  const closed = supervisor.close();
+  supervisor.changed("pi"); supervisor.changed("app");
+  block.open(); await closed;
+  assert.deepEqual(events, ["stop", "build"]);
+  await supervisor.start();
+  assert.deepEqual(events, ["stop", "build"]);
+});
+
+test("dev change classification excludes generated paths", () => {
+  const cases: [string, "pi" | "app" | "ignore"][] = [
+    ["pi/packages/agent/src/agent.ts", "pi"], ["pi\\packages\\ai\\src\\providers\\data\\deepseek.json", "pi"],
+    ["pi/packages/coding-agent/src/modes/interactive/theme/dark.json", "pi"], ["pi/packages/ai/scripts/model-data.ts", "pi"],
+    ["pi/packages/ai/package.json", "pi"], ["pi/tsconfig.base.json", "pi"], ["pi/scripts/package-files.mjs", "pi"],
+    ["scripts/build-pi.ts", "pi"], ["package-lock.json", "pi"], ["tsconfig.json", "pi"],
+    ["server/web/app.js", "app"], ["extensions/pi-plugins/index.ts", "app"], ["python_worker/project_kernel.py", "app"],
+    ["pi/packages/ai/dist/index.js", "ignore"], ["pi/packages/ai/node_modules/a/index.js", "ignore"],
+    ["node_modules/@earendil-works/pi-ai/src/index.ts", "ignore"], [".superpowers/sdd/run.log", "ignore"],
+    [".interaction-test-owned/workbench/log.json", "ignore"], ["workbench/project/scratch/run.json", "ignore"],
+    ["pi/packages/ai/.artifacts/catalog.json", "ignore"], ["pi/packages/ai/test/models.test.ts", "ignore"], ["README.md", "ignore"],
+  ];
+  for (const [filename, expected] of cases) assert.equal(classifyDevChange(filename), expected, filename);
+});
+
+function exitOf(child: ChildProcess, timeout = 12_000): Promise<number | null> {
+  if (child.exitCode !== null || child.signalCode !== null) return Promise.resolve(child.exitCode);
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => { child.off("exit", finished); reject(new Error(`Owned dev process ${child.pid} failed to close`)); }, timeout);
+    const finished = (code: number | null) => { clearTimeout(timer); resolve(code); };
+    child.once("exit", finished);
+  });
+}
+
+async function launchDev(t: TestContext, fixture: InteractionFixture) {
+  let stderr = "";
+  const child = fork(path.join(repoRoot, "server/dev-entry.ts"), [], { cwd: repoRoot, execArgv: ["--import", "tsx"],
+    stdio: ["ignore", "pipe", "pipe", "ipc"], windowsHide: true,
+    env: { ...process.env, RISKMIND_V2_WORKBENCH: path.join(fixture.root, "dev workbench"), RISKMIND_V2_PORT: "0", RISKMIND_V2_HOST: "127.0.0.1",
+      PI_CODING_AGENT_DIR: fixture.config.agentDir, PI_OFFLINE: "1", PI_SKIP_VERSION_CHECK: "1", PI_TELEMETRY: "0" },
+  });
+  child.stdout?.resume(); child.stderr?.on("data", chunk => { stderr += chunk.toString(); });
+  t.after(async () => {
+    if (child.exitCode === null && child.signalCode === null) {
+      const stopped = exitOf(child);
+      if (child.connected) child.send({ type: "riskmind.dev.stop" });
+      await stopped;
+    }
+  });
+  const url = await new Promise<string>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`Dev process never became ready: ${stderr}`)), 12_000);
+    child.once("error", error => { clearTimeout(timer); reject(error); });
+    child.once("exit", code => { clearTimeout(timer); reject(new Error(`Dev exited before ready (${code}): ${stderr}`)); });
+    child.on("message", message => {
+      const data = message as { type?: string; url?: string };
+      if (data.type === "riskmind.dev.ready" && data.url) { clearTimeout(timer); resolve(data.url); }
+    });
+  });
+  return { child, url, stderr: () => stderr };
+}
+
+async function portIsFree(url: string) {
+  const port = Number(new URL(url).port);
+  return new Promise<boolean>(resolve => {
+    const probe = net.createServer();
+    probe.once("error", () => resolve(false));
+    probe.listen(port, "127.0.0.1", () => probe.close(() => resolve(true)));
+  });
+}
+
+test("dev IPC shutdown releases the server and Python worker", { timeout: 40_000 }, async t => {
+  const fixture = await createInteractionFixture();
+  const dev = await launchDev(t, fixture);
+  const sentinel = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { windowsHide: true, stdio: "ignore" });
+  t.after(async () => {
+    sentinel.kill(); await exitOf(sentinel);
+    await fixture.close();
+  });
+  const caseId = "dev-python-probe";
+  fixture.scripts.set(caseId, { step: 0, script: (_body, step) => step === 0
+    ? { tools: [{ name: "python_exec", args: { code: "import os\nprint('DEV_WORKER_PID=' + str(os.getpid()))", label: "进程生命周期验证" } }] }
+    : { text: "Python completed." } });
+  const created = await fetch(`${dev.url}api/v2/cases`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ caseId, goal: "独立开发生命周期测试" }) });
+  assert.equal(created.status, 201, await created.text());
+  const controller = new AbortController();
+  t.after(() => controller.abort());
+  const stream = await fetch(`${dev.url}api/v2/cases/${caseId}/events`, { signal: controller.signal });
+  assert.equal(stream.status, 200);
+  const reader = stream.body!.getReader();
+  const settled = (async () => {
+    let received = "";
+    while (!received.includes("event: agent_settled")) {
+      const chunk = await reader.read();
+      assert.equal(chunk.done, false, "SSE closed before the real Python run settled");
+      received += Buffer.from(chunk.value!).toString();
+    }
+  })();
+  const sent = await fetch(`${dev.url}api/v2/cases/${caseId}/chat`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ message: "运行 Python 并确认完成。" }) });
+  assert.equal(sent.status, 200, await sent.text());
+  let settleTimer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([settled, new Promise<never>((_resolve, reject) => {
+      settleTimer = setTimeout(() => reject(new Error("Python run did not settle")), 15_000);
+    })]);
+  } finally { clearTimeout(settleTimer); }
+  controller.abort();
+  const view = await (await fetch(`${dev.url}api/v2/cases/${caseId}`)).json();
+  const tool = view.conversation.messages.find((message: any) => message.role === "toolResult" && message.toolResult?.toolName === "python_exec");
+  assert.ok(tool && !tool.toolResult.isError, JSON.stringify(view.conversation.messages));
+  const match = tool.text.match(/DEV_WORKER_PID=(\d+)/);
+  assert.ok(match, tool.text);
+  const pid = Number(match[1]);
+  process.kill(pid, 0);
+  const exited = exitOf(dev.child);
+  dev.child.send({ type: "riskmind.dev.stop" });
+  dev.child.send({ type: "riskmind.dev.stop" });
+  assert.equal(await exited, 0, dev.stderr());
+  await until(() => portIsFree(dev.url), "released HTTP port");
+  await until(() => { try { process.kill(pid, 0); return false; } catch { return true; } }, "released Python worker");
+  assert.ok(sentinel.pid); process.kill(sentinel.pid, 0);
+  assert.ok(fs.existsSync(path.join(fixture.root, "dev workbench", caseId, "scratch/sessions")));
+});
+
+test("parent disconnect closes the dev server", { timeout: 25_000 }, async t => {
+  const fixture = await createInteractionFixture();
+  const dev = await launchDev(t, fixture);
+  t.after(() => fixture.close());
+  assert.equal((await fetch(`${dev.url}api/v2/health`)).status, 200);
+  const exited = exitOf(dev.child);
+  dev.child.disconnect();
+  assert.equal(await exited, 0, dev.stderr());
+  await until(() => portIsFree(dev.url), "port released after parent disconnect");
+});

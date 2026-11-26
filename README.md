@@ -22,7 +22,7 @@
 
 ```powershell
 cd C:\Users\century\Desktop\abwang\riskmind_v2
-npm ci
+npm ci --ignore-scripts
 python -m venv .venv
 $riskmindPython = (Resolve-Path '.venv\Scripts\python.exe').Path
 & $riskmindPython -m pip install -r requirements.txt
@@ -47,6 +47,21 @@ npm start
 ```powershell
 & $riskmindPython -m pip install -r capabilities/tabular-risk-modeling/requirements.txt
 ```
+
+## 修改与构建 Agent 源码
+
+Pi 源码由本仓库直接维护，位于 `pi/packages/`。Agent 循环在 `agent/src/`，模型适配在 `ai/src/`，SDK、工具和会话在 `coding-agent/src/`。其余五个运行包也通过本地 npm workspace 使用。来源、许可证、本地适配与模型快照见 [Pi 来源说明](pi/SOURCE.md)。
+
+```powershell
+npm ci --ignore-scripts
+npm run build:pi
+npm run check:pi
+npm run dev
+```
+
+`npm start` 和双击启动都先构建本地 Pi。开发命令合并连续文件变化，Pi 源码变化时先关闭该开发服务及 Python 进程、按依赖顺序构建，再启动服务；应用代码变化重启服务。编译失败会保留错误并等待修正，生成目录不会触发重建。
+
+模型目录 JSON 和 manifest 作为固定快照纳入 `pi/packages/ai/src/providers/data/`，正常构建使用离线校验。更新模型目录需显式生成，并将生成源码、快照和本地校验值一起审阅提交，具体步骤见来源说明。
 
 ## 使用评分卡与 XGBoost 扩展
 

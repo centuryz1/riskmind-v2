@@ -24,8 +24,9 @@
   "scripts": {
     "build:pi": "node scripts/build-pi.ts",
     "check:pi": "node scripts/check-pi.ts",
+    "prestart": "npm run build:pi",
     "start": "tsx server/index.ts",
-    "dev": "tsx watch server/index.ts",
+    "dev": "node scripts/dev.ts",
     "typecheck": "tsc --noEmit",
     "test:ts": "node --import tsx --test tests/ts/*.test.ts",
     "test:py": "python -m pytest tests/py -q"

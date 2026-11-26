@@ -11,6 +11,6 @@ set PI_OFFLINE=1
 set PI_SKIP_VERSION_CHECK=1
 set PI_TELEMETRY=0
 if "%RISKMIND_V2_PORT%"=="" set RISKMIND_V2_PORT=8820
-echo Starting RiskMind v2 (Pi 1.6.0 SDK + Python Kernel) on http://127.0.0.1:%RISKMIND_V2_PORT%/
+echo Starting RiskMind v2 (owned Pi source + Python Kernel) on http://127.0.0.1:%RISKMIND_V2_PORT%/
 start "" "http://127.0.0.1:%RISKMIND_V2_PORT%/"
-npx tsx server/index.ts
+call npm start
