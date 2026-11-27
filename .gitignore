@@ -16,6 +16,8 @@
 /config/model-assets.local.json
 
 # Python and test caches
+/.interaction-test-*/
+/.superpowers/
 __pycache__/
 *.py[cod]
 .pytest_cache/

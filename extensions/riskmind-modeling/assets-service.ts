@@ -3,8 +3,21 @@ import * as crypto from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import * as readline from "node:readline";
-import { CaseService, CaseServiceError } from "./case-service.ts";
-import type { AppConfig } from "./config.ts";
+import { CaseServiceError } from "../../server/case-service.ts";
+import type { SampleDatasetPreset } from "../../server/config.ts";
+
+export interface ModelAssetsConfig {
+	pythonExe: string;
+	assetsBridgeScriptPath: string;
+	v1Root?: string;
+	presets: SampleDatasetPreset[];
+}
+
+export interface ModelAssetProjectReader {
+	caseRoot(caseId: string): string;
+	listCases(): any[];
+	getCaseDetail(caseId: string): any;
+}
 
 interface PendingBridgeReq {
 	resolve: (val: any) => void;
@@ -175,12 +188,12 @@ class V1BridgeClient {
 }
 
 export class AssetsService {
-	private readonly config: AppConfig;
-	private readonly caseService: CaseService;
+	private readonly config: ModelAssetsConfig;
+	private readonly caseService: ModelAssetProjectReader;
 	private readonly bridge: V1BridgeClient | null;
 	private sampleNotesCache: Map<string, any> | null = null;
 
-	constructor(config: AppConfig, caseService: CaseService) {
+	constructor(config: ModelAssetsConfig, caseService: ModelAssetProjectReader) {
 		this.config = config;
 		this.caseService = caseService;
 		this.bridge =
@@ -557,6 +570,8 @@ export class AssetsService {
 				source: p.source || "本地样例",
 				tags: p.tags || matchedNote?.tags || [],
 				fileName,
+				datasetPath: p.datasetPath,
+				dictionaryPath: p.dictionaryPath || null,
 				format: fileName.toLowerCase().endsWith(".csv.gz")
 					? "CSV.GZ"
 					: path.extname(fileName).replace(".", "").toUpperCase(),
@@ -625,7 +640,8 @@ export class AssetsService {
 					? (d.experiments || []).find((e: any) => e.model_id === selectedId) || null
 					: sortedFormal[0] || sortedExp[0] || null;
 				const valMetrics = d.validation?.metrics || d.validation?.holdout_metrics || null;
-				const valPsi = d.validation?.stability?.detail?.pd_psi ?? d.validation?.psi?.score_psi ?? d.validation?.stability?.score_psi ?? null;
+				const savedPsi = d.validation?.stability?.pd_psi ?? d.validation?.stability?.detail?.pd_psi ?? d.validation?.psi?.score_psi ?? d.validation?.stability?.score_psi;
+				const valPsi = typeof savedPsi === "number" ? savedPsi : savedPsi?.psi ?? null;
 
 				v2Items.push({
 					source: "v2",
@@ -642,6 +658,7 @@ export class AssetsService {
 					bestOofKs: best?.oof?.ks ?? null,
 					valAuc: valMetrics?.auc ?? null,
 					valKs: valMetrics?.ks ?? null,
+					valSampleCount: valMetrics?.sample_count ?? null,
 					valPsi,
 					featureCount: best?.feature_count ?? d.planSummary?.featureCount ?? null,
 					validated: d.snapshot.validated,

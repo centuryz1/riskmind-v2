@@ -37,10 +37,8 @@ function assetBrowser(api: (url: string) => Promise<any>) {
   runInNewContext(readFileSync(new URL("../../server/web/assets.js", import.meta.url), "utf8"), context);
   const esc = (value: unknown) => String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;")
     .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-  const appSource = readFileSync(new URL("../../server/web/app.js", import.meta.url), "utf8");
-  const markdownStart = appSource.indexOf("  function renderMarkdown(md) {");
-  const markdownEnd = appSource.indexOf("  async function api(", markdownStart);
-  const renderMarkdown = runInNewContext(`${appSource.slice(markdownStart, markdownEnd)}\nrenderMarkdown;`, { esc });
+  runInNewContext(readFileSync(new URL("../../server/web/asset-markdown.js", import.meta.url), "utf8"), { window });
+  const renderMarkdown = window.RiskMindAssetMarkdown.renderMarkdown;
   window.RiskMindAssets.init({ api, esc, renderMarkdown,
     onEnterAssetView() {}, formatBytes: () => "", phaseLabel: (value: string) => value,
     getActiveCaseId: () => null, getActiveCaseDetail: () => null });
@@ -223,12 +221,12 @@ test("literal disclosure examples in report code blocks remain escaped", async (
   assert.match(html, /<pre><code[^>]*>&lt;details&gt;&lt;summary&gt;示例/);
 });
 
-function resultBrowser(api: (url: string) => Promise<any>) {
+function resultBrowser(api: (url: string) => Promise<any>, charts = false) {
   const elements = new Map<string, any>();
   const controls = new Map<string, any[]>();
   const element = (id: string) => {
     if (!elements.has(id)) elements.set(id, { innerHTML: "", value: "", scrollTop: 0,
-      addEventListener() {}, scrollIntoView() {} });
+      handlers: {} as Record<string, (event: any) => void>, addEventListener(name: string, fn: (event: any) => void) { this.handlers[name] = fn; }, scrollIntoView() {} });
     return elements.get(id);
   };
   const document = { getElementById: element, querySelectorAll(selector: string) {
@@ -246,13 +244,21 @@ function resultBrowser(api: (url: string) => Promise<any>) {
     return found;
   } };
   const window: any = {};
+  const context = { window, document, URLSearchParams, console };
   runInNewContext(readFileSync(new URL("../../server/web/asset-results.js", import.meta.url), "utf8"),
-    { window, document, URLSearchParams, console });
+    context);
+  if (charts) {
+    runInNewContext(readFileSync(new URL("../../server/web/asset-result-charts.js", import.meta.url), "utf8"), context);
+    window.RiskMindResultCharts.init({ esc: (v: unknown) => String(v ?? "") });
+  }
   window.RiskMindAssetResults.init({ api, esc: (v: unknown) => String(v ?? ""), isActive: () => true,
+    renderBinBars: () => "",
     renderWorkspace: (html: string) => { element("assetWorkspace").innerHTML = html; },
     pageHead: (title: string, controls: string) => `<h2>${title}</h2>${controls}` });
   return { results: window.RiskMindAssetResults, workspace: element("assetWorkspace"),
-    click: (selector: string, index = 0) => controls.get(selector)![index].handlers.click() };
+    click: (selector: string, index = 0) => controls.get(selector)![index].handlers.click(),
+    search: (value: string) => element("resultFeatureSearch").handlers.input({ target: { value } }),
+    metric: (value: string) => element("resultFeatureMetric").handlers.change({ target: { value } }) };
 }
 
 const resultFixture = { v2: [], v1: [
@@ -305,4 +311,102 @@ test("a delayed model detail cannot overwrite a different selected project", asy
   release({ run_id: "r-one", revision: "r1", experiments: [], validations: [], features: [], records: [] });
   await opening;
   assert.equal(browser.workspace.innerHTML, secondProject);
+});
+
+test("archived diagnostic bin rates retain their percentage units in the variable table", async () => {
+  const browser = resultBrowser(async (url) => url.endsWith("/results") ? resultFixture : {
+    run_id: "r-one", revision: "r1", experiments: [{ experiment_id: "e-lr", algorithm: "WOE_LR", selected_features: ["revenue"] }],
+    validations: [], records: [], features: [{ feature_id: "revenue", indicator_name: "营业收入", iv: 0.24,
+      bins: [{ label: "B01", rate: 0 }, { label: "B02", rate: 3.22 }] }],
+  });
+  await browser.results.show();
+  await browser.click(".result-open-model");
+  await browser.click(".result-section-button", 1);
+  assert.match(browser.workspace.innerHTML, /<td>0\.0%<\/td>/);
+  assert.match(browser.workspace.innerHTML, /<td>3\.2%<\/td>/);
+  assert.doesNotMatch(browser.workspace.innerHTML, /<th>WOE<\/th>|322\.0%/);
+});
+
+test("variable details use the selected frozen model's bins and coefficient", async () => {
+  const browser = resultBrowser(async (url) => url.endsWith("/results") ? resultFixture : {
+    run_id: "r-one", revision: "r1", experiments: [{ experiment_id: "e-lr", algorithm: "WOE_LR", selected_features: ["revenue"] }],
+    validations: [], records: [], features: [{ feature_id: "revenue", indicator_name: "营业收入", iv: 0.24,
+      bins: [{ label: "B01", rate: 3.22 }] }], frozen_models: [
+      { algorithm: "WOE_LR", experiment: { experiment_id: "unrelated" }, features: [{ feature_id: "revenue", coefficient: 9.99 }] },
+      { algorithm: "WOE_LR", experiment: { experiment_id: "e-lr" }, features: [{ feature_id: "revenue", iv: 0.12, coefficient: 0.35,
+        bins: [{ bin_id: "R000", label: "x ≤ 1000", sample_count: 25, bad_rate: 0.2, woe: 0.7 }] }] },
+    ],
+  });
+  await browser.results.show();
+  await browser.click(".result-open-model");
+  await browser.click(".result-section-button", 1);
+  assert.match(browser.workspace.innerHTML, /x ≤ 1000/);
+  assert.match(browser.workspace.innerHTML, /<td>25<\/td>/);
+  assert.match(browser.workspace.innerHTML, /<td>20\.0%<\/td>/);
+  assert.match(browser.workspace.innerHTML, /<td>0\.7000<\/td>/);
+  assert.match(browser.workspace.innerHTML, /0\.3500/);
+  assert.doesNotMatch(browser.workspace.innerHTML, /9\.9900|<td>3\.2%<\/td>/);
+});
+
+test("current model dashboards preserve the saved PSI distribution bins", async () => {
+  const browser = resultBrowser(async (url) => url.endsWith("/results") ? { v1: [], v2: [{ caseId: "current", validated: true,
+    validatedModelId: "m-lr", primaryAlgorithm: "WOE_LR", valAuc: 0.71, valKs: 0.3, valPsi: 0.02,
+    experiments: [{ model_id: "m-lr", algorithm: "WOE_LR", oof: { auc: 0.72, ks: 0.31 } }] }] } : {
+      experiments: [{ model_id: "m-lr", algorithm: "WOE_LR", oof: { auc: 0.72, ks: 0.31 } }],
+      validation: { model: { model_id: "m-lr", algorithm: "WOE_LR" }, metrics: { auc: 0.71, ks: 0.3 },
+        stability: { pd_psi: { psi: 0.02, bins: [{ bin_id: "B0", expected_rate: 0.2, actual_rate: 0.21,
+          expected_count: 20, actual_count: 21 }] } } },
+    }, true);
+  await browser.results.show();
+  await browser.click(".result-open-model");
+  assert.match(browser.workspace.innerHTML, /预测概率分布/);
+  assert.match(browser.workspace.innerHTML, /开发基线 20\.0%/);
+  assert.match(browser.workspace.innerHTML, /独立验证 21\.0%/);
+});
+
+test("current model result cards retain nested PSI values and validation sample counts", async () => {
+  const detail = { experiments: [{ model_id: "m-one", algorithm: "WOE_LR", kind: "FORMAL", oof: { auc: .8, ks: .4 } }],
+    snapshot: { selectedModelId: "m-one", validated: true }, dataFiles: {}, delivery: {},
+    validation: { model: { model_id: "m-one", algorithm: "WOE_LR" }, metrics: { auc: .79, ks: .39, sample_count: 1200 },
+      stability: { pd_psi: { psi: .034 } } } };
+  const service = new AssetsService({ pythonExe: "python", assetsBridgeScriptPath: "", presets: [] }, {
+    caseRoot: () => "", listCases: () => [{ caseId: "project" }], getCaseDetail: () => detail });
+  const data = await service.getResults();
+  assert.equal(data.v2[0].valPsi, .034);
+  assert.equal(data.v2[0].valSampleCount, 1200);
+  const browser = resultBrowser(async () => data);
+  await browser.results.show();
+  assert.match(browser.workspace.innerHTML, /验证样本 <b>1,200<\/b>/);
+});
+
+test("an empty variable search clears the previous variable's profile", async () => {
+  const browser = resultBrowser(async (url) => url.endsWith("/results") ? resultFixture : {
+    run_id: "r-one", revision: "r1", experiments: [{ experiment_id: "e-lr", algorithm: "WOE_LR", selected_features: ["revenue"] }],
+    validations: [], records: [], features: [{ feature_id: "revenue", indicator_name: "营业收入", iv: .2, bins: [{ label: "B01", rate: 3 }] }],
+  });
+  await browser.results.show();
+  await browser.click(".result-open-model");
+  await browser.click(".result-section-button", 1);
+  browser.search("nonexistent");
+  assert.match(browser.workspace.innerHTML, /没有匹配的变量/);
+  assert.doesNotMatch(browser.workspace.innerHTML, /<h4>营业收入<\/h4>|分箱事件率/);
+});
+
+test("switching from a tree importance ranking to a scorecard resets to a supported metric", async () => {
+  const browser = resultBrowser(async (url) => url.endsWith("/results") ? resultFixture : {
+    run_id: "r-one", revision: "r1", experiments: [
+      { experiment_id: "e-lr", algorithm: "WOE_LR", selected_features: ["revenue"] },
+      { experiment_id: "e-tree", algorithm: "XGBOOST", selected_features: ["revenue"], diagnostics: { explanation: { values: { revenue: .7 } } } },
+    ], validations: [], records: [], features: [{ feature_id: "revenue", iv: .24 }],
+  });
+  await browser.results.show();
+  await browser.click(".result-open-model", 1);
+  await browser.click(".result-section-button", 1);
+  browser.metric("importance");
+  assert.match(browser.workspace.innerHTML, /<strong>0\.700<\/strong>/);
+  await browser.click(".result-back-button");
+  await browser.click(".result-open-model", 0);
+  await browser.click(".result-section-button", 1);
+  assert.match(browser.workspace.innerHTML, /<strong>0\.240<\/strong>/);
+  assert.match(browser.workspace.innerHTML, /value="iv" selected/);
 });

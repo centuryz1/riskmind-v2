@@ -147,6 +147,10 @@ export function createRiskMindServer(config: AppConfig) {
 	const attachmentService = new ChatAttachmentService(caseService);
 	const assetsService = new AssetsService(effectiveConfig, caseService);
 	const sessionHost = new SessionHost(effectiveConfig, caseService, () => settingsService.getSettings().preferences, attachmentService);
+	let modelAssetsLoading: Promise<import("../extensions/model-assets/index.ts").ModelAssetsReader> | null = null;
+	const getModelAssets = () => modelAssetsLoading ||= import("../extensions/model-assets/index.ts")
+		.then(({ createModelAssets }) => createModelAssets(effectiveConfig, caseService))
+		.catch((error) => { modelAssetsLoading = null; throw error; });
 
 	const server = http.createServer(async (req, res) => {
 		try {
@@ -209,6 +213,10 @@ export function createRiskMindServer(config: AppConfig) {
 
             if (pathname === "/api/v2/capabilities" && method === "GET") {
                 sendJson(res, 200, { items: discoverCapabilities(config.capabilityDir).map(({id,name,description}) => ({id,name,description})) }); return;
+            }
+            if (pathname.startsWith("/api/v2/model-assets/")) {
+                if (method !== "GET") { res.setHeader("Allow", "GET"); sendJson(res, 405, { error: "模型资产接口仅支持读取" }); return; }
+                sendJson(res, 200, await (await getModelAssets()).read(url)); return;
             }
             if (pathname === "/api/v2/assets/projects" && method === "GET") { sendJson(res, 200, await assetsService.getProjects()); return; }
             if (pathname === "/api/v2/assets/summary" && method === "GET") { sendJson(res, 200, await assetsService.getSummary()); return; }
@@ -588,6 +596,7 @@ export function createRiskMindServer(config: AppConfig) {
 		assetsService,
 		sessionHost,
 		async close() {
+			if (modelAssetsLoading) (await modelAssetsLoading.catch(() => null))?.dispose();
 			assetsService.dispose();
 			await sessionHost.disposeAll();
 			await new Promise<void>((resolve) => server.close(() => resolve()));

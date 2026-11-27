@@ -41,7 +41,7 @@ class BoundaryElement extends EventTarget {
 class BoundarySse extends EventTarget {
 	constructor(readonly url: string) { super(); }
 	close() {}
-	emit(view: unknown) { const event = new Event("interaction_updated"); Object.defineProperty(event, "data", { value: JSON.stringify(view) }); this.dispatchEvent(event); }
+	emit(view: unknown, type = "interaction_updated") { const event = new Event(type); Object.defineProperty(event, "data", { value: JSON.stringify(view) }); this.dispatchEvent(event); }
 }
 
 function appBoundary(fetcher: (...args: any[]) => Promise<Response>) {
@@ -79,6 +79,58 @@ function snapshot(interaction: any) {
 	return { detail: { snapshot: { caseId: "case-a", phase: "DRAFT" }, charts: [], experiments: [], cells: [] }, conversation: { sessionId: interaction.sessionId, messages: [], sessionFiles: [], isStreaming: interaction.status === "running", interaction } };
 }
 const jsonResponse = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+
+describe("conversation recovery progress", () => {
+	it("shows compaction as ongoing work and clears the notice before retry", () => {
+		// Catches leaving a long automatic summary invisible or presenting a retry control while it runs.
+		const ui = appBoundary(async () => jsonResponse({}));
+		try {
+			ui.source.emit({ caseId: "case-a", reason: "overflow" }, "compaction_start");
+			assert.match(ui.element("streamStatus").textContent, /整理.*对话/);
+			assert.equal(ui.element("streamStatus").hidden, false);
+			assert.equal(ui.element("resumeAgentBtn").hidden, true);
+			ui.source.emit({ caseId: "case-a", reason: "overflow", willRetry: true, aborted: false }, "compaction_end");
+			assert.doesNotMatch(ui.element("streamStatus").textContent, /整理/);
+			assert.equal(ui.app.state.interaction.status, "running");
+		} finally { ui.app.attachmentDraft.dispose(); }
+	});
+
+	it("keeps user pause visible while compaction is stopping", () => {
+		// Catches a progress notice masking the user's pause state and Continue control.
+		const ui = appBoundary(async () => jsonResponse({}));
+		try {
+			ui.source.emit({ caseId: "case-a", reason: "overflow" }, "compaction_start");
+			ui.source.emit({ sessionId: "session-a", status: "paused", version: 2, request: null });
+			assert.match(ui.element("streamStatus").textContent, /暂停/);
+			assert.equal(ui.element("resumeAgentBtn").hidden, false);
+		} finally { ui.app.attachmentDraft.dispose(); }
+	});
+
+	it("does not erase new compaction progress with an older conversation response", async () => {
+		// Catches a delayed GET reverting the progress received from SSE.
+		let release!: (response: Response) => void;
+		const pending = new Promise<Response>(resolve => { release = resolve; });
+		const ui = appBoundary(async () => pending);
+		try {
+			const loading = ui.app.reloadActiveCase();
+			ui.source.emit({ caseId: "case-a", reason: "overflow" }, "compaction_start");
+			release(jsonResponse(snapshot(ui.app.state.interaction)));
+			await loading;
+			assert.match(ui.element("streamStatus").textContent, /整理.*对话/);
+		} finally { ui.app.attachmentDraft.dispose(); }
+	});
+
+	it("restores compaction progress when reopening an active conversation", async () => {
+		// Catches losing the summary state on reload when its start event has already passed.
+		const data = snapshot({ sessionId: "session-a", status: "running", version: 2, request: null });
+		const ui = appBoundary(async () => jsonResponse({ ...data, conversation: { ...data.conversation, isCompacting: true } }));
+		try {
+			await ui.app.reloadActiveCase();
+			assert.match(ui.element("streamStatus").textContent, /整理.*对话/);
+			assert.equal(ui.element("resumeAgentBtn").hidden, true);
+		} finally { ui.app.attachmentDraft.dispose(); }
+	});
+});
 
 describe("general question drafts", () => {
 	it("starts without an answer and preserves free text when the same question refreshes", () => {

@@ -37,6 +37,7 @@
     interactionGeneration: 0,
     sse: null,
     streaming: false,
+    compacting: false,
     streamBubbleEl: null,
     streamText: "",
     activeModalTab: "blank",
@@ -344,8 +345,18 @@
       renderModels();
       renderCapabilities();
       await refreshCases();
-      if (state.cases.length) await selectCase(state.cases[0].caseId);
+      const entry = new URLSearchParams(window.location.search);
+      const requestedProject = state.cases.find((item) => item.caseId === entry.get("project"));
+      if (entry.has("assetDraft")) {
+        renderEmptyWelcome();
+        $("chatInput").value = sessionStorage.getItem("riskmindAssetCitation") || "";
+        sessionStorage.removeItem("riskmindAssetCitation");
+        attachmentDraft.setText($("chatInput").value);
+        renderComposerDraft();
+      }
+      else if (state.cases.length) await selectCase((requestedProject || state.cases[0]).caseId);
       else renderEmptyWelcome();
+      if (entry.has("newProject")) openNewCaseModal("blank");
     } catch (error) {
       console.error(error);
       $("chatComposerFeedback").textContent = `加载失败：${error.message}。请检查服务后刷新页面。`;
@@ -455,6 +466,7 @@
     state.viewedSessionPath = null;
     state.interaction = null;
     state.streaming = false;
+    state.compacting = false;
     state.streamBubbleEl = null;
     state.streamText = "";
     renderInteractionCard();
@@ -508,6 +520,7 @@
     state.conversation = data.conversation;
     state.interaction = data.conversation?.interaction || null;
     state.streaming = Boolean(data.conversation?.isStreaming);
+    state.compacting = Boolean(data.conversation?.isCompacting);
 
     updateCaseHeaderPills();
 
@@ -537,6 +550,7 @@
   }
 
   function connectSse(caseId) {
+    state.compacting = false;
     if (state.sse) {
       state.sse.close();
       state.sse = null;
@@ -549,8 +563,21 @@
 
     listen("agent_start", () => {
       state.streaming = true;
+      state.compacting = false;
       state.streamText = "";
       state.streamBubbleEl = null;
+      updateStreamingUI();
+    });
+
+    listen("compaction_start", () => {
+      state.interactionGeneration++;
+      state.compacting = true;
+      updateStreamingUI();
+    });
+
+    listen("compaction_end", () => {
+      state.interactionGeneration++;
+      state.compacting = false;
       updateStreamingUI();
     });
 
@@ -581,16 +608,12 @@
       row.id = `live-step-${info.toolCallId}`;
       const title = humanToolTitle(info.toolName, info.args);
       row.innerHTML = `
-        <details class="step-card is-running">
-          <summary>
+        <div class="step-card is-running">
+          <div class="step-summary">
             <span class="step-left"><span class="step-icon">●</span><span class="step-label">${esc(title)}</span></span>
             <span class="step-meta">执行中…</span>
-          </summary>
-          <div class="step-body">
-            <pre class="step-code">${esc(info.args?.code || JSON.stringify(info.args || {}, null, 2))}</pre>
-            <pre class="step-out">正在运行…</pre>
           </div>
-        </details>`;
+        </div>`;
       inner.appendChild(row);
       scrollChatBottom();
     });
@@ -609,8 +632,6 @@
           const sec = info.details?.duration_ms ? `${(info.details.duration_ms / 1000).toFixed(1)}s` : "已完成";
           meta.textContent = info.isError ? "遇到问题" : info.toolName === "ask_user" ? "等待回答" : sec;
         }
-        const out = card.querySelector(".step-out");
-        if (out) out.textContent = info.textPreview || "已完成";
 
         if (Array.isArray(info.details?.charts) && info.details.charts.length > 0) {
           const strip = document.createElement("div");
@@ -642,6 +663,7 @@
 
     listen("agent_settled", async () => {
       state.streaming = false;
+      state.compacting = false;
       state.streamBubbleEl = null;
       state.streamText = "";
       updateStreamingUI();
@@ -712,7 +734,7 @@
     const status = readOnly ? "idle" : state.interaction?.status || (state.streaming ? "running" : "idle");
     const labels = { running: "正在思考与分析…", waiting_user: "等待你的回答", pausing: "正在暂停…", paused: "已暂停", cancelling: "正在取消…", cancelled: "已取消", failed: "执行遇到问题" };
     $("streamStatus").hidden = !state.activeCaseId || (status === "idle" && !state.streaming);
-    $("streamStatus").textContent = labels[status] || "正在思考与分析…";
+    $("streamStatus").textContent = status === "running" && state.compacting ? "正在整理对话，完成后自动继续…" : labels[status] || "正在思考与分析…";
     $("streamStatus").title = state.interaction?.error || "";
     $("abortBtn").hidden = readOnly || !state.streaming && !["running", "waiting_user"].includes(status);
     $("abortBtn").disabled = ["pausing", "cancelling", "cancelled"].includes(status);
@@ -807,6 +829,7 @@
           state.viewedSessionPath = readOnly ? file.path : null;
           state.interaction = null;
           state.streaming = false;
+          state.compacting = false;
           state.streamBubbleEl = null;
           state.streamText = "";
           if (state.sse) { state.sse.close(); state.sse = null; }
@@ -874,16 +897,12 @@
           const sec = tc.name === "ask_user" && !isErr ? pendingQuestion ? "等待回答" : "已询问" : tr?.details?.duration_ms ? `${(tr.details.duration_ms / 1000).toFixed(1)}s` : tr ? "已完成" : "已执行";
 
           row.innerHTML = `
-            <details class="step-card ${isErr ? "is-error" : ""}">
-              <summary>
+            <div class="step-card ${isErr ? "is-error" : ""}">
+              <div class="step-summary">
                 <span class="step-left"><span class="step-icon">${isErr ? "!" : "✓"}</span><span class="step-label">${esc(title)}</span></span>
                 <span class="step-meta">${esc(sec)}</span>
-              </summary>
-              <div class="step-body">
-                <pre class="step-code">${esc(tc.args?.code || JSON.stringify(tc.args || {}, null, 2))}</pre>
-                ${tr ? `<pre class="step-out">${esc(tr.text || "")}</pre>` : ""}
               </div>
-            </details>`;
+            </div>`;
           inner.appendChild(row);
 
           if (Array.isArray(tr?.details?.charts) && tr.details.charts.length > 0) {

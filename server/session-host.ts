@@ -198,29 +198,37 @@ export class SessionHost {
 
 	private attachSessionSubscription(managed: ManagedCaseSession, session: AgentSession): void {
 		managed.unsubscribe?.();
+		let pendingFailure: { message: string; retryMessage?: unknown } | undefined;
+		let recoveryScheduled = false;
 		managed.unsubscribe = session.subscribe((event: AgentSessionEvent) => {
+			if (event.type === "message_start" && event.message.role === "user" && pendingFailure && !recoveryScheduled) {
+				// This is a new queued request, rather than recovery of the failed
+				// one. Its later success must not erase the preceding request's error.
+				this.broadcast(managed.caseId, "error", pendingFailure);
+				pendingFailure = undefined;
+			}
+			if (event.type === "message_end" && event.message.role === "assistant") recoveryScheduled = false;
 			if (event.type === "message_end" && event.message.role === "toolResult" && event.message.toolName === "ask_user" && managed.interactions.blocked(session.sessionId)) {
 				// The result is already in the transcript. Abort without awaiting from
 				// this callback, which itself participates in settling the same run.
 				void session.abort().catch((error) => this.broadcast(managed.caseId, "error", { message: String(error) }));
 			}
 			if (event.type === "message_end" && event.message.role === "assistant" && event.message.stopReason === "error") {
-				if (!managed.interactions.blocked(session.sessionId)) {
-					managed.interactions.setStatus(session.sessionId, "failed", event.message.errorMessage || "模型请求失败，请点击继续重试。");
-					this.emitInteraction(managed, session);
-				}
 				// Pending follow-ups may be visible in the client but are not yet in SDK messages.
 				const user = session.messages.slice().reverse().find((message) => message.role === "user");
 				const prompt = typeof user?.content === "string"
 					? user.content
 					: Array.isArray(user?.content) ? user.content.filter((block) => block.type === "text").map((block) => block.text).join("\n") : "";
 				const presentation = user ? this.attachmentService.presentationResolver(managed.caseId)(prompt) : undefined;
-				this.broadcast(managed.caseId, "error", {
+				// Pi may compact or retry after this attempt. Defer the final failure
+				// until settlement or the next independent request starts.
+				pendingFailure = {
 					message: event.message.errorMessage || "模型请求失败，请重试。",
 					retryMessage: presentation ? { caseId: managed.caseId, text: presentation.text, attachments: presentation.attachments || [] } : undefined,
-				});
+				};
 				return;
 			}
+			if (event.type === "message_end" && event.message.role === "assistant") pendingFailure = undefined;
 			if (event.type === "message_update") {
 				const sub = event.assistantMessageEvent;
 				if (sub.type === "text_delta") {
@@ -270,14 +278,20 @@ export class SessionHost {
 			}
 			if (event.type === "agent_settled") {
 				const status = managed.interactions.view(session.sessionId).status;
-				if ((status === "pausing" && managed.stopping?.session !== session) || (status === "running" && event.aborted)) managed.interactions.setStatus(session.sessionId, "paused");
+				if (pendingFailure && !event.aborted && !managed.interactions.blocked(session.sessionId)) {
+					managed.interactions.setStatus(session.sessionId, "failed", pendingFailure.message);
+					this.broadcast(managed.caseId, "error", pendingFailure);
+				} else if ((status === "pausing" && managed.stopping?.session !== session) || (status === "running" && event.aborted)) managed.interactions.setStatus(session.sessionId, "paused");
 				else if (status === "running") managed.interactions.setStatus(session.sessionId, "idle");
+				pendingFailure = undefined;
+				recoveryScheduled = false;
 				this.emitInteraction(managed, session);
 				this.broadcast(managed.caseId, "agent_settled", { caseId: managed.caseId });
 				this.broadcast(managed.caseId, "case_updated", { caseId: managed.caseId });
 				return;
 			}
 			if (event.type === "auto_retry_start") {
+				recoveryScheduled = true;
 				this.broadcast(managed.caseId, "retry", {
 					attempt: event.attempt,
 					maxAttempts: event.maxAttempts,
@@ -286,7 +300,15 @@ export class SessionHost {
 				return;
 			}
 			if (event.type === "compaction_start" || event.type === "compaction_end") {
-				this.broadcast(managed.caseId, event.type, { caseId: managed.caseId });
+				if (event.reason === "overflow") recoveryScheduled = event.type === "compaction_start" || event.willRetry;
+				if (event.type === "compaction_end" && event.reason !== "manual" && event.errorMessage && !event.aborted) {
+					pendingFailure = { ...pendingFailure, message: event.errorMessage };
+				}
+				this.broadcast(managed.caseId, event.type, {
+					caseId: managed.caseId,
+					reason: event.reason,
+					...(event.type === "compaction_end" ? { aborted: event.aborted, willRetry: event.willRetry, errorMessage: event.errorMessage } : {}),
+				});
 			}
 		});
 	}
@@ -364,7 +386,7 @@ export class SessionHost {
 					extensionFactories: [
 						{ name: "agent-workspace", factory: extFactory },
 						{ name: "agent-interactions", factory: createAgentInteractionsExtension(interactions, (sessionId) => this.broadcast(caseId, "interaction_updated", interactions.view(sessionId))) },
-						{ name: "pi-plugins", factory: createPiPluginsExtension(caseRoot) },
+						{ name: "pi-plugins", factory: createPiPluginsExtension(caseRoot, resourceRoots) },
 					],
 					systemPrompt: `${RISKMIND_V2_SYSTEM_PROMPT}${styleAddendum}\nCase ID: ${caseId}\n项目目标: ${meta.goal}`,
 				},
@@ -671,23 +693,44 @@ export class SessionHost {
 		const activeModel = session.model
 			? { provider: session.model.provider, id: session.model.id, name: session.model.name, input: session.model.input, supportsImages: session.model.input.includes("image") }
 			: null;
+		const interaction = managed.interactions.view(session.sessionId);
 		return {
 			readOnly: false,
 			sessionId: session.sessionId,
-			interaction: managed.interactions.view(session.sessionId),
+			interaction,
 			isStreaming: session.isStreaming,
+			isCompacting: session.isCompacting,
 			activeModel,
 			activeTools: session.getActiveToolNames(),
-			messages: this.conversationMessages(caseId, sm.getBranch()),
+			messages: this.conversationMessages(caseId, sm.getBranch(), session.isStreaming || ["pausing", "paused", "cancelling", "cancelled"].includes(interaction.status)),
 			sessionFiles: this.listSessionFiles(caseId).map(file => ({ ...file, active: Boolean(session.sessionFile && path.resolve(session.sessionFile) === file.path) })),
 		};
 	}
 
-	private conversationMessages(caseId: string, branch: any[]): ConversationMessage[] {
+	private conversationMessages(caseId: string, branch: any[], suppressPendingFailures = false): ConversationMessage[] {
 		const messages: ConversationMessage[] = [];
+		const omitted = new Set<string>();
+		for (const entry of branch) {
+			if (entry.type === "context_edit") {
+				if (entry.replacement === null) omitted.add(entry.targetId);
+				else omitted.delete(entry.targetId);
+			}
+		}
+		// Recovery omissions remain in the audit transcript. A later completed
+		// response resolves those attempts; they are no longer fatal chat errors.
+		const recovered = new Set<string>();
+		let laterResponse = false;
+		for (let i = branch.length - 1; i >= 0; i--) {
+			const entry = branch[i];
+			if (entry.type !== "message" || entry.message?.role !== "assistant") continue;
+			if (entry.message.stopReason === "error" && omitted.has(entry.id) && laterResponse) recovered.add(entry.id);
+			else if (!["error", "aborted", "length"].includes(entry.message.stopReason)) laterResponse = true;
+		}
+		const latestUserIndex = branch.findLastIndex(entry => entry.type === "message" && entry.message?.role === "user");
 
 		const presentation = this.attachmentService.presentationResolver(caseId);
-		for (const entry of branch) {
+		for (let i = 0; i < branch.length; i++) {
+			const entry = branch[i];
 			if (entry.type === "custom_message" && entry.display) {
 				const text = typeof entry.content === "string" ? entry.content : (Array.isArray(entry.content) ? entry.content.filter((block: any) => block.type === "text").map((block: any) => block.text).join("\n") : "");
 				messages.push({ entryId: entry.id, role: entry.customType === "riskmind_user_answer" ? "user" : "assistant", text, timestamp: entry.timestamp });
@@ -723,7 +766,7 @@ export class SessionHost {
 					entryId: entry.id,
 					role: "assistant",
 					text,
-					errorMessage: msg.stopReason === "error" ? String(msg.errorMessage || "模型请求失败，请重试。") : undefined,
+					errorMessage: msg.stopReason === "error" && !recovered.has(entry.id) && !(suppressPendingFailures && (i > latestUserIndex || omitted.has(entry.id))) ? String(msg.errorMessage || "模型请求失败，请重试。") : undefined,
 					thinking: thinking || undefined,
 					toolCalls: toolCalls.length > 0 ? toolCalls : undefined,
 					timestamp: entry.timestamp,
@@ -788,7 +831,10 @@ export class SessionHost {
         const entries = records.filter(entry => entry.id && entry.type !== "session"), byId = new Map(entries.map(entry => [entry.id, entry]));
         const branch: any[] = []; let leaf = entries.at(-1); const seen = new Set();
         while (leaf && !seen.has(leaf.id)) { seen.add(leaf.id); branch.unshift(leaf); leaf = byId.get(leaf.parentId); }
-        return { readOnly: true, sessionId: records.find(entry => entry.type === "session")?.id || "", isStreaming: false, activeModel: null, activeTools: [] as string[], messages: this.conversationMessages(caseId, branch), sessionFiles: files.map(file => ({ ...file, active: file.path === selected })), interaction: null };
+        const sessionId = records.find(entry => entry.type === "session")?.id || "";
+        const store = this.sessions.get(caseId)?.interactions ?? new AgentInteractionStore(this.caseService.caseRoot(caseId));
+        const suppressPendingFailures = ["pausing", "paused", "cancelling", "cancelled"].includes(store.view(sessionId).status);
+        return { readOnly: true, sessionId, isStreaming: false, isCompacting: false, activeModel: null, activeTools: [] as string[], messages: this.conversationMessages(caseId, branch, suppressPendingFailures), sessionFiles: files.map(file => ({ ...file, active: file.path === selected })), interaction: null };
     }
 
 	async switchSession(caseId: string, sessionPath: string) {

@@ -570,9 +570,7 @@ button { cursor: pointer; }
   background: var(--paper);
   overflow: hidden;
 }
-.step-card summary {
-  list-style: none;
-  cursor: pointer;
+.step-card .step-summary {
   padding: 8px 13px;
   display: flex;
   align-items: center;
@@ -581,12 +579,9 @@ button { cursor: pointer; }
   font-size: 13px;
   color: var(--ink2);
   border-left: 3px solid var(--mint);
-  transition: background 0.12s;
 }
-.step-card summary::-webkit-details-marker { display: none; }
-.step-card summary:hover { background: var(--surface-2); }
-.step-card.is-running summary { border-left-color: var(--teal); }
-.step-card.is-error summary { border-left-color: var(--red); }
+.step-card.is-running .step-summary { border-left-color: var(--teal); }
+.step-card.is-error .step-summary { border-left-color: var(--red); }
 .step-left {
   display: flex;
   align-items: center;

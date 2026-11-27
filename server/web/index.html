@@ -6,6 +6,7 @@
   <title>RiskMind · 代码与分析助手</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231f6b54'/%3E%3Ctext x='16' y='22' font-family='Arial' font-size='16' font-weight='bold' fill='white' text-anchor='middle'%3ER%3C/text%3E%3C/svg%3E" />
   <link rel="stylesheet" href="/styles.css" />
+  <link rel="stylesheet" href="/model-assets-shell.css" />
 </head>
 <body>
   <!-- Shared RiskMind UI SVG symbols -->
@@ -95,6 +96,7 @@
       </div>
 
       <div class="sidebar-scroll">
+        <a class="asset-nav-item model-assets-entry" href="/model-assets.html"><svg class="nav-ico" width="15" height="15" aria-hidden="true"><use href="#ic-pool"/></svg><span class="nav-lbl">模型资产</span><span aria-hidden="true">↗</span></a>
 
 
         <div class="rail-label">
@@ -185,7 +187,7 @@
                   rows="2"
                   aria-label="消息"
                   aria-describedby="chatComposerFeedback"
-                  placeholder="发消息，或拖入图片和数据文件…"
+                  placeholder="发消息，或拖入图片、文档和数据文件…"
                 ></textarea>
                 <div id="chatComposerFeedback" class="composer-feedback" role="status" aria-live="polite" hidden></div>
                 <div class="composer-bar">

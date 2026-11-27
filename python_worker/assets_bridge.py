@@ -40,6 +40,28 @@ DOC_CATEGORY_LABELS = {
 }
 
 
+def _model_bin_label(spec: dict[str, Any], bin_id: str) -> str:
+    if bin_id == "MISSING":
+        return "缺失值"
+    if bin_id == "__UNSEEN__":
+        return "未知类别 / 回退箱"
+    special = [key for key, value in (spec.get("special_keys") or {}).items() if value == bin_id]
+    if special:
+        return "特殊值：" + "、".join(special)
+    if spec.get("kind") == "numeric" and bin_id.startswith("R") and bin_id[1:].isdigit():
+        index, edges = int(bin_id[1:]), spec.get("inner_edges", [])
+        if not edges:
+            return "全部有限数值"
+        if index == 0:
+            return f"x ≤ {edges[0]:g}"
+        if index == len(edges):
+            return f"x > {edges[-1]:g}"
+        if 0 < index < len(edges):
+            return f"{edges[index-1]:g} < x ≤ {edges[index]:g}"
+    members = [key for key, value in (spec.get("category_memberships") or {}).items() if value == bin_id]
+    return "、".join(members) or bin_id
+
+
 def _safe_json(obj: Any) -> Any:
     if obj is None or isinstance(obj, (bool, int, str)):
         return obj
@@ -766,6 +788,105 @@ class V1AssetsBridge:
         items.sort(key=lambda x: str(x.get("updated_at") or ""), reverse=True)
         return {"items": items, "total": len(items)}
 
+    def v1_result_detail(self, params: dict[str, Any]) -> dict[str, Any]:
+        store_name = str(params.get("store") or "")
+        run_id = str(params.get("runId") or "")
+        revision = str(params.get("revision") or "")
+        store_dir = dict(self._project_stores()).get(store_name)
+        if store_dir is None or not revision or not run_id or Path(run_id).name != run_id or run_id in {".", ".."}:
+            raise KeyError("未找到指定的历史模型版本")
+        db = store_dir / "rm_exp_results.db"
+        if not db.is_file():
+            raise KeyError("未找到指定的历史模型版本")
+        run_dir = (store_dir / "runs" / run_id).resolve()
+        if run_dir.parent != (store_dir / "runs").resolve():
+            raise KeyError("未找到指定的历史模型版本")
+        conn = _open_ro(db)
+        try:
+            run = conn.execute("SELECT * FROM rm_exp_run WHERE run_id = ? AND revision = ?", (run_id, revision)).fetchone()
+            if run is None:
+                raise KeyError("未找到指定的历史模型版本")
+            context = dict(run)
+            refs = [dict(row) for row in conn.execute(
+                "SELECT * FROM rm_exp_artifact WHERE run_id = ? AND revision = ? ORDER BY created_at, rowid",
+                (run_id, revision),
+            )] if "rm_exp_artifact" in self._tables(conn) else []
+        finally:
+            conn.close()
+
+        experiments, validations, frozen, features = [], [], [], {}
+        allowed = {"experiment_bundle", "final_validation", "model_bundle", "feature_diagnostics"}
+        for ref in refs:
+            role = ref["artifact_role"]
+            if role not in allowed or ref.get("is_row_level"):
+                continue
+            path = self._asset_file(run_dir, ref["artifact_path"])
+            if path is None or path.suffix.lower() != ".json":
+                raise ValueError("模型聚合产物路径校验失败")
+            digest = ref.get("file_sha256")
+            raw = path.read_bytes()
+            if digest and hashlib.sha256(raw).hexdigest() != digest:
+                raise ValueError("模型聚合产物 SHA 校验失败")
+            value = json.loads(raw.decode("utf-8"))
+            if role == "experiment_bundle":
+                item = {key: value[key] for key in ("experiment_id", "algorithm", "params", "selected_features",
+                    "cv_metrics", "diagnostics", "selection_frequency", "validation_design", "quality") if key in value}
+                item["fold_metrics"] = [{"fold": fold.get("fold"), "metrics": fold.get("metrics", {})}
+                                        for fold in value.get("folds", [])]
+                experiments.append(item)
+            elif role == "final_validation":
+                validations.append({key: value[key] for key in ("experiment_id", "algorithm", "model_sha", "bundle_ref",
+                    "design", "metrics", "stability", "quality", "independence", "limitations", "partitions",
+                    "diagnostics", "development_auc", "probability_target") if key in value})
+            elif role == "model_bundle":
+                saved = {key: value[key] for key in ("algorithm", "model_sha", "source_experiment_ref",
+                    "source_experiment_sha", "experiment") if key in value}
+                saved["features"] = []
+                if value.get("model_manifest"):
+                    manifest_path = self._asset_file(run_dir, str(Path(ref["artifact_path"]).parent / value["model_manifest"]))
+                    if manifest_path is None or manifest_path.suffix.lower() != ".json":
+                        raise ValueError("冻结模型聚合文件路径校验失败")
+                    model_raw = manifest_path.read_bytes()
+                    if not value.get("model_sha") or hashlib.sha256(model_raw).hexdigest() != value["model_sha"]:
+                        raise ValueError("冻结模型聚合文件 SHA 校验失败")
+                    model = json.loads(model_raw.decode("utf-8"))
+                    profile = (model.get("profile") or {}).get("features") or {}
+                    coefficients = (model.get("scorecard") or {}).get("coefficients", model.get("coefficients") or {})
+                    for name in (value.get("experiment") or {}).get("selected_features", []):
+                        spec = profile.get(name) or {}
+                        bins = [{**{key: row[key] for key in ("bin_id", "sample_count", "bad_rate", "woe", "iv_contribution") if key in row},
+                                 "label": _model_bin_label(spec, str(row["bin_id"]))}
+                                for row in spec.get("bin_statistics", [])]
+                        saved["features"].append({"feature_id": name, "iv": spec.get("iv"),
+                            "coefficient": coefficients.get(name), "bins": bins})
+                frozen.append(saved)
+            else:
+                for feature in value.get("features", []):
+                    name = feature.get("feature_id") or feature.get("field_name")
+                    if name:
+                        features[name] = feature
+        selected = {name for experiment in experiments for name in experiment.get("selected_features", [])}
+
+        # Read the existing ledger directly: AgentStore initialization would migrate it.
+        records = []
+        ledger_path = self._asset_file(run_dir, "action_ledger.db")
+        if ledger_path:
+            ledger = _open_ro(ledger_path)
+            try:
+                if "agent_tasks" in self._tables(ledger):
+                    for task in ledger.execute("SELECT * FROM agent_tasks WHERE run_id = ? AND revision = ? ORDER BY rowid",
+                                               (run_id, revision)):
+                        spec = _parse_json_str(task["spec_json"], {}) or {}
+                        records.append({"task_id": task["task_id"], "tool": spec.get("tool_name"),
+                            "title": spec.get("title"), "algorithm": (spec.get("arguments") or {}).get("algorithm"),
+                            "status": task["status"], "updated_at": task["updated_at"]})
+            finally:
+                ledger.close()
+        return {"store": store_name, "run_id": run_id, "revision": revision,
+            "primary_experiment_id": context.get("primary_experiment_id"),
+            "experiments": experiments, "validations": validations, "frozen_models": frozen,
+            "features": [feature for name, feature in features.items() if name in selected], "records": records}
+
     def _find_v1_report_file(self, store_dir: Path, run_id: str, revision: str = "") -> Path | None:
         safe_id = Path(run_id).name
         if safe_id != run_id:
@@ -1039,6 +1160,8 @@ class V1AssetsBridge:
             return self.algorithms_catalog()
         if op == "v1_results":
             return self.v1_results()
+        if op == "v1_result_detail":
+            return self.v1_result_detail(params)
         if op == "v1_result_report":
             return self.v1_result_report(str(params.get("store") or ""), str(params.get("runId") or ""), str(params.get("revision") or ""))
         if op == "kb_taxonomy":

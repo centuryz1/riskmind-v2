@@ -156,3 +156,92 @@ def test_registered_report_must_match_its_saved_digest(asset_root: Path):
     report.write_text("被替换的内容", encoding="utf-8")
     changed = request(asset_root, "v1_result_report", params)
     assert changed["ok"] is False and changed["status"] == 404
+
+
+def make_result_detail_store(root: Path) -> Path:
+    store = root / "data" / "modeling_projects_ghmain"
+    conn = sqlite3.connect(store / "rm_exp_results.db")
+    conn.executescript("""
+        CREATE TABLE rm_exp_run (run_id TEXT, revision TEXT, project_id TEXT,
+            project_name TEXT, primary_experiment_id TEXT, primary_algorithm TEXT);
+        CREATE TABLE rm_exp_artifact (run_id TEXT, revision TEXT, artifact_id TEXT,
+            artifact_role TEXT, artifact_path TEXT, file_sha256 TEXT,
+            is_row_level INTEGER, created_at TEXT);
+    """)
+    for revision, feature, auc in (("r1", "revenue", 0.72), ("r2", "income", 0.91)):
+        conn.execute("INSERT INTO rm_exp_run VALUES ('r-model', ?, 'p-main', '税票贷', 'e-lr', 'WOE_LR')", (revision,))
+        manifest = store / "runs" / "r-model" / revision / "model" / "model.json"
+        manifest.parent.mkdir(parents=True, exist_ok=True)
+        manifest.write_text(json.dumps({"profile": {"features": {feature: {"kind": "numeric", "inner_edges": [1000],
+            "iv": 0.12, "bin_statistics": [{"bin_id": "R000", "sample_count": 25, "bad_rate": 0.2, "woe": 0.7}]}}},
+            "scorecard": {"coefficients": {feature: 0.35, "unused": 9.9}}}), encoding="utf-8")
+        payloads = {
+            "experiment_bundle": {"experiment_id": "e-lr", "algorithm": "WOE_LR",
+                "selected_features": [feature], "cv_metrics": {"auc": auc, "ks": 0.3}},
+            "final_validation": {"experiment_id": "e-lr", "algorithm": "WOE_LR",
+                "metrics": {"auc": auc - 0.01, "calibration": [{"mean_pd": 0.1, "event_rate": 0.12}]},
+                "stability": {"pd_psi": {"psi": 0.02, "bins": [{"bin_id": "B0", "expected_rate": 0.2, "actual_rate": 0.21}]}}},
+            "feature_diagnostics": {"features": [{"feature_id": feature, "indicator_name": "营业收入", "iv": 0.24},
+                {"feature_id": "unused", "iv": 0.7}]},
+            "model_bundle": {"algorithm": "WOE_LR", "model_manifest": "model/model.json",
+                "model_sha": hashlib.sha256(manifest.read_bytes()).hexdigest(),
+                "experiment": {"experiment_id": "e-lr", "algorithm": "WOE_LR", "selected_features": [feature]}},
+        }
+        for role, value in payloads.items():
+            path = store / "runs" / "r-model" / revision / f"{role}.json"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps(value), encoding="utf-8")
+            conn.execute("INSERT INTO rm_exp_artifact VALUES ('r-model', ?, ?, ?, ?, ?, 0, '2026-11-25')",
+                (revision, f"{role}-{revision}", role, f"{revision}/{role}.json", hashlib.sha256(path.read_bytes()).hexdigest()))
+        conn.execute("INSERT INTO rm_exp_artifact VALUES ('r-model', ?, 'private-rows', 'feature_diagnostics', 'never-read/private.json', '', 1, '2026-11-25')", (revision,))
+    conn.commit()
+    conn.close()
+    return store
+
+
+def test_model_dashboard_reads_only_the_selected_revision_and_aggregate_artifacts(asset_root: Path):
+    store = make_result_detail_store(asset_root)
+    before = (store / "rm_exp_results.db").read_bytes()
+    response = request(asset_root, "v1_result_detail", {"store": store.name, "runId": "r-model", "revision": "r1"})
+    assert response["ok"], response
+    detail = response["data"]
+    assert detail["revision"] == "r1"
+    assert detail["experiments"][0]["cv_metrics"]["auc"] == 0.72
+    assert detail["validations"][0]["metrics"]["calibration"][0]["mean_pd"] == 0.1
+    assert detail["validations"][0]["stability"]["pd_psi"]["bins"][0]["bin_id"] == "B0"
+    assert [f["feature_id"] for f in detail["features"]] == ["revenue"]
+    assert (store / "rm_exp_results.db").read_bytes() == before
+
+
+def test_model_dashboard_rejects_foreign_runs_versions_and_replaced_artifacts(asset_root: Path):
+    store = make_result_detail_store(asset_root)
+    params = {"store": store.name, "runId": "r-model", "revision": "r1"}
+    for invalid in ({**params, "revision": "r9"}, {**params, "runId": "../r-model"},
+                    {**params, "store": "../modeling_projects_ghmain"}):
+        response = request(asset_root, "v1_result_detail", invalid)
+        assert response["ok"] is False
+        assert response["status"] == 404
+    (store / "runs" / "r-model" / "r1" / "final_validation.json").write_text('{"metrics":{"auc":1}}', encoding="utf-8")
+    response = request(asset_root, "v1_result_detail", params)
+    assert response["ok"] is False
+    assert "校验" in response["error"]
+
+
+def test_model_dashboard_retains_selected_frozen_bin_statistics(asset_root: Path):
+    store = make_result_detail_store(asset_root)
+    response = request(asset_root, "v1_result_detail", {"store": store.name, "runId": "r-model", "revision": "r1"})
+    assert response["ok"], response
+    features = response["data"]["frozen_models"][0]["features"]
+    assert [f["feature_id"] for f in features] == ["revenue"]
+    assert features[0]["coefficient"] == 0.35
+    assert features[0]["bins"][0] == {"bin_id": "R000", "label": "x ≤ 1000", "sample_count": 25,
+        "bad_rate": 0.2, "woe": 0.7}
+
+
+def test_model_dashboard_rejects_a_replaced_frozen_manifest(asset_root: Path):
+    store = make_result_detail_store(asset_root)
+    manifest = store / "runs" / "r-model" / "r1" / "model" / "model.json"
+    manifest.write_text('{"scorecard":{"coefficients":{"revenue":9.9}}}', encoding="utf-8")
+    response = request(asset_root, "v1_result_detail", {"store": store.name, "runId": "r-model", "revision": "r1"})
+    assert response["ok"] is False
+    assert "校验" in response["error"]

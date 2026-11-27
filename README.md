@@ -30,7 +30,7 @@ $env:RISKMIND_V2_PYTHON = $riskmindPython
 npm start
 ```
 
-也可双击 `start_v2.cmd`，默认访问 `http://127.0.0.1:8820/`。Python 选择顺序为显式 `RISKMIND_V2_PYTHON`、本仓库 `.venv`、系统 PATH，不自动发现相邻旧项目环境。服务使用本机 Pi 模型配置（默认 `~/.pi/agent/models.json`）；模型接口、凭据与可用模型需要实际配置。
+也可双击 `start_v2.cmd`，默认访问 `http://127.0.0.1:8820/`。启动入口会读取 `HTTP_PROXY`、`HTTPS_PROXY` 和 `NO_PROXY`，让模型请求遵循已配置的环境代理。Python 选择顺序为显式 `RISKMIND_V2_PYTHON`、本仓库 `.venv`、系统 PATH，不自动发现相邻旧项目环境。服务使用本机 Pi 模型配置（默认 `~/.pi/agent/models.json`）；模型接口、凭据与可用模型需要实际配置。
 
 | 环境变量 | 用途 |
 | --- | --- |
