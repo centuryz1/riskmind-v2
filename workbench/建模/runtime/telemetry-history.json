@@ -1,0 +1,140 @@
+{
+  "schema_version": 1,
+  "exported_at": "2026-12-01T11:01:47.644Z",
+  "runs": [
+    {
+      "id": "660b277f-73f7-4f62-940b-a0a06d498c39",
+      "started_at": 1796104965080,
+      "ended_at": 1796104972058,
+      "model_provider": "sophon",
+      "model_id": "deepseek",
+      "success": 1
+    },
+    {
+      "id": "42e378a2-33c7-420c-bf71-974bc32a3a1b",
+      "started_at": 1796104977025,
+      "ended_at": 1796104981360,
+      "model_provider": "sophon",
+      "model_id": "deepseek",
+      "success": 1
+    }
+  ],
+  "turns": [
+    {
+      "id": "660b277f-73f7-4f62-940b-a0a06d498c39:turn:0",
+      "run_id": "660b277f-73f7-4f62-940b-a0a06d498c39",
+      "turn_index": 0,
+      "started_at": 1796104965083,
+      "ended_at": 1796104967849
+    },
+    {
+      "id": "660b277f-73f7-4f62-940b-a0a06d498c39:turn:1",
+      "run_id": "660b277f-73f7-4f62-940b-a0a06d498c39",
+      "turn_index": 1,
+      "started_at": 1796104967851,
+      "ended_at": 1796104968545
+    },
+    {
+      "id": "660b277f-73f7-4f62-940b-a0a06d498c39:turn:2",
+      "run_id": "660b277f-73f7-4f62-940b-a0a06d498c39",
+      "turn_index": 2,
+      "started_at": 1796104968547,
+      "ended_at": 1796104969507
+    },
+    {
+      "id": "660b277f-73f7-4f62-940b-a0a06d498c39:turn:3",
+      "run_id": "660b277f-73f7-4f62-940b-a0a06d498c39",
+      "turn_index": 3,
+      "started_at": 1796104969508,
+      "ended_at": 1796104972057
+    },
+    {
+      "id": "42e378a2-33c7-420c-bf71-974bc32a3a1b:turn:0",
+      "run_id": "42e378a2-33c7-420c-bf71-974bc32a3a1b",
+      "turn_index": 0,
+      "started_at": 1796104977027,
+      "ended_at": 1796104980087
+    },
+    {
+      "id": "42e378a2-33c7-420c-bf71-974bc32a3a1b:turn:1",
+      "run_id": "42e378a2-33c7-420c-bf71-974bc32a3a1b",
+      "turn_index": 1,
+      "started_at": 1796104980089,
+      "ended_at": 1796104981358
+    }
+  ],
+  "tool_calls": [
+    {
+      "tool_call_id": "chatcmpl-tool-b9be63cfa29efe65",
+      "run_id": "660b277f-73f7-4f62-940b-a0a06d498c39",
+      "turn_id": "660b277f-73f7-4f62-940b-a0a06d498c39:turn:0",
+      "tool_name": "dev_glob",
+      "started_at": 1796104967079,
+      "ended_at": 1796104967104,
+      "is_error": 0
+    },
+    {
+      "tool_call_id": "chatcmpl-tool-a4f0fa175e18a531",
+      "run_id": "660b277f-73f7-4f62-940b-a0a06d498c39",
+      "turn_id": "660b277f-73f7-4f62-940b-a0a06d498c39:turn:0",
+      "tool_name": "python_exec",
+      "started_at": 1796104967083,
+      "ended_at": 1796104967847,
+      "is_error": 0
+    },
+    {
+      "tool_call_id": "chatcmpl-tool-8e6c729e633cffb2",
+      "run_id": "660b277f-73f7-4f62-940b-a0a06d498c39",
+      "turn_id": "660b277f-73f7-4f62-940b-a0a06d498c39:turn:1",
+      "tool_name": "dev_read",
+      "started_at": 1796104968540,
+      "ended_at": 1796104968542,
+      "is_error": 0
+    },
+    {
+      "tool_call_id": "chatcmpl-tool-85d07a2e8a9056ba",
+      "run_id": "660b277f-73f7-4f62-940b-a0a06d498c39",
+      "turn_id": "660b277f-73f7-4f62-940b-a0a06d498c39:turn:1",
+      "tool_name": "dev_read",
+      "started_at": 1796104968543,
+      "ended_at": 1796104968544,
+      "is_error": 0
+    },
+    {
+      "tool_call_id": "chatcmpl-tool-a05832e91bf6aecb",
+      "run_id": "660b277f-73f7-4f62-940b-a0a06d498c39",
+      "turn_id": "660b277f-73f7-4f62-940b-a0a06d498c39:turn:2",
+      "tool_name": "dev_read",
+      "started_at": 1796104969500,
+      "ended_at": 1796104969502,
+      "is_error": 0
+    },
+    {
+      "tool_call_id": "chatcmpl-tool-89cc122c7c6a8cb0",
+      "run_id": "660b277f-73f7-4f62-940b-a0a06d498c39",
+      "turn_id": "660b277f-73f7-4f62-940b-a0a06d498c39:turn:2",
+      "tool_name": "python_exec",
+      "started_at": 1796104969503,
+      "ended_at": 1796104969506,
+      "is_error": 0
+    },
+    {
+      "tool_call_id": "chatcmpl-tool-8925097bdae8d46b",
+      "run_id": "660b277f-73f7-4f62-940b-a0a06d498c39",
+      "turn_id": "660b277f-73f7-4f62-940b-a0a06d498c39:turn:3",
+      "tool_name": "ask_user",
+      "started_at": 1796104972052,
+      "ended_at": 1796104972055,
+      "is_error": 0
+    },
+    {
+      "tool_call_id": "chatcmpl-tool-888121989c4ca547",
+      "run_id": "42e378a2-33c7-420c-bf71-974bc32a3a1b",
+      "turn_id": "42e378a2-33c7-420c-bf71-974bc32a3a1b:turn:0",
+      "tool_name": "python_exec",
+      "started_at": 1796104979231,
+      "ended_at": 1796104980086,
+      "is_error": 0
+    }
+  ]
+}

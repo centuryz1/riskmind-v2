@@ -1,0 +1,4 @@
+[9] 新增6候选已清洗: debt_ratio, current_ratio, acct_open_months, tax_late_declare_cnt, gross_margin, total_asset(log1p)
+[10] train: 1225 行, 坏样本 37, 坏率 0.0302
+[10] dev: 582 行, 坏样本 27, 坏率 0.0464
+[10] oot: 619 行, 坏样本 21, 坏率 0.0339

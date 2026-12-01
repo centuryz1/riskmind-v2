@@ -1,0 +1,7 @@
+{
+  "id": "rmv2-a41a9850bc39c2b490b071a0f2259dca",
+  "name": "RiskMind v2 WOE-LR 经验卡 rmv2-a41a9850bc39c2b490b071a0f2259dca",
+  "text": "# WOE-LR 评分卡建模经验\n\n- 方法：训练样本分箱和 WOE 编码，拟合逻辑回归，并冻结模型。\n- 开发训练样本：1225 笔，2025-01-01 至 2025-06-28。\n- 开发验证样本：582 笔，2025-07-01 至 2025-09-28。\n- 入模特征：14 个（overdue_cnt_24m、credit_score、credit_query_cnt_3m、blacklist_flag、tax_arrears_flag、tax_rating、zero_declare_months、salary_pay_months 等）。\n- 开发验证 AUC：0.7252。\n- 开发验证 KS：0.3972。\n- 核心特征表现：overdue_cnt_24m(IV=1.015, coef=-0.991)；credit_score(IV=0.483, coef=-1.041)；acct_open_months(IV=0.346, coef=-0.919)；debt_ratio(IV=0.322, coef=-0.998)；current_ratio(IV=0.235, coef=-0.906)。\n- 适用范围：二分类评分卡基线，指标来自本版开发验证。复用前应核对样本口径、变量可用时点及独立时间外表现。",
+  "modelSha256": "c4aa1127363178077f088275a8278402df243349a72534517a40bd4787ae89d1",
+  "contentSha256": "9edc426769378be9f06121c0b6426ec8d43340f6f32aeb424159a32fbd5fbb1f"
+}

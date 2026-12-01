@@ -48,5 +48,41 @@
     "created_at": "2026-12-01T06:22:55+00:00",
     "size": 77819,
     "key": "scorecard:d083da21bbe8497094e5521335bce67f:3eeb1bf4caec7d158d8d237d261e113297c08087b66366883785cc008d4500f6:oot:stability:f76e222c540562baff6e936bb351047a9a08dd20662e3daef4a2fe48011471c8:16110abd0d54dd458e14f11c090de8e7a851c1c097967959fd9002b7569a14a3"
+  },
+  {
+    "id": "chart-006",
+    "filename": "006_scorecard-dev-roc-ks.png",
+    "path": "D:\\DesktopFiles\\abwang\\riskmind_v2\\workbench\\DS1浏览器评分卡\\scratch\\charts\\006_scorecard-dev-roc-ks.png",
+    "rel_path": "scratch/charts/006_scorecard-dev-roc-ks.png",
+    "title": "开发验证 · ROC 与 KS",
+    "created_at": "2026-12-01T09:00:45+00:00",
+    "size": 229079,
+    "caption": "开发验证共 582 笔样本（坏样本 27 笔，占比 4.6%）；AUC = 0.725、KS = 0.397，前 25% 高风险样本累计捕获 63% 坏样本。",
+    "category": "review",
+    "key": "scorecard:98b75a02c875419fb585a89327bf1056:c4aa1127363178077f088275a8278402df243349a72534517a40bd4787ae89d1:dev:roc-ks:094aa183ea86d2d8354892616564dec085a193439de608f6536272c9a1c4ca56"
+  },
+  {
+    "id": "chart-007",
+    "filename": "007_scorecard-dev-score-profile.png",
+    "path": "D:\\DesktopFiles\\abwang\\riskmind_v2\\workbench\\DS1浏览器评分卡\\scratch\\charts\\007_scorecard-dev-score-profile.png",
+    "rel_path": "scratch/charts/007_scorecard-dev-score-profile.png",
+    "title": "开发验证 · 分档坏率与分数分布",
+    "created_at": "2026-12-01T09:00:46+00:00",
+    "size": 323980,
+    "caption": "开发验证整体坏率 4.6%，最低分档（506–588）坏率 15.3% vs 最高分档 0.0%；若按 85% 通过率截断（≥602 分），通过客群坏率降至 3.0%（拦截 44% 坏样本）。",
+    "category": "review",
+    "key": "scorecard:98b75a02c875419fb585a89327bf1056:c4aa1127363178077f088275a8278402df243349a72534517a40bd4787ae89d1:dev:score-profile:094aa183ea86d2d8354892616564dec085a193439de608f6536272c9a1c4ca56"
+  },
+  {
+    "id": "chart-008",
+    "filename": "008_scorecard-dev-feature-diagnostics.png",
+    "path": "D:\\DesktopFiles\\abwang\\riskmind_v2\\workbench\\DS1浏览器评分卡\\scratch\\charts\\008_scorecard-dev-feature-diagnostics.png",
+    "rel_path": "scratch/charts/008_scorecard-dev-feature-diagnostics.png",
+    "title": "模型解释 · 特征贡献与 WOE 分箱",
+    "created_at": "2026-12-01T09:00:46+00:00",
+    "size": 296167,
+    "caption": "共入模 14 个特征，主导特征 overdue_cnt_24m（IV = 1.015）；关注高 IV 变量 overdue_cnt_24m（>0.50 需核查泄漏）",
+    "category": "review",
+    "key": "scorecard:98b75a02c875419fb585a89327bf1056:c4aa1127363178077f088275a8278402df243349a72534517a40bd4787ae89d1:dev:feature-diagnostics:094aa183ea86d2d8354892616564dec085a193439de608f6536272c9a1c4ca56"
   }
 ]

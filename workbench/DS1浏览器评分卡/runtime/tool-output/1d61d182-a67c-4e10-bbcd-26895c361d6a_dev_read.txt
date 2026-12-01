@@ -1,0 +1,180 @@
+            if preprocess["method"] == "woe":
+                encoded = np.asarray(spec["woe"])[np.searchsorted(spec["cuts"], values, side="right")]
+                encoded[np.isnan(values)] = spec["missing_woe"]
+            else:
+                encoded = np.where(np.isnan(values), spec["median"], values)
+        else:
+            keys = [category_key(v) for v in frame[feature]]
+            encoded = np.array([spec["mapping"].get(key, spec["unknown"]) for key in keys])
+        columns.append(encoded)
+    dtype = np.float64 if preprocess["method"] == "woe" else np.float32
+    result = np.column_stack(columns).astype(dtype)
+    if not np.isfinite(result).all():
+        raise ValueError("Encoded prediction features are not finite")
+    return result
+
+
+def metrics(labels, probability):
+    probability = np.asarray(probability)
+    if len(probability) != len(labels) or not np.isfinite(probability).all():
+        raise ValueError("Prediction values are missing or nonfinite")
+    fpr, tpr, _ = roc_curve(labels, probability)
+    return {"auc": float(roc_auc_score(labels, probability)), "ks": float(np.max(tpr - fpr)), "rows": len(labels), "bad_rate": float(np.mean(labels))}
+
+
+def compute_psi(expected, actual, *, bins: int = 10, eps: float = 1e-6) -> dict:
+    if int(bins) != bins or bins < 1:
+        raise ValueError("PSI bins must be a positive integer")
+    exp_arr = np.asarray(expected, dtype=np.float64)
+    act_arr = np.asarray(actual, dtype=np.float64)
+    exp_arr = exp_arr[np.isfinite(exp_arr)]
+    act_arr = act_arr[np.isfinite(act_arr)]
+    if len(exp_arr) == 0 or len(act_arr) == 0:
+        raise ValueError("PSI requires nonempty finite expected and actual arrays")
+    edges = np.unique(np.quantile(exp_arr, np.linspace(0, 1, int(bins) + 1)))
+    inner = edges[1:-1]
+    exp_idx = np.searchsorted(inner, exp_arr, side="right")
+    act_idx = np.searchsorted(inner, act_arr, side="right")
+    n_bins = len(inner) + 1
+    min_val = float(min(exp_arr.min(), act_arr.min()))
+    max_val = float(max(exp_arr.max(), act_arr.max()))
+    rows = []
+    total_psi = 0.0
+    for i in range(n_bins):
+        low = min_val if i == 0 else float(inner[i - 1])
+        high = max_val if i == n_bins - 1 else float(inner[i])
+        exp_c = int(np.sum(exp_idx == i))
+        act_c = int(np.sum(act_idx == i))
+        exp_r = exp_c / len(exp_arr)
+        act_r = act_c / len(act_arr)
+        exp_p = max(exp_r, eps)
+        act_p = max(act_r, eps)
+        bin_psi = float((act_p - exp_p) * np.log(act_p / exp_p))
+        total_psi += bin_psi
+        rows.append({
+            "label": f"[{low:.4g}, {high:.4g}{']' if i == n_bins - 1 else ')'}",
+            "low": low,
+            "high": high,
+            "expected_count": exp_c,
+            "actual_count": act_c,
+            "expected_rate": float(exp_r),
+            "actual_rate": float(act_r),
+            "psi": bin_psi,
+        })
+    return {"psi": float(total_psi), "expected_rows": int(len(exp_arr)), "actual_rows": int(len(act_arr)), "bins": rows}
+
+
+def score_bands(labels, probabilities, scores=None, *, bins: int = 10) -> list[dict]:
+    if int(bins) != bins or bins < 1:
+        raise ValueError("score_bands bins must be a positive integer")
+    y = np.asarray(labels, dtype=np.int32)
+    probs = np.asarray(probabilities, dtype=np.float64)
+    axis = np.asarray(scores if scores is not None else probs, dtype=np.float64)
+    if len(y) == 0 or len(probs) != len(y) or len(axis) != len(y) or not np.isfinite(axis).all():
+        raise ValueError("score_bands inputs must be nonempty, matching length, and finite")
+    edges = np.unique(np.quantile(axis, np.linspace(0, 1, int(bins) + 1)))
+    inner = edges[1:-1]
+    idx = np.searchsorted(inner, axis, side="right")
+    n_bins = len(inner) + 1
+    overall_bad = float(np.mean(y))
+    cum_count = 0
+    cum_bad = 0
+    bands = []
+    for i in range(n_bins):
+        mask = idx == i
+        count = int(np.sum(mask))
+        if count == 0:
+            continue
+        low = float(edges[0] if i == 0 else inner[i - 1])
+        high = float(edges[-1] if i == n_bins - 1 else inner[i])
+        bad_count = int(np.sum(y[mask] == 1))
+        bad_rate = float(bad_count / count)
+        cum_count += count
+        cum_bad += bad_count
+        bands.append({
+            "band": f"[{low:.2f}, {high:.2f}{']' if i == n_bins - 1 else ')'}",
+            "low": low,
+            "high": high,
+            "count": count,
+            "bad_count": bad_count,
+            "bad_rate": bad_rate,
+            "cumulative_bad_rate": float(cum_bad / cum_count),
+            "lift": float(bad_rate / overall_bad) if overall_bad > 0 else 0.0,
+        })
+    return bands
+
+
+def empty_output(output_dir):
+    output = Path(output_dir).resolve()
+    if output.exists() and (not output.is_dir() or any(output.iterdir())):
+        raise FileExistsError("Use an empty output directory; frozen models and existing files cannot be overwritten")
+    return output
+
+
+def save_bundle(output_dir, model_type, target, features, id_column, time_column, params, inputs, preprocess, model, training_metrics, validation_metrics):
+    output = empty_output(output_dir)
+    output.mkdir(parents=True, exist_ok=True)
+    write_json(output / "preprocess.json", preprocess)
+    if model_type == "woe_lr":
+        write_json(output / "model.json", model)
+    else:
+        model.save_model(output / "model.json")
+    manifest = {"schema_version": 1, "model_type": model_type, "target": target, "features": features,
+                "id_column": id_column, "time_column": time_column, "params": params, "inputs": inputs,
+                "training_metrics": training_metrics, "validation_metrics": validation_metrics,
+                "frozen_at": datetime.now(timezone.utc).isoformat()}
+    write_json(output / "manifest.json", manifest)
+    hashes = {name: sha256_file(output / name) for name in ("manifest.json", "preprocess.json", "model.json")}
+    model_sha = hashlib.sha256(canonical(hashes)).hexdigest()
+    pending = output / "freeze.pending"
+    write_json(pending, {"artifact_sha256": hashes, "model_sha256": model_sha})
+    pending.replace(output / "freeze.json")
+    return {**manifest, "model_dir": str(output), "model_sha256": model_sha}
+
+
+def verify_bundle(model_dir):
+    folder = Path(model_dir).resolve()
+    freeze = read_json(folder / "freeze.json")
+    hashes = {name: sha256_file(folder / name) for name in ("manifest.json", "preprocess.json", "model.json")}
+    if freeze.get("artifact_sha256") != hashes or freeze.get("model_sha256") != hashlib.sha256(canonical(hashes)).hexdigest():
+        raise ValueError("Frozen model checksum/hash mismatch; evaluation refused")
+    return folder, read_json(folder / "manifest.json"), freeze["model_sha256"]
+
+
+def predict(model_dir: str | Path, frame: pd.DataFrame) -> np.ndarray:
+    folder, manifest, _ = verify_bundle(model_dir)
+    x = transform(frame, read_json(folder / "preprocess.json"))
+    if manifest["model_type"] == "woe_lr":
+        model = read_json(folder / "model.json")
+        linear = np.clip(x @ np.asarray(model["coef"]) + model["intercept"], -700, 700)
+        return 1 / (1 + np.exp(-linear))
+    if manifest["model_type"] == "xgboost":
+        import xgboost as xgb
+        booster = xgb.Booster(params={"nthread": 1})
+        booster.load_model(folder / "model.json")
+        return booster.predict(xgb.DMatrix(x))
+    raise ValueError(f"Unknown saved model type: {manifest['model_type']}")
+
+
+def score_from_probability(probability, scale):
+    values = np.asarray(probability, dtype=np.float64)
+    if not np.isfinite(values).all() or ((values < 0) | (values > 1)).any():
+        raise ValueError("Default probabilities must be finite within [0, 1]")
+    values = np.clip(values, 1e-12, 1 - 1e-12)
+    return scale["base_score"] + scale["pdo"] / np.log(2) * (np.log((1 - values) / values) - np.log(scale["good_bad_odds"]))
+
+
+def score(model_dir, frame):
+    folder, manifest, _ = verify_bundle(model_dir)
+    if manifest["model_type"] != "woe_lr":
+        raise ValueError("Score scale is available only for the saved scorecard")
+    return score_from_probability(predict(folder, frame), read_json(folder / "model.json")["score_scale"])
+
+
+def evaluate(model_dir: str | Path, test_path: str | Path, target: str) -> dict:
+    folder, manifest, model_sha = verify_bundle(model_dir)
+    if target != manifest["target"]:
+        raise ValueError("Evaluation label must match the frozen model target")
+    frame, input_sha = read_table(test_path, manifest["id_column"], manifest["time_column"])
+    labels = validate_columns(frame, target, manifest["features"], manifest["id_column"], manifest["time_column"])
+    description = describe_split(frame, input_sha, target, manifest["features"], manifest["id_column"], manifest["time_column"])

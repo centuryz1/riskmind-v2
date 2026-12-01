@@ -1,7 +1,150 @@
 {
-  "active": "d083da21bbe8497094e5521335bce67f",
+  "active": "98b75a02c875419fb585a89327bf1056",
   "schema": 1,
   "versions": {
+    "98b75a02c875419fb585a89327bf1056": {
+      "baseline": {
+        "attempts": 1,
+        "baseline_sha256": null,
+        "features": [
+          "overdue_cnt_24m",
+          "credit_score",
+          "credit_query_cnt_3m",
+          "blacklist_flag",
+          "tax_arrears_flag",
+          "tax_rating",
+          "zero_declare_months",
+          "salary_pay_months",
+          "debt_ratio",
+          "current_ratio",
+          "acct_open_months",
+          "tax_late_declare_cnt",
+          "gross_margin",
+          "total_asset"
+        ],
+        "model_sha256": "c4aa1127363178077f088275a8278402df243349a72534517a40bd4787ae89d1",
+        "params": {
+          "C": 1.0,
+          "base_score": 600,
+          "bins": 5,
+          "good_bad_odds": 20,
+          "max_iter": 1000,
+          "pdo": 20,
+          "smoothing": 0.5
+        },
+        "path": "workspace/scorecard/models/98b75a02c875419fb585a89327bf1056/d9bb3f603230144176116c43f3cd00f14281de3b596941d3f562ef06d7d406e5",
+        "question": null
+      },
+      "budget": 1,
+      "changed_fields": [
+        "excluded_features",
+        "performance_window",
+        "sources",
+        "split_rule"
+      ],
+      "comparisons": [],
+      "inputs": {
+        "inputs/dataset.csv": "0918d8a7575bf0e58e5afe80bdd31c7e068ad36ebe1c99841ecd0ae510f06c13",
+        "inputs/dictionary.xlsx": "187a5010f95e8ae65e46a13eebb1e6be09a490f0e4a7b91e5a5d8080e9e147fc",
+        "inputs/raw/DS1_贷前准入_数据说明.xlsx": "b1952826e3ef82bf7acf0e304bcfd5dcb49f0ecfe65a4ad1124e41f656290a30"
+      },
+      "previous_revision": "d083da21bbe8497094e5521335bce67f",
+      "splits": {
+        "train": {
+          "path": "workspace/ds1_clean14/train.csv",
+          "sha256": "2cfc7d9c85835764e397c3da0545cbf27a54b37aa44e2e1b5c921f5901fa3c6c"
+        },
+        "validation": {
+          "path": "workspace/ds1_clean14/dev.csv",
+          "sha256": "c6ebfce73f8f6079773ab0e3a5113ff19a1dd78ba3718f6b7190e5e517ce7537"
+        }
+      },
+      "terms": {
+        "excluded_features": [
+          "obs_date",
+          "overdue_days_obs",
+          "ent_name",
+          "legal_id_no",
+          "legal_name",
+          "establish_date",
+          "apply_amt",
+          "apply_term_m",
+          "product_type",
+          "channel",
+          "loan_purpose",
+          "guarantee_type",
+          "interest_rate",
+          "industry_code",
+          "industry_name",
+          "province",
+          "city",
+          "ent_scale",
+          "ent_type",
+          "legal_gender",
+          "legal_edu",
+          "actual_ctrl_ratio",
+          "paid_capital",
+          "reg_capital",
+          "emp_cnt",
+          "is_high_tech",
+          "business_scope_len",
+          "legal_age",
+          "legal_change_cnt_12m",
+          "ctrl_related_ent_cnt",
+          "vat_sales_12m",
+          "vat_tax_12m",
+          "cit_12m",
+          "tax_penalty_amt",
+          "invoice_cnt_12m",
+          "invoice_amt_12m",
+          "invoice_max_ratio",
+          "social_pay_months",
+          "cash_flow_12m",
+          "total_liab",
+          "net_profit_12m",
+          "used_ratio",
+          "credit_amt_total",
+          "used_amt",
+          "guarantee_amt",
+          "mortgage_flag",
+          "loan_cnt_bank",
+          "overdue_max_days",
+          "inflow_12m",
+          "outflow_12m",
+          "avg_balance_6m",
+          "big_txn_cnt",
+          "inflow_volatility",
+          "ar_turnover_days",
+          "inventory_days",
+          "audit_flag"
+        ],
+        "id_column": "cust_id",
+        "label_definition": "1=放款后12个月内发生30天及以上逾期；0=未发生（生成器模拟标签）",
+        "performance_window": "放款后12个月（表现观察至2025-12-31，观察截止日不能证明12个月成熟度，仅作流程验收）",
+        "prediction_time": "申请日（apply_date）",
+        "sample_unit": "一笔贷前申请（apply_id 去重后）",
+        "sources": {
+          "label": "DS1_贷前准入_数据说明.xlsx 字段说明 flag/overdue_days_obs 行；用户确认：放款后12个月30+天逾期，生成器模拟标签",
+          "split": "用户任务确认口径；特征增扩依据 workspace/scorecard/feature_screening_d083da21.md（训练集 IV+共线性+泄漏筛选）"
+        },
+        "split_rule": "按 apply_date 时间切分：2025-01~06 训练、07~09 开发验证、10~12 独立OOT；跨期重复企业仅保留最早出现的那一段；入模14特征=原8特征+新增6候选(debt_ratio/current_ratio/acct_open_months/tax_late_declare_cnt/gross_margin/total_asset(log1p))",
+        "target": "flag",
+        "time_column": "apply_date"
+      },
+      "verification": {
+        "metrics": {
+          "auc": 0.7251918585251917,
+          "bad_rate": 0.04639175257731959,
+          "ks": 0.3971971971971972,
+          "rows": 582
+        },
+        "model_sha256": "c4aa1127363178077f088275a8278402df243349a72534517a40bd4787ae89d1",
+        "predictions": "workspace/scorecard/models/98b75a02c875419fb585a89327bf1056/d9bb3f603230144176116c43f3cd00f14281de3b596941d3f562ef06d7d406e5/development-predictions.csv",
+        "predictions_sha256": "094aa183ea86d2d8354892616564dec085a193439de608f6536272c9a1c4ca56",
+        "revision": "98b75a02c875419fb585a89327bf1056",
+        "validation_sha256": "c6ebfce73f8f6079773ab0e3a5113ff19a1dd78ba3718f6b7190e5e517ce7537"
+      }
+    },
     "d083da21bbe8497094e5521335bce67f": {
       "baseline": {
         "attempts": 1,
@@ -48,7 +191,7 @@
         },
         "model_sha256": "3eeb1bf4caec7d158d8d237d261e113297c08087b66366883785cc008d4500f6",
         "oot_path": "workspace/ds1_clean/oot.csv",
-        "prediction_path": "D:\\DesktopFiles\\abwang\\riskmind_v2\\workbench\\DS1浏览器评分卡\\workspace\\scorecard\\models\\d083da21bbe8497094e5521335bce67f\\ca31f90cdae40c6ef8ae3e29dbf0cd50c56a40e0fb190b22b081ee08e9632206\\evaluations\\8f9fb9065549781e460c1d26a5ff657b00d53212b6fc81e054a07677b2acc949\\predictions.csv",
+        "prediction_path": "workspace/scorecard/models/d083da21bbe8497094e5521335bce67f/ca31f90cdae40c6ef8ae3e29dbf0cd50c56a40e0fb190b22b081ee08e9632206/eval/8f9fb9065549781e/predictions.csv",
         "prediction_sha256": "16110abd0d54dd458e14f11c090de8e7a851c1c097967959fd9002b7569a14a3",
         "psi": {
           "actual_rows": 619,
@@ -157,7 +300,7 @@
           "expected_rows": 582,
           "psi": 0.03532919850457551
         },
-        "receipt_path": "D:\\DesktopFiles\\abwang\\riskmind_v2\\workbench\\DS1浏览器评分卡\\workspace\\scorecard\\models\\d083da21bbe8497094e5521335bce67f\\ca31f90cdae40c6ef8ae3e29dbf0cd50c56a40e0fb190b22b081ee08e9632206\\evaluations\\8f9fb9065549781e460c1d26a5ff657b00d53212b6fc81e054a07677b2acc949\\receipt.json",
+        "receipt_path": "workspace/scorecard/models/d083da21bbe8497094e5521335bce67f/ca31f90cdae40c6ef8ae3e29dbf0cd50c56a40e0fb190b22b081ee08e9632206/eval/8f9fb9065549781e/receipt.json",
         "reused": false,
         "score_bands": [
           {

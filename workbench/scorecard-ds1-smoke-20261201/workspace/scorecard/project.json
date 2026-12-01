@@ -47,7 +47,7 @@
         },
         "model_sha256": "ab4036451195f1ed2c90a570161843d74fb48b7d84b547bb9a6ec412ea8be38b",
         "oot_path": "workspace/splits/oot.csv",
-        "prediction_path": "D:\\DesktopFiles\\abwang\\riskmind_v2\\workbench\\scorecard-ds1-smoke-20261201\\workspace\\scorecard\\models\\cefbc5db23514db4a8a8ca9757c128fc\\8ee1bcb31744f44f9506c5e6270893fd41cf5a5cc04881f642befb6b9e458a45\\evaluations\\8abf55536e5e21e320073832085798ad1d98bebdb4f80b06d88dfda0c8c11a03\\predictions.csv",
+        "prediction_path": "workspace/scorecard/models/cefbc5db23514db4a8a8ca9757c128fc/8ee1bcb31744f44f9506c5e6270893fd41cf5a5cc04881f642befb6b9e458a45/eval/8abf55536e5e21e3/predictions.csv",
         "prediction_sha256": "d5aae57968711ae15ab760270b83aad8b56f7e773277cf245aeba47f6a17da45",
         "psi": {
           "actual_rows": 609,
@@ -156,7 +156,7 @@
           "expected_rows": 580,
           "psi": 0.037923831607027
         },
-        "receipt_path": "D:\\DesktopFiles\\abwang\\riskmind_v2\\workbench\\scorecard-ds1-smoke-20261201\\workspace\\scorecard\\models\\cefbc5db23514db4a8a8ca9757c128fc\\8ee1bcb31744f44f9506c5e6270893fd41cf5a5cc04881f642befb6b9e458a45\\evaluations\\8abf55536e5e21e320073832085798ad1d98bebdb4f80b06d88dfda0c8c11a03\\receipt.json",
+        "receipt_path": "workspace/scorecard/models/cefbc5db23514db4a8a8ca9757c128fc/8ee1bcb31744f44f9506c5e6270893fd41cf5a5cc04881f642befb6b9e458a45/eval/8abf55536e5e21e3/receipt.json",
         "reused": false,
         "score_bands": [
           {

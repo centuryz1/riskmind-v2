@@ -3,7 +3,8 @@
     "userName": "",
     "defaultModel": "sophon/deepseek",
     "reportStyle": "concise",
-    "autoOpenDrawer": true
+    "autoOpenDrawer": true,
+    "thinkingLevel": "medium"
   },
   "modelingPreset": "standard",
   "modeling": {
