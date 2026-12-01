@@ -35,17 +35,9 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+from chart_style import apply_academic_style
 
-# Configure Chinese-capable fonts to avoid tofu boxes in charts
-plt.rcParams["font.sans-serif"] = [
-    "Microsoft YaHei",
-    "SimHei",
-    "PingFang SC",
-    "Noto Sans CJK SC",
-    "Arial Unicode MS",
-    "DejaVu Sans",
-]
-plt.rcParams["axes.unicode_minus"] = False
+apply_academic_style()
 
 # Bound pandas repr so exploratory outputs stay concise and never dump hundreds of rows
 pd.set_option("display.max_rows", 20)
@@ -329,7 +321,7 @@ class ModelingKernel:
             json.dumps(items, ensure_ascii=False, indent=2), encoding="utf-8"
         )
 
-    def _save_chart(self, name: str = "chart", title: str = "", fig: Any = None, dpi: int = 140) -> str:
+    def _save_chart(self, name: str = "chart", title: str = "", fig: Any = None, dpi: int = 240, caption: str = "") -> str:
         was_user = self.guard.in_user_exec
         self.guard.in_user_exec = False
         try:
@@ -338,7 +330,9 @@ class ModelingKernel:
             slug = _safe_slug(name)
             filename = f"{self._chart_seq:03d}_{slug}.png"
             out_path = self.charts_dir / filename
-            target_fig.savefig(out_path, dpi=dpi, bbox_inches="tight", facecolor="white")
+            fc = target_fig.get_facecolor()
+            facecolor = "white" if (isinstance(fc, tuple) and len(fc) == 4 and fc[3] == 0) else fc
+            target_fig.savefig(out_path, dpi=dpi, bbox_inches="tight", pad_inches=0.14, facecolor=facecolor)
             if fig is None:
                 plt.close(target_fig)
             entry = {
@@ -350,6 +344,9 @@ class ModelingKernel:
                 "created_at": _now_iso(),
                 "size": out_path.stat().st_size,
             }
+            caption_text = str(caption or "").strip()
+            if caption_text:
+                entry["caption"] = caption_text
             self._append_chart_index(entry)
             self._turn_charts.append(entry)
             return str(out_path)

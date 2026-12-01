@@ -19,7 +19,7 @@ description: 风控建模自由探索技能（DEV 开发区）：用持久化 Py
 - `load_dictionary()`：读取数据字典为 DataFrame（未上传时返回 `None`，支持用户在任意阶段补传）。
 - `load_folds()`：读取 `manifests/fold-members.json` 固定折索引（做同折 OOF 探索对比时**必须**使用这套折，确保与正式评分卡同折可比）。
 - `load_audit()` / `load_feature_analysis()`：读取确定性引擎已产出的体检与特征分析 JSON。
-- `save_chart(name, title="", fig=None)` / `plt.show()`：自动保存高清 PNG 到 `scratch/charts/` 并实时推送到右侧「图表」画布。内核已配置中文字体（微软雅黑/黑体），标题直接用中文即可。
+- `save_chart(name, title="", fig=None, caption="")` / `plt.show()`：自动以 **240 dpi** 论文级白底细轴、低饱和学术配色保存高清 PNG 到 `scratch/charts/` 并实时推送到右侧「图表」画布。内核已配置中文字体（微软雅黑/黑体），标题直接用中文即可；推荐传入一句精炼业务结论作为 `caption` 图注。
 - `log_experiment(name, algorithm, oof_ks=..., oof_auc=..., dev_ks=..., dev_auc=..., features=..., params=..., notes=...)`：把探索性模型（如 LightGBM、XGBoost、带新衍生特征的对照试验）登记到右侧「实验账本」，自动标记为 **`[探索试验]`**。
 
 ## 典型高价值探索动作

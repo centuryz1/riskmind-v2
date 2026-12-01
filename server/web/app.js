@@ -64,6 +64,10 @@
     autoScrollPinned: true,
     activePreview: null,
     confirmResolver: null,
+    chartSortOrder: "asc",
+    lightboxGallery: null,
+    fileFilterQuery: "",
+    fileFilterGroup: "all",
   };
 
   const $ = (id) => document.getElementById(id);
@@ -728,7 +732,6 @@
     $("assetWorkspace").hidden = !showingAssets;
     $("backToChatBtn").hidden = !showingAssets;
     if (showingAssets) {
-      $("modelAssetsGroup").open = true;
       $("activeAssetTitle").textContent = title;
       $("assetWorkspace").scrollTop = 0;
       if (window.matchMedia?.("(max-width: 760px)").matches) $("appShell").classList.add("sidebar-collapsed");
@@ -1122,6 +1125,8 @@
     if (caseId) state.expandedCases.add(caseId);
     state.detail = null;
     state.liveCharts.clear();
+    state.fileFilterQuery = "";
+    state.fileFilterGroup = "all";
     state.conversation = null;
     state.viewedSessionPath = null;
     state.interaction = null;
@@ -1376,7 +1381,7 @@
             thumb.className = "inline-chart-thumb";
             const src = `/api/v2/cases/${encodeURIComponent(state.activeCaseId)}/charts/${encodeURIComponent(c.filename)}?t=${Date.now()}`;
             thumb.innerHTML = `<img src="${esc(src)}" alt="${esc(c.title)}" /><span>${esc(c.title || "分析图表")}</span>`;
-            thumb.addEventListener("click", () => openLightbox(src, c.title || "分析图表"));
+            thumb.addEventListener("click", () => openLightbox(src, c.title || "分析图表", { caption: c.caption, downloadUrl: src, filename: c.filename }));
             strip.appendChild(thumb);
           }
           const anchor = group || row;
@@ -1633,7 +1638,7 @@
           thumb.className = "inline-chart-thumb";
           const src = `/api/v2/cases/${encodeURIComponent(state.activeCaseId)}/charts/${encodeURIComponent(c.filename)}`;
           thumb.innerHTML = `<img src="${esc(src)}" alt="${esc(c.title)}" /><span>${esc(c.title || "分析图表")}</span>`;
-          thumb.addEventListener("click", () => openLightbox(src, c.title || "分析图表"));
+          thumb.addEventListener("click", () => openLightbox(src, c.title || "分析图表", { caption: c.caption, downloadUrl: src, filename: c.filename }));
           strip.appendChild(thumb);
         }
         inner.appendChild(strip);
@@ -1719,21 +1724,61 @@
       el.innerHTML = `<div class="empty-state">分析过程中绘制的图表会自动沉淀在这里，点击可放大查看。</div>`;
       return;
     }
-    el.innerHTML = `<div class="chart-stack">${charts
-      .slice()
-      .reverse()
-      .map(
-        (c) => `
-      <div class="chart-item${c.filename === newFilename ? " is-new" : ""}">
-        <img src="${esc(c.url)}" alt="${esc(c.title || c.filename)}" data-title="${esc(c.title || c.filename)}" loading="lazy" />
-        <div class="chart-meta">
-          <span>${esc(c.title || c.filename)}</span>
+    const items = charts.map((chart, index) => ({ chart, index, figNo: index + 1 }));
+    const ordered = state.chartSortOrder === "desc" ? items.slice().reverse() : items;
+    const toolbar = charts.length > 1
+      ? `<div class="canvas-toolbar">
+          <span class="canvas-toolbar-count">共 ${charts.length} 幅图表</span>
+          <div class="seg-mini" role="group" aria-label="图表排序">
+            <button type="button" data-chart-sort="asc" class="${state.chartSortOrder === "asc" ? "is-active" : ""}">按顺序</button>
+            <button type="button" data-chart-sort="desc" class="${state.chartSortOrder === "desc" ? "is-active" : ""}">最新优先</button>
+          </div>
+        </div>`
+      : "";
+    el.innerHTML = toolbar + `<div class="chart-stack">${ordered
+      .map(({ chart: c, index, figNo }) => {
+        const title = c.title || c.filename || `图表 ${figNo}`;
+        const caption = c.caption
+          ? `<div class="fig-card-caption">${esc(c.caption)}</div>`
+          : (c.size ? `<div class="fig-card-caption is-meta">${esc(c.filename || "")} · ${formatBytes(c.size)}</div>` : "");
+        return `
+      <figure class="chart-item fig-card${c.filename === newFilename ? " is-new" : ""}">
+        <div class="fig-card-head">
+          <div class="fig-card-title-wrap">
+            <span class="fig-badge">Fig. ${figNo}</span>
+            <figcaption class="fig-title">${esc(title)}</figcaption>
+          </div>
+          <div class="fig-card-actions">
+            <button type="button" class="icon-btn sm fig-zoom-btn" data-fig-index="${index}" title="放大查看" aria-label="放大查看 ${esc(title)}"><svg width="13" height="13" viewBox="0 0 24 24"><use href="#ic-expand"/></svg></button>
+            <a class="icon-btn sm" href="${esc(c.url)}" download="${esc(c.filename || `figure-${figNo}.png`)}" title="下载原图" aria-label="下载 ${esc(title)}"><svg width="13" height="13" viewBox="0 0 24 24"><use href="#ic-download"/></svg></a>
+          </div>
         </div>
-      </div>`,
-      )
+        <div class="fig-card-media">
+          <img src="${esc(c.url)}" alt="${esc(title)}" data-title="${esc(title)}" data-fig-index="${index}" loading="lazy" />
+        </div>
+        ${caption}
+      </figure>`;
+      })
       .join("")}</div>`;
-    el.querySelectorAll("img").forEach((img) => {
-      img.addEventListener("click", () => openLightbox(img.src, img.dataset.title));
+    el.querySelectorAll("[data-chart-sort]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const next = btn.dataset.chartSort;
+        if (next && next !== state.chartSortOrder) {
+          state.chartSortOrder = next;
+          renderChartsTab();
+        }
+      });
+    });
+    const openAt = (idx) => {
+      const target = charts[idx];
+      if (!target) return;
+      openLightbox(target.url, target.title || target.filename, { gallery: charts, index: idx });
+    };
+    el.querySelectorAll(".fig-card-media img").forEach((img) => {
+      img.addEventListener("click", () => openAt(Number(img.dataset.figIndex || 0)));
+    });
+    el.querySelectorAll(".fig-zoom-btn").forEach((btn) => {
+      btn.addEventListener("click", () => openAt(Number(btn.dataset.figIndex || 0)));
     });
   }
 
@@ -1757,19 +1802,85 @@
     return `<span class="file-type-ico ${cls}" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24"><use href="#${ico}"/></svg></span>`;
   }
 
+  const KNOWN_ARTIFACT_LABELS = {
+    "project-memory.md": "项目记忆",
+    "cleaning_log.txt": "清洗日志",
+    "project.json": "项目状态",
+    "model.json": "模型参数",
+    "manifest.json": "版本清单",
+    "freeze.json": "冻结回执",
+    "experiment.json": "实验记录",
+    "preprocess.json": "预处理规则",
+    "scorecard_details.json": "评分卡明细",
+    "xgboost_details.json": "XGBoost 明细",
+    "oot-report.json": "OOT 报告数据",
+    "development-verification.json": "开发核验回执",
+    "development-predictions.csv": "开发逐笔预测",
+    "predictions.csv": "评估逐笔预测",
+    "receipt.json": "评估回执",
+    "scorecard-comparison.md": "模型对照报告",
+    "scorecard-comparison.json": "模型对照数据",
+  };
+
+  function shortenArtifactPath(rawPath) {
+    const clean = String(rawPath || "").replace(/\\/g, "/");
+    return clean
+      .split("/")
+      .map((seg) => (/^[0-9a-f]{16,}$/i.test(seg) ? `${seg.slice(0, 6)}…` : seg))
+      .join("/");
+  }
+
+  function knownArtifactLabel(file, sourceTag) {
+    if (sourceTag === "dataset") return "输入宽表";
+    if (sourceTag === "dictionary") return "数据字典";
+    if (sourceTag === "raw") return "原始素材";
+    const name = String(file?.name || "").toLowerCase();
+    if (KNOWN_ARTIFACT_LABELS[name]) return KNOWN_ARTIFACT_LABELS[name];
+    if (/^report[_-].*\.md$/i.test(name)) return "交付报告";
+    if (name.endsWith(".py")) return "分析脚本";
+    if (name.endsWith(".ipynb")) return "Notebook";
+    if (name.endsWith(".zip")) return "交付包";
+    return "";
+  }
+
+  function classifyProjectFile(file, sourceTag) {
+    const p = String(file?.relPath || file?.path || "").replace(/\\/g, "/");
+    const name = String(file?.name || "").toLowerCase();
+    if (["dataset", "dictionary", "raw"].includes(sourceTag) || p.startsWith("inputs/")) return "inputs";
+    if (
+      /(?:^|\/)models\/[0-9a-f]{16,}(?:\/|$)/i.test(p) ||
+      /(?:^|\/)evaluations\/[0-9a-f]{16,}(?:\/|$)/i.test(p) ||
+      ["project.json", "manifest.json", "freeze.json", "preprocess.json", "experiment.json", "receipt.json", "development-verification.json"].includes(name)
+    ) {
+      return "internal";
+    }
+    if (/\.(md|py|ipynb|sql|pdf|docx|pptx|zip|txt|log|html)$/i.test(name)) return "outputs";
+    return "tables";
+  }
+
+  function fileRowHtml(file, { sourceTag = "", compactPath = false } = {}) {
+    const url = projectFileUrl(file);
+    const previewable = isPreviewableFile(file.name);
+    const rawPath = file.relPath || file.path || "";
+    const displayPath = compactPath ? shortenArtifactPath(rawPath) : rawPath;
+    const roleLabel = compactPath ? knownArtifactLabel(file, sourceTag) : "";
+    const roleHtml = roleLabel ? `<span class="file-role-tag">${esc(roleLabel)}</span>` : "";
+    const previewBtn = previewable
+      ? `<button type="button" class="ghost-btn sm preview-file-btn" data-url="${esc(url)}" data-name="${esc(file.name)}" data-size="${Number(file.size || 0)}">预览</button>`
+      : "";
+    const metaAttrs = previewable
+      ? ` data-preview-url="${esc(url)}" data-preview-name="${esc(file.name)}" data-preview-size="${Number(file.size || 0)}" title="点击预览 ${esc(file.name)}"`
+      : "";
+    return `<div class="file-item-row${previewable ? " is-previewable" : ""}">
+      ${fileTypeBadgeHtml(file.name)}
+      <div class="file-item-meta"${metaAttrs}><div class="file-item-name-row"><span class="file-item-name">${esc(file.name)}</span>${roleHtml}</div>
+      <div class="file-item-sub" title="${esc(rawPath)}">${esc(displayPath)} · ${formatBytes(file.size)}</div></div>
+      <div class="file-item-actions">${previewBtn}<a class="ghost-btn sm" href="${esc(url)}" download="${esc(file.name)}">下载</a></div></div>`;
+  }
+
   function fileListHtml(files, emptyText) {
     if (!files.length) return `<div class="empty-state">${esc(emptyText)}</div>`;
-    return `<div class="file-item-list">${files.map(file => {
-      const url = projectFileUrl(file);
-      const previewBtn = isPreviewableFile(file.name)
-        ? `<button type="button" class="ghost-btn sm preview-file-btn" data-url="${esc(url)}" data-name="${esc(file.name)}" data-size="${Number(file.size || 0)}">预览</button>`
-        : "";
-      return `<div class="file-item-row">
-      ${fileTypeBadgeHtml(file.name)}
-      <div class="file-item-meta"><div class="file-item-name">${esc(file.name)}</div>
-      <div class="file-item-sub">${esc(file.relPath || file.path)} · ${formatBytes(file.size)}</div></div>
-      <div class="file-item-actions">${previewBtn}<a class="ghost-btn sm" href="${esc(url)}" download="${esc(file.name)}">下载</a></div></div>`;
-    }).join("")}</div>`;
+    return `<div class="file-item-list">${files.map((file) => fileRowHtml(file)).join("")}</div>`;
   }
 
   function parseDelimitedLine(line, sep) {
@@ -1906,12 +2017,105 @@
     }
   }
 
+  function renderFileGroupsContent(entries) {
+    const q = state.fileFilterQuery.trim().toLowerCase();
+    const activeGroup = state.fileFilterGroup || "all";
+    const filtered = entries.filter(({ file, group, role }) => {
+      if (activeGroup !== "all" && group !== activeGroup) return false;
+      if (!q) return true;
+      const hay = `${file.name || ""} ${file.relPath || file.path || ""} ${role || ""}`.toLowerCase();
+      return hay.includes(q);
+    });
+    if (!filtered.length) {
+      return `<div class="empty-state">没有匹配筛选条件的文件。</div>`;
+    }
+    const defs = [
+      { id: "outputs", title: "核心产出与代码", defaultOpen: true },
+      { id: "inputs", title: "输入数据", defaultOpen: true },
+      { id: "tables", title: "数据表与中间产物", defaultOpen: true },
+      { id: "internal", title: "模型内部工件", defaultOpen: false, muted: true },
+    ];
+    return defs
+      .map((def) => {
+        const items = filtered.filter((item) => item.group === def.id);
+        if (!items.length) return "";
+        const isOpen = def.defaultOpen || Boolean(q) || activeGroup === def.id;
+        return `<details class="file-group${def.muted ? " is-muted" : ""}" data-file-group="${def.id}"${isOpen ? " open" : ""}>
+          <summary class="file-group-head">
+            <span class="file-group-title">${def.title}</span>
+            <span class="file-group-right">
+              <span class="file-group-count">${items.length}</span>
+              <svg class="file-group-chev" width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-chevron"/></svg>
+            </span>
+          </summary>
+          <div class="file-item-list">${items.map(({ file, sourceTag }) => fileRowHtml(file, { sourceTag, compactPath: true })).join("")}</div>
+        </details>`;
+      })
+      .join("");
+  }
+
   function renderExperimentsTab() {
     const data = state.detail?.dataFiles || {};
-    const all = [data.dataset, data.dictionary, ...(data.rawFiles || []), ...(state.detail?.artifacts || [])].filter(Boolean);
-    const files = [...new Map(all.map(file => [file.relPath || file.path, file])).values()];
-    $("tabCountExps").textContent = String(files.length);
-    $("tab-experiments").innerHTML = fileListHtml(files, "上传的文件和项目代码会显示在这里。");
+    const tagged = [];
+    const seen = new Set();
+    const pushEntry = (file, sourceTag) => {
+      if (!file) return;
+      const key = file.relPath || file.path;
+      if (seen.has(key)) return;
+      seen.add(key);
+      tagged.push({
+        file,
+        sourceTag,
+        group: classifyProjectFile(file, sourceTag),
+        role: knownArtifactLabel(file, sourceTag),
+      });
+    };
+    pushEntry(data.dataset, "dataset");
+    pushEntry(data.dictionary, "dictionary");
+    for (const rf of data.rawFiles || []) pushEntry(rf, "raw");
+    for (const af of state.detail?.artifacts || []) pushEntry(af, "artifact");
+
+    $("tabCountExps").textContent = String(tagged.length);
+    const pane = $("tab-experiments");
+    if (!tagged.length) {
+      pane.innerHTML = `<div class="empty-state">上传的文件和项目代码会显示在这里。</div>`;
+      return;
+    }
+
+    const groupTabs = [
+      { id: "all", label: "全部" },
+      { id: "outputs", label: "产出" },
+      { id: "inputs", label: "输入" },
+      { id: "tables", label: "数据表" },
+      { id: "internal", label: "模型工件" },
+    ].filter((g) => g.id === "all" || tagged.some((item) => item.group === g.id));
+
+    const toolbar = tagged.length > 3
+      ? `<div class="files-toolbar">
+          <div class="files-search-wrap">
+            <svg class="files-search-ico" width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-search"/></svg>
+            <input id="filesSearchInput" class="files-search-input" type="search" value="${esc(state.fileFilterQuery)}" placeholder="筛选文件名或路径…" aria-label="筛选项目文件" autocomplete="off" />
+          </div>
+          ${groupTabs.length > 2 ? `<div class="files-filter-pills" role="group" aria-label="按文件角色筛选">${groupTabs
+            .map((g) => `<button type="button" class="files-filter-pill${state.fileFilterGroup === g.id ? " is-active" : ""}" data-file-filter="${g.id}">${g.label}</button>`)
+            .join("")}</div>` : ""}
+        </div>`
+      : "";
+
+    pane.innerHTML = `${toolbar}<div id="filesGroupsWrap" class="files-groups-wrap">${renderFileGroupsContent(tagged)}</div>`;
+
+    const groupsWrap = pane.querySelector("#filesGroupsWrap");
+    pane.querySelector("#filesSearchInput")?.addEventListener("input", (e) => {
+      state.fileFilterQuery = e.target.value || "";
+      if (groupsWrap) groupsWrap.innerHTML = renderFileGroupsContent(tagged);
+    });
+    pane.querySelectorAll("[data-file-filter]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.fileFilterGroup = btn.dataset.fileFilter || "all";
+        pane.querySelectorAll("[data-file-filter]").forEach((b) => b.classList.toggle("is-active", b === btn));
+        if (groupsWrap) groupsWrap.innerHTML = renderFileGroupsContent(tagged);
+      });
+    });
   }
 
   function telemetryBarHtml(tel) {
@@ -2163,15 +2367,114 @@
     window.location.href = `/api/v2/cases/${encodeURIComponent(state.activeCaseId)}/export/notebook`;
   }
 
-  function openLightbox(src, title) {
-    $("lightboxImg").src = src;
-    $("lightboxTitle").textContent = title || "图表预览";
+  const LIGHTBOX_ZOOMS = [0.75, 1, 1.25, 1.5, 2];
+
+  function applyLightboxZoom(zoom) {
+    const clamped = Math.max(0.75, Math.min(2, Number(zoom) || 1));
+    if (state.lightboxGallery) state.lightboxGallery.zoom = clamped;
+    const img = $("lightboxImg");
+    if (img) {
+      if (clamped === 1) {
+        img.style.width = "";
+        img.style.maxWidth = "";
+        img.style.maxHeight = "";
+      } else {
+        img.style.width = `${Math.round(clamped * 100)}%`;
+        img.style.maxWidth = "none";
+        img.style.maxHeight = "none";
+      }
+    }
+    const lbl = $("lightboxZoomResetBtn");
+    if (lbl) lbl.textContent = `${Math.round(clamped * 100)}%`;
+  }
+
+  function renderLightboxItem() {
+    const g = state.lightboxGallery;
+    if (!g || !g.items.length) return;
+    const item = g.items[g.index] || g.items[0];
+    const hasMany = g.items.length > 1;
+    $("lightboxImg").src = item.url;
+    $("lightboxTitle").textContent = item.title || "图表预览";
+
+    const badge = $("lightboxFigBadge");
+    if (badge) {
+      badge.hidden = !item.figNo;
+      if (item.figNo) badge.textContent = `Fig. ${item.figNo}`;
+    }
+    const counter = $("lightboxCounter");
+    if (counter) {
+      counter.hidden = !hasMany;
+      if (hasMany) counter.textContent = `${g.index + 1} / ${g.items.length}`;
+    }
+    const prevBtn = $("lightboxPrevBtn");
+    const nextBtn = $("lightboxNextBtn");
+    if (prevBtn) { prevBtn.hidden = !hasMany; prevBtn.disabled = g.index <= 0; }
+    if (nextBtn) { nextBtn.hidden = !hasMany; nextBtn.disabled = g.index >= g.items.length - 1; }
+
+    const dl = $("lightboxDownload");
+    if (dl) {
+      const dlUrl = item.downloadUrl || item.url;
+      dl.hidden = !dlUrl;
+      if (dlUrl) {
+        dl.href = dlUrl;
+        dl.download = item.filename || "chart.png";
+      }
+    }
+    const cap = $("lightboxCaption");
+    if (cap) {
+      cap.hidden = !item.caption;
+      cap.textContent = item.caption || "";
+    }
+    applyLightboxZoom(g.zoom || 1);
+  }
+
+  function stepLightbox(delta) {
+    const g = state.lightboxGallery;
+    if (!g || g.items.length <= 1) return;
+    const next = Math.max(0, Math.min(g.items.length - 1, g.index + delta));
+    if (next !== g.index) {
+      g.index = next;
+      renderLightboxItem();
+    }
+  }
+
+  function stepLightboxZoom(delta) {
+    const cur = state.lightboxGallery?.zoom || 1;
+    let idx = LIGHTBOX_ZOOMS.findIndex((z) => Math.abs(z - cur) < 0.01);
+    if (idx === -1) idx = 1;
+    const next = LIGHTBOX_ZOOMS[Math.max(0, Math.min(LIGHTBOX_ZOOMS.length - 1, idx + delta))];
+    applyLightboxZoom(next);
+  }
+
+  function openLightbox(src, title, opts = {}) {
+    const gallery = Array.isArray(opts.gallery) && opts.gallery.length
+      ? opts.gallery.map((c, idx) => ({
+          url: c.url,
+          title: c.title || c.filename || `图表 ${idx + 1}`,
+          caption: c.caption || "",
+          filename: c.filename || `figure-${idx + 1}.png`,
+          downloadUrl: c.url,
+          figNo: idx + 1,
+        }))
+      : [{
+          url: src,
+          title: title || "图表预览",
+          caption: opts.caption || "",
+          filename: opts.filename || "",
+          downloadUrl: opts.downloadUrl || "",
+          figNo: opts.figNo || null,
+        }];
+    const startIndex = Math.max(0, Math.min(gallery.length - 1, Number(opts.index || 0)));
+    state.lightboxGallery = { items: gallery, index: startIndex, zoom: 1 };
+    renderLightboxItem();
     $("lightbox").hidden = false;
   }
 
   function closeLightbox() {
+    state.lightboxGallery = null;
     $("lightbox").hidden = true;
     $("lightboxImg").removeAttribute("src");
+    applyLightboxZoom(1);
     attachmentDraft.releaseUnusedUrls();
   }
 
@@ -2386,6 +2689,11 @@
       const previewBtn = event.target.closest?.(".preview-file-btn");
       if (previewBtn) {
         openFilePreview(previewBtn.dataset.url, previewBtn.dataset.name, Number(previewBtn.dataset.size || 0));
+        return;
+      }
+      const previewMeta = event.target.closest?.(".file-item-meta[data-preview-url]");
+      if (previewMeta) {
+        openFilePreview(previewMeta.dataset.previewUrl, previewMeta.dataset.previewName, Number(previewMeta.dataset.previewSize || 0));
       }
     });
     $("closeDrawerPreviewBtn")?.addEventListener("click", closeFilePreview);
@@ -2753,6 +3061,11 @@
     });
 
     $("closeLightboxBtn").addEventListener("click", closeLightbox);
+    $("lightboxPrevBtn")?.addEventListener("click", () => stepLightbox(-1));
+    $("lightboxNextBtn")?.addEventListener("click", () => stepLightbox(1));
+    $("lightboxZoomOutBtn")?.addEventListener("click", () => stepLightboxZoom(-1));
+    $("lightboxZoomInBtn")?.addEventListener("click", () => stepLightboxZoom(1));
+    $("lightboxZoomResetBtn")?.addEventListener("click", () => applyLightboxZoom(1));
     $("lightbox").addEventListener("click", (e) => {
       if (e.target === $("lightbox")) closeLightbox();
     });
@@ -2804,6 +3117,13 @@
     });
 
     document.addEventListener("keydown", (e) => {
+      if ($("lightbox") && !$("lightbox").hidden) {
+        if (e.key === "ArrowLeft") { e.preventDefault(); stepLightbox(-1); return; }
+        if (e.key === "ArrowRight") { e.preventDefault(); stepLightbox(1); return; }
+        if (e.key === "+" || e.key === "=") { e.preventDefault(); stepLightboxZoom(1); return; }
+        if (e.key === "-" || e.key === "_") { e.preventDefault(); stepLightboxZoom(-1); return; }
+        if (e.key === "0") { e.preventDefault(); applyLightboxZoom(1); return; }
+      }
       if (e.key === "Escape") {
         if (window.RiskMindAssets?.isDetailOpen()) {
           window.RiskMindAssets.closeDetailModal();

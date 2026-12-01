@@ -84,10 +84,18 @@ def test_cannot_read_other_projects_or_start_processes_or_call_host_api(tmp_path
 
 def test_captures_chart_and_exports_actual_generic_notebook(tmp_path):
     root = project(tmp_path)
-    result = run(root, ["plt.figure()\nplt.plot([1, 2], [3, 4])\nsave_chart('trend', '趋势')"])[0]
+    result = run(root, [
+        "assert plt.rcParams['axes.spines.top'] is False\n"
+        "assert plt.rcParams['savefig.dpi'] == 240\n"
+        "plt.figure()\nplt.plot([1, 2], [3, 4])\n"
+        "save_chart('trend', '趋势', caption='样例趋势图注')"
+    ])[0]
     assert result["ok"], result["error"]
     assert len(result["charts"]) == 1
+    assert result["charts"][0]["caption"] == "样例趋势图注"
     assert Path(result["charts"][0]["path"]).is_file()
+    index = json.loads((root / "scratch/charts/index.json").read_text(encoding="utf8"))
+    assert index[0]["caption"] == "样例趋势图注"
     source = ROOT / "python_worker/project_notebook_export.py"
     assert source.is_file()
     spec = importlib.util.spec_from_file_location("generic_notebook", source)

@@ -198,6 +198,26 @@ describe("generic workbench", () => {
 		ui.app.attachmentDraft.dispose();
 	});
 
+	it("keeps model assets permanently expanded and pinned at the bottom of the sidebar", () => {
+		const ui = page();
+		try {
+			const sidebar = ui.document.getElementById("sidebar")!;
+			const scroll = sidebar.querySelector(".sidebar-scroll")!;
+			const group = ui.document.getElementById("modelAssetsGroup")!;
+			const foot = sidebar.querySelector(".sidebar-foot")!;
+			assert.notEqual(group.tagName, "DETAILS");
+			assert.equal(group.querySelector("summary"), null);
+			assert.equal(group.querySelector(".assets-chev"), null);
+			assert.equal(group.parentElement, sidebar);
+			assert.equal(scroll.nextElementSibling, group);
+			assert.equal(group.nextElementSibling, foot);
+			assert.deepEqual(
+				(Array.from(group.querySelectorAll("a[data-asset]")) as any[]).map(n => n.dataset.asset),
+				["samples", "indicators", "algorithms", "results", "knowledge"],
+			);
+		} finally { ui.app.attachmentDraft.dispose(); }
+	});
+
 	it("opens asset sections in the workbench and restores the current draft", async () => {
 		const ui = page();
 		try {
@@ -509,6 +529,85 @@ describe("generic workbench", () => {
 			const visible = Array.from(ui.document.querySelectorAll("#caseList .project-item")) as any[];
 			assert.equal(visible.length, 1);
 			assert.equal(visible[0].getAttribute("data-case"), "scorecard-q1");
+		} finally {
+			ui.app.attachmentDraft.dispose();
+		}
+	});
+
+	it("renders academic figure cards with captions, lightbox gallery, and grouped collapsible project files", async () => {
+		const ui = page();
+		try {
+			ui.app.bindStaticEvents();
+			(ui.detail as any).charts = [
+				{
+					filename: "001_dev.png",
+					title: "开发验证 · ROC 与 KS",
+					caption: "开发验证共 582 笔样本，AUC = 0.741、KS = 0.414。",
+					size: 97122,
+					url: "/api/v2/cases/project-a/charts/001_dev.png",
+				},
+				{
+					filename: "002_oot.png",
+					title: "跨期稳定性 · 分布与 PSI",
+					caption: "跨期 PSI = 0.0353，判定为「分布稳定」。",
+					size: 77819,
+					url: "/api/v2/cases/project-a/charts/002_oot.png",
+				},
+			];
+			(ui.detail as any).dataFiles = {
+				dataset: { name: "dataset.csv", relPath: "inputs/dataset.csv", size: 1024 },
+				dictionary: { name: "dictionary.xlsx", relPath: "inputs/dictionary.xlsx", size: 512 },
+				rawFiles: [],
+			};
+			(ui.detail as any).artifacts = [
+				{ name: "report_d083da21.md", relPath: "workspace/scorecard/report_d083da21.md", size: 2048 },
+				{ name: "prep_ds1.py", relPath: "workspace/prep_ds1.py", size: 1024 },
+				{ name: "dev.csv", relPath: "workspace/ds1_clean/dev.csv", size: 4096 },
+				{ name: "model.json", relPath: "workspace/scorecard/models/d083da21bbe8497094e5521335bce67f/ca31f90cdae40c6ef8ae3e29dbf0cd50c56a40e0fb190b22b081ee08e9632206/model.json", size: 512 },
+			];
+			await ui.app.selectCase("project-a");
+
+			// Academic figure plates in chronological order with Fig. badges and captions
+			const figs = Array.from(ui.document.querySelectorAll("#tab-charts .fig-card")) as any[];
+			assert.equal(figs.length, 2);
+			assert.equal(figs[0].querySelector(".fig-badge")?.textContent, "Fig. 1");
+			assert.equal(figs[1].querySelector(".fig-badge")?.textContent, "Fig. 2");
+			assert.match(figs[0].querySelector(".fig-card-caption")?.textContent || "", /AUC = 0\.741/);
+
+			// Sort toggle flips display order while keeping Fig. 1 / Fig. 2 numbering
+			(ui.document.querySelector('[data-chart-sort="desc"]') as any).click();
+			const descBadges = Array.from(ui.document.querySelectorAll("#tab-charts .fig-badge")).map((el: any) => el.textContent);
+			assert.deepEqual(descBadges, ["Fig. 2", "Fig. 1"]);
+
+			// Lightbox gallery navigation + caption + zoom
+			(ui.document.querySelector("#tab-charts .fig-card-media img") as any).click();
+			assert.equal(ui.document.getElementById("lightbox")!.hidden, false);
+			assert.equal(ui.document.getElementById("lightboxFigBadge")!.textContent, "Fig. 2");
+			assert.equal(ui.document.getElementById("lightboxCounter")!.textContent, "2 / 2");
+			assert.match(ui.document.getElementById("lightboxCaption")!.textContent || "", /PSI = 0\.0353/);
+			ui.document.getElementById("lightboxPrevBtn")!.click();
+			assert.equal(ui.document.getElementById("lightboxFigBadge")!.textContent, "Fig. 1");
+			ui.document.getElementById("lightboxZoomInBtn")!.click();
+			assert.equal(ui.document.getElementById("lightboxZoomResetBtn")!.textContent, "125%");
+			ui.document.getElementById("closeLightboxBtn")!.click();
+			assert.equal(ui.document.getElementById("lightbox")!.hidden, true);
+
+			// Grouped file display: outputs/inputs/tables open, internal model artifacts collapsed with shortened SHA paths
+			const outputsGroup = ui.document.querySelector('#tab-experiments .file-group[data-file-group="outputs"]')!;
+			const inputsGroup = ui.document.querySelector('#tab-experiments .file-group[data-file-group="inputs"]')!;
+			const internalGroup = ui.document.querySelector('#tab-experiments .file-group[data-file-group="internal"]')!;
+			assert.equal(outputsGroup.hasAttribute("open"), true);
+			assert.equal(inputsGroup.hasAttribute("open"), true);
+			assert.equal(internalGroup.hasAttribute("open"), false);
+			assert.match(internalGroup.querySelector(".file-item-sub")?.textContent || "", /d083da…\/ca31f9…/);
+
+			// Live search opens matching collapsed internal artifact group
+			const fileSearch = ui.document.getElementById("filesSearchInput") as any;
+			fileSearch.value = "model.json";
+			fileSearch.dispatchEvent(new ui.Event("input"));
+			const filteredInternal = ui.document.querySelector('#tab-experiments .file-group[data-file-group="internal"]')!;
+			assert.equal(filteredInternal.hasAttribute("open"), true);
+			assert.equal(ui.document.querySelectorAll("#tab-experiments .file-item-row").length, 1);
 		} finally {
 			ui.app.attachmentDraft.dispose();
 		}

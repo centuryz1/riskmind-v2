@@ -193,6 +193,12 @@
         <path d="M12 3l8 4.2v9.6L12 21l-8-4.2V7.2z" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round"/>
         <path d="M4 7.2l8 4.3 8-4.3M12 11.5V21" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round"/>
       </symbol>
+      <symbol id="ic-chev-left" viewBox="0 0 24 24">
+        <polyline points="15 18 9 12 15 6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+      </symbol>
+      <symbol id="ic-chev-right" viewBox="0 0 24 24">
+        <polyline points="9 18 15 12 9 6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+      </symbol>
     </defs>
   </svg>
 
@@ -218,24 +224,26 @@
       </div>
 
       <div class="sidebar-scroll">
-        <details class="model-assets-group" id="modelAssetsGroup">
-          <summary class="asset-nav-item model-assets-entry"><svg class="nav-ico" width="15" height="15" aria-hidden="true"><use href="#ic-pool"/></svg><span class="nav-lbl">模型资产</span><svg class="assets-chev" width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-chevron"/></svg></summary>
-          <div class="model-assets-sublist">
-            <a class="asset-sub-item" href="/#samples" data-asset="samples"><svg class="nav-ico" width="14" height="14" aria-hidden="true"><use href="#ic-sample"/></svg><span>样本库</span></a>
-            <a class="asset-sub-item" href="/#indicators" data-asset="indicators"><svg class="nav-ico" width="14" height="14" aria-hidden="true"><use href="#ic-pool"/></svg><span>指标池</span></a>
-            <a class="asset-sub-item" href="/#algorithms" data-asset="algorithms"><svg class="nav-ico" width="14" height="14" aria-hidden="true"><use href="#ic-algo"/></svg><span>算法库</span></a>
-            <a class="asset-sub-item" href="/#results" data-asset="results"><svg class="nav-ico" width="14" height="14" aria-hidden="true"><use href="#ic-ref"/></svg><span>模型结果</span></a>
-            <a class="asset-sub-item" href="/#knowledge" data-asset="knowledge"><svg class="nav-ico" width="14" height="14" aria-hidden="true"><use href="#ic-know"/></svg><span>知识与经验库</span></a>
-          </div>
-        </details>
-
-
         <div class="rail-label">
           <span>我的项目</span>
           <span id="projectCount" class="rail-count">0</span>
         </div>
         <div id="caseList" class="project-list"></div>
       </div>
+
+      <nav class="model-assets-group" id="modelAssetsGroup" aria-label="模型资产">
+        <div class="model-assets-entry">
+          <svg class="nav-ico" width="14" height="14" aria-hidden="true"><use href="#ic-pool"/></svg>
+          <span class="nav-lbl">模型资产</span>
+        </div>
+        <div class="model-assets-sublist">
+          <a class="asset-sub-item" href="/#samples" data-asset="samples"><svg class="nav-ico" width="14" height="14" aria-hidden="true"><use href="#ic-sample"/></svg><span>样本库</span></a>
+          <a class="asset-sub-item" href="/#indicators" data-asset="indicators"><svg class="nav-ico" width="14" height="14" aria-hidden="true"><use href="#ic-pool"/></svg><span>指标池</span></a>
+          <a class="asset-sub-item" href="/#algorithms" data-asset="algorithms"><svg class="nav-ico" width="14" height="14" aria-hidden="true"><use href="#ic-algo"/></svg><span>算法库</span></a>
+          <a class="asset-sub-item" href="/#results" data-asset="results"><svg class="nav-ico" width="14" height="14" aria-hidden="true"><use href="#ic-ref"/></svg><span>模型结果</span></a>
+          <a class="asset-sub-item" href="/#knowledge" data-asset="knowledge"><svg class="nav-ico" width="14" height="14" aria-hidden="true"><use href="#ic-know"/></svg><span>知识与经验库</span></a>
+        </div>
+      </nav>
 
       <div class="sidebar-foot">
         <div class="env-vendor">
@@ -509,12 +517,28 @@
   <div id="lightbox" class="modal-backdrop" hidden>
     <div class="lightbox-card">
       <div class="lightbox-head">
-        <span id="lightboxTitle"></span>
-        <button id="closeLightboxBtn" class="icon-btn" type="button" aria-label="关闭图片预览"><svg width="15" height="15" viewBox="0 0 24 24"><use href="#ic-close"/></svg></button>
+        <div class="lightbox-title-group">
+          <span id="lightboxFigBadge" class="fig-badge" hidden></span>
+          <span id="lightboxTitle"></span>
+        </div>
+        <div class="lightbox-actions">
+          <span id="lightboxCounter" class="lightbox-counter" hidden></span>
+          <button id="lightboxPrevBtn" class="icon-btn sm" type="button" hidden title="上一张 (←)" aria-label="上一张"><svg width="14" height="14" viewBox="0 0 24 24"><use href="#ic-chev-left"/></svg></button>
+          <button id="lightboxNextBtn" class="icon-btn sm" type="button" hidden title="下一张 (→)" aria-label="下一张"><svg width="14" height="14" viewBox="0 0 24 24"><use href="#ic-chev-right"/></svg></button>
+          <span class="lightbox-sep" aria-hidden="true"></span>
+          <button id="lightboxZoomOutBtn" class="icon-btn sm" type="button" title="缩小 (-)" aria-label="缩小">−</button>
+          <button id="lightboxZoomResetBtn" class="ghost-btn sm lightbox-zoom-lbl" type="button" title="重置缩放 (0)">100%</button>
+          <button id="lightboxZoomInBtn" class="icon-btn sm" type="button" title="放大 (+)" aria-label="放大">+</button>
+          <a id="lightboxDownload" class="icon-btn sm" href="#" download hidden title="下载原图" aria-label="下载原图"><svg width="14" height="14" viewBox="0 0 24 24"><use href="#ic-download"/></svg></a>
+          <button id="closeLightboxBtn" class="icon-btn sm" type="button" aria-label="关闭图片预览"><svg width="15" height="15" viewBox="0 0 24 24"><use href="#ic-close"/></svg></button>
+        </div>
       </div>
-      <div class="lightbox-body">
-        <img id="lightboxImg" alt="图片放大预览" />
+      <div class="lightbox-body" id="lightboxBody">
+        <div class="lightbox-stage">
+          <img id="lightboxImg" alt="图片放大预览" />
+        </div>
       </div>
+      <div id="lightboxCaption" class="lightbox-caption" hidden></div>
     </div>
   </div>
 

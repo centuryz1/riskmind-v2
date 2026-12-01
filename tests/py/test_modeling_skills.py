@@ -245,8 +245,10 @@ def test_scorecard_publishes_development_and_oot_charts_at_their_checkpoints(mod
 
     project = modules["scorecard_project"]
     charts = {}
-    def save_chart(name, title, *, fig, key):
+    captions = {}
+    def save_chart(name, title, *, fig, key, caption=""):
         charts.setdefault(key, title)
+        captions.setdefault(key, caption)
         plt.close(fig)
         return name
 
@@ -258,6 +260,20 @@ def test_scorecard_publishes_development_and_oot_charts_at_their_checkpoints(mod
     project.evaluate_oot(tmp_path, rev, inputs["test"])
     assert list(charts.values())[2:] == ["独立 OOT · ROC 与 KS", "独立 OOT · 分档坏率与分数分布", "跨期稳定性 · 分布与 PSI"]
     assert len(charts) == 5
+    assert all(captions[k] for k in charts)
+
+    # Legacy 4-arg save_chart mock without caption parameter remains supported
+    legacy_charts = {}
+    def legacy_save_chart(name, title, *, fig, key):
+        legacy_charts.setdefault(key, title)
+        plt.close(fig)
+        return name
+
+    monkeypatch.setattr(project, "_chart_saver", legacy_save_chart, raising=False)
+    (tmp_path / "scratch/charts/index.json").unlink(missing_ok=True)
+    published = project.publish_charts(tmp_path, rev)
+    assert len(published) == 5
+    assert len(legacy_charts) == 5
 
 
 def test_project_comparison_requires_question_and_reuses_budget(modules, tmp_path, inputs, project_scope):

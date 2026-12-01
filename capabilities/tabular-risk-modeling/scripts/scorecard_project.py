@@ -1,4 +1,5 @@
 """Disk-backed project scorecard workflow. The existing train() API remains available for standalone fits."""
+import inspect
 from pathlib import Path
 import shutil
 import warnings
@@ -90,22 +91,38 @@ def publish_charts(case_root, revision=None, *, include_oot=True):
     saved = {item["key"]: chart_dir / item["filename"] for item in index if "key" in item}
     registered = []
 
-    def save(stage, tag, title, digest, render):
+    def _supports_caption(saver):
+        try:
+            sig = inspect.signature(saver)
+            return "caption" in sig.parameters or any(
+                p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values()
+            )
+        except (TypeError, ValueError):
+            return False
+
+    supports_caption = _supports_caption(_chart_saver)
+
+    def save(stage, tag, title, digest, render, caption=""):
         identity = f"scorecard:{state['revision']}:{model['model_sha256']}:{stage}:{tag}:{digest}"
         current = saved.get(identity)
         if current is not None and current.is_file():
             path = str(current)
         else:
-            path = _chart_saver(f"scorecard-{stage}-{tag}", title, fig=render(), key=identity)
+            kwargs = {"fig": render(), "key": identity}
+            if supports_caption and caption:
+                kwargs["caption"] = caption
+            path = _chart_saver(f"scorecard-{stage}-{tag}", title, **kwargs)
         registered.append(path)
 
     dev_digest = receipt["predictions_sha256"]
     development = scorecard_charts.read_predictions(project_base.within(root, receipt["predictions"]), dev_digest)
     dev_labels = ("Development validation", "开发验证")
     save("dev", "roc-ks", "开发验证 · ROC 与 KS", dev_digest,
-         lambda: scorecard_charts.discrimination(dev_labels, development, receipt["metrics"]))
+         lambda: scorecard_charts.discrimination(dev_labels, development, receipt["metrics"]),
+         scorecard_charts.caption_discrimination("开发验证", development, receipt["metrics"]))
     save("dev", "score-profile", "开发验证 · 分档坏率与分数分布", dev_digest,
-         lambda: scorecard_charts.score_profile(dev_labels, development))
+         lambda: scorecard_charts.score_profile(dev_labels, development),
+         scorecard_charts.caption_score_profile("开发验证", development))
 
     oot = state.get("oot_evaluation") if include_oot else None
     if oot:
@@ -117,11 +134,14 @@ def publish_charts(case_root, revision=None, *, include_oot=True):
         oot_frame = scorecard_charts.read_predictions(evaluation_dir / "predictions.csv", oot_digest)
         oot_labels = ("Out-of-time validation", "独立 OOT")
         save("oot", "roc-ks", "独立 OOT · ROC 与 KS", oot_digest,
-             lambda: scorecard_charts.discrimination(oot_labels, oot_frame, oot["metrics"], oot.get("window", "")))
+             lambda: scorecard_charts.discrimination(oot_labels, oot_frame, oot["metrics"], oot.get("window", "")),
+             scorecard_charts.caption_discrimination("独立 OOT", oot_frame, oot["metrics"], oot.get("window", "")))
         save("oot", "score-profile", "独立 OOT · 分档坏率与分数分布", oot_digest,
-             lambda: scorecard_charts.score_profile(oot_labels, oot_frame, oot["score_bands"]))
+             lambda: scorecard_charts.score_profile(oot_labels, oot_frame, oot["score_bands"]),
+             scorecard_charts.caption_score_profile("独立 OOT", oot_frame, oot["score_bands"]))
         save("oot", "stability", "跨期稳定性 · 分布与 PSI", f"{dev_digest}:{oot_digest}",
-             lambda: scorecard_charts.stability(development, oot_frame, oot["psi"]))
+             lambda: scorecard_charts.stability(development, oot_frame, oot["psi"]),
+             scorecard_charts.caption_stability(development, oot_frame, oot["psi"]))
     return registered
 
 

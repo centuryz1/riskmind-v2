@@ -27,10 +27,10 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+from chart_style import apply_academic_style
 from project_tables import read_project_table
 
-plt.rcParams["font.sans-serif"] = ["Microsoft YaHei", "SimHei", "DejaVu Sans"]
-plt.rcParams["axes.unicode_minus"] = False
+apply_academic_style()
 pd.set_option("display.max_rows", 20)
 pd.set_option("display.max_columns", 25)
 PROTO_IN, PROTO_OUT = sys.stdin, sys.stdout
@@ -200,7 +200,7 @@ class ProjectKernel:
         finally:
             sys.path[:] = previous
 
-    def save_chart(self, name="chart", title="", fig=None, dpi=140, *, key=None) -> str:
+    def save_chart(self, name="chart", title="", fig=None, dpi=240, *, key=None, caption="") -> str:
         previous = self.guard.active
         self.guard.active = False
         figure = fig
@@ -219,8 +219,13 @@ class ProjectKernel:
                 slug = re.sub(r"[^\w-]", "_", str(name))[:60] or "chart"
                 file = self.charts_dir / f"{self.chart_seq:03d}_{slug}.png"
                 chart_id = f"chart-{self.chart_seq:03d}"
-            figure.savefig(file, dpi=dpi, bbox_inches="tight", facecolor=figure.get_facecolor())
+            fc = figure.get_facecolor()
+            facecolor = "#FFFFFF" if (isinstance(fc, tuple) and len(fc) == 4 and fc[3] == 0) else fc
+            figure.savefig(file, dpi=dpi, bbox_inches="tight", pad_inches=0.14, facecolor=facecolor)
             entry = {"id": chart_id, "filename": file.name, "path": str(file), "rel_path": file.relative_to(self.root).as_posix(), "title": title or name, "created_at": now(), "size": file.stat().st_size}
+            caption_text = str(caption or "").strip()
+            if caption_text:
+                entry["caption"] = caption_text
             if key is not None:
                 entry["key"] = key
             if existing is None:
