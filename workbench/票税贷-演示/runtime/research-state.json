@@ -1,0 +1,269 @@
+{
+  "schemaVersion": 1,
+  "autonomyMode": "copilot",
+  "championRunId": "EXP02",
+  "evalProtocol": {
+    "version": 1,
+    "primaryMetric": "oof_auc",
+    "secondaryMetrics": [
+      "oof_ks",
+      "group_auc",
+      "top10_lift",
+      "train_val_gap",
+      "worst_slice_ks"
+    ],
+    "ootLocked": false,
+    "notes": "开发期收敛封板，用户正式授权执行独立OOT终验",
+    "updatedAt": "2026-12-01T09:21:22.404Z"
+  },
+  "guardrails": [
+    {
+      "id": "gr-mono",
+      "name": "100% 严格单调分箱",
+      "category": "interpretability",
+      "expression": "non_monotonic_count == 0",
+      "description": "入模数值特征须满足严格单调分箱，杜绝锯齿或 U 型过拟合",
+      "source": "system",
+      "active": true,
+      "addedAt": "2026-12-01T09:20:52.644Z"
+    },
+    {
+      "id": "gr-neg-coef",
+      "name": "0 负系数约束",
+      "category": "interpretability",
+      "expression": "neg_coef_count == 0",
+      "description": "逻辑回归评分卡入模系数须与 WOE 风险方向保持一致，禁止负系数反转",
+      "source": "system",
+      "active": true,
+      "addedAt": "2026-12-01T09:20:52.644Z"
+    },
+    {
+      "id": "gr-vif",
+      "name": "共线性红线 (VIF <= 5)",
+      "category": "stability",
+      "expression": "max_vif <= 5",
+      "description": "入模特征最大方差膨胀因子不超过 5.0，防止权重互相抵消",
+      "source": "system",
+      "active": true,
+      "addedAt": "2026-12-01T09:20:52.644Z"
+    },
+    {
+      "id": "gr-psi",
+      "name": "特征稳定性红线 (PSI < 0.10)",
+      "category": "stability",
+      "expression": "max_feature_psi < 0.1",
+      "description": "所有入模特征跨期最大 PSI 须小于 0.10",
+      "source": "system",
+      "active": true,
+      "addedAt": "2026-12-01T09:20:52.644Z"
+    },
+    {
+      "id": "gr-gap",
+      "name": "过拟合泛化红线 (Train-Val Gap <= 0.05)",
+      "category": "performance",
+      "expression": "train_val_gap <= 0.05",
+      "description": "训练与验证区分度落差须控制在 0.05 以内",
+      "source": "system",
+      "active": true,
+      "addedAt": "2026-12-01T09:20:52.644Z"
+    }
+  ],
+  "runs": [
+    {
+      "id": "EXP01",
+      "title": "实验A · 票税贷 OOF 锚点：13特征 WOE-LR 5折实体隔离折内重选",
+      "parentId": null,
+      "kind": "anchor",
+      "changedAxis": "eval_protocol",
+      "changeSummary": "在 train.csv（5460 笔，2023-01-01~2024-06-29）上执行 audit_dataset 数据审计 + evaluate_scorecard_oof 5 折实体隔离交叉验证，每折内重新拟合树分箱、WOE、相关性/VIF 筛选与 L1/L2 LR，产出 OOF 概率与锚点指标；开发验证集 dev.csv 与锁定 OOT 均未参与拟合。",
+      "hypothesis": "折内 100% 重选（杜绝折外筛选泄露）后，票税宽表的区分度应稳定落在 OOF AUC 0.75~0.80 区间，且无纯坏切片、无单调性/负系数/VIF/PSI 红线违规，可作为后续诊断与消融的统一评估尺子。",
+      "evalProtocolVersion": 1,
+      "metrics": {
+        "candidate_feature_count": 13,
+        "duplicate_id_time_rows": 0,
+        "fold_count": 5,
+        "in_fold_reselection": 1,
+        "max_feature_psi": 0.0098,
+        "max_vif": 1.4602,
+        "neg_coef_count": 0,
+        "non_monotonic_count": 0,
+        "oof_auc": 0.7836,
+        "oof_ks": 0.4259,
+        "oot_evaluated": 0,
+        "pure_bad_slice_count": 0,
+        "selected_feature_count": 11,
+        "slice_ks_std": 0.0423,
+        "top10_lift": 3.6226,
+        "train_bad": 530,
+        "train_bad_rate": 0.0971,
+        "train_rows": 5460,
+        "train_val_gap": 0.0266,
+        "worst_slice_ks": 0.4022
+      },
+      "artifactPaths": [
+        "scratch/expA.json",
+        "scratch/audit.json",
+        "scratch/oofA.npy"
+      ],
+      "critic": {
+        "verdict": "passed",
+        "checkedAt": "2026-12-01T09:20:52.644Z",
+        "singleVariableOk": true,
+        "leakageOk": true,
+        "guardrailsPassed": 5,
+        "guardrailsTotal": 5,
+        "guardrailFailures": [],
+        "warnings": [],
+        "antiPatternHits": [],
+        "summary": "零泄露 · 全红线通过"
+      },
+      "decision": "archived",
+      "createdAt": "2026-12-01T09:20:52.644Z",
+      "decisionReason": "实验A（13特征候选、折内100%重选）主指标 oof_auc=0.7836、oof_ks=0.4259，train_val_gap=0.0266≤0.05，max_vif=1.4602≤5，max_feature_psi=0.0098<0.10，non_monotonic_count=0、neg_coef_count=0，红线 5/5 通过，Critic 审计 passed，确立为 Champion。实验B显示 ceiling_reached=true（LR_All_WOE5 0.7864 已高于 HGB_d2_Raw 0.7765，总差距 -0.0070），无需再上树模型；实验C精简特征后 oof_auc 下降 0.0029 且 worst_slice_ks 由 0.4022 降至 0.3818，不敌 Champion。"
+    },
+    {
+      "id": "D01",
+      "title": "实验B · 天花板拆解：HGB_d2_Raw→HGB_d1_WOE5→LR_All_WOE5→LR_Sparse（票税宽表非线性增益摸底）",
+      "parentId": "EXP01",
+      "kind": "diagnostic",
+      "changedAxis": "model",
+      "changeSummary": "同一 OOF 折划分下调用 decompose_ceiling 做 4 档上限拆解：HGB_d2_Raw → HGB_d1_WOE5 → LR_All_WOE5 → LR_Sparse（LR_Sparse 复用实验A的 OOF 概率），并生成上限瀑布图。特征、切分、折数与实验A完全一致，仅改变模型族/编码档位以定位差距来源。",
+      "hypothesis": "若票税特征与坏标签之间以近似线性/单调关系为主，则非线性树模型相对 WOE 线性模型的上限增量应接近 0（ceiling_reached=true），差距主要来自特征筛选的稀疏化损失而非模型族。",
+      "evalProtocolVersion": 1,
+      "metrics": {
+        "auc_hgb_d2_raw": 0.7765,
+        "auc_hgb_d1_woe5": 0.7764,
+        "auc_lr_all_woe5": 0.7864,
+        "auc_lr_sparse": 0.7836,
+        "ks_lr_all_woe5": 0.4324,
+        "ks_lr_sparse": 0.4259,
+        "interaction_and_bin_gap": 0.0001,
+        "linearity_gap": -0.01,
+        "selection_loss_gap": 0.0028,
+        "total_gap": -0.007,
+        "ceiling_reached": true,
+        "recommended_action": "stop_ceiling_reached",
+        "oof_auc": 0.7836
+      },
+      "deltaVsParent": {
+        "oof_auc": 0
+      },
+      "artifactPaths": [
+        "scratch/expB.json",
+        "scratch/charts/004_ceiling-waterfall-piaoshui.png",
+        "workspace/charts/ceiling-waterfall-piaoshui.png"
+      ],
+      "critic": {
+        "verdict": "passed",
+        "checkedAt": "2026-12-01T09:20:59.314Z",
+        "singleVariableOk": true,
+        "leakageOk": true,
+        "guardrailsPassed": 0,
+        "guardrailsTotal": 0,
+        "guardrailFailures": [],
+        "warnings": [],
+        "antiPatternHits": [],
+        "summary": "零泄露 · 全红线通过"
+      },
+      "decision": "diagnostic_done",
+      "createdAt": "2026-12-01T09:20:59.314Z"
+    },
+    {
+      "id": "EXP02",
+      "title": "实验C · 特征消融：剔除低IV票税差异率与营收波动特征（13→11特征）",
+      "parentId": "EXP01",
+      "kind": "ablation",
+      "changedAxis": "features",
+      "changeSummary": "从实验A的 13 个候选特征中剔除 2 个（invoice_tax_reporting_gap_12m：IV 最低 0.0674 且缺失 6.9%；revenue_yoy：与 invoice_recent_to_norm 相关 0.523 的波动类特征），保留 11 个特征后重跑完全相同的 5 折折内重选流程；切分、折划分、评估协议、LR 超参均不变，仅改变特征池。paired_cluster_bootstrap（按 customer_id 聚类，1000 次）检验与实验A的 OOF AUC 差值。",
+      "hypothesis": "剔除低 IV 与波动/共线特征后可减少噪声与过拟合，OOF AUC 不显著下降（差值 95% CI 跨零），并带来更小的 Train-Val Gap，从而以更精简的口径支撑领导演示的可解释性。",
+      "evalProtocolVersion": 1,
+      "metrics": {
+        "oof_auc": 0.7807,
+        "oof_ks": 0.4246,
+        "train_val_gap": 0.0237,
+        "top10_lift": 3.6226,
+        "worst_slice_ks": 0.3818,
+        "max_vif": 1.4249,
+        "max_feature_psi": 0.0098,
+        "non_monotonic_count": 0,
+        "neg_coef_count": 0,
+        "in_fold_reselection": 1,
+        "selected_feature_count": 10,
+        "candidate_feature_count": 11,
+        "delta_oof_auc_vs_parent": -0.00287,
+        "delta_worst_slice_ks_vs_parent": -0.0204,
+        "bootstrap_n": 1000
+      },
+      "deltaVsParent": {
+        "oof_auc": -0.0029,
+        "oof_ks": -0.0013,
+        "train_val_gap": -0.0029,
+        "top10_lift": 0,
+        "worst_slice_ks": -0.0204,
+        "max_vif": -0.0353,
+        "max_feature_psi": 0,
+        "non_monotonic_count": 0,
+        "neg_coef_count": 0,
+        "in_fold_reselection": 0,
+        "selected_feature_count": -1,
+        "candidate_feature_count": -2
+      },
+      "bootstrapCi": {
+        "metric": "oof_auc",
+        "delta": -0.00287,
+        "ciLow": -0.00656,
+        "ciHigh": 0.00101,
+        "significant": false
+      },
+      "artifactPaths": [
+        "scratch/expC.json",
+        "scratch/bootCA.json",
+        "scratch/charts/005_experiment-forest-piaoshui.png",
+        "workspace/charts/experiment-forest-piaoshui.png"
+      ],
+      "critic": {
+        "verdict": "passed",
+        "checkedAt": "2026-12-01T09:20:59.318Z",
+        "singleVariableOk": true,
+        "leakageOk": true,
+        "guardrailsPassed": 5,
+        "guardrailsTotal": 5,
+        "guardrailFailures": [],
+        "warnings": [],
+        "antiPatternHits": [],
+        "summary": "零泄露 · 全红线通过"
+      },
+      "decision": "promoted",
+      "createdAt": "2026-12-01T09:20:59.318Z",
+      "decisionReason": "经对比核验晋升为当前 Champion"
+    }
+  ],
+  "beliefs": [
+    {
+      "id": "bel-2e9c7de7",
+      "kind": "verified",
+      "title": "票税贷宽表的模型上限已触及：非线性树模型不优于单调 WOE-LR（Δ≤0.0001）",
+      "detail": "在同一 5 折实体隔离 OOF 划分下做 4 档上限拆解：HGB_d2_Raw 0.7765、HGB_d1_WOE5 0.7764、LR_All_WOE5 0.7864、LR_Sparse 0.7836。interaction_and_bin_gap=+0.0001、linearity_gap=-0.0100、selection_loss_gap=+0.0028、total_gap=-0.0070，ceiling_reached=true（recommended_action=stop_ceiling_reached）。结论：票税宽表与 30DPD 标签的关系以单调/近似线性为主，树模型的非线性与交互并未带来增益，差距主要来自稀疏化筛选（0.0028）而非模型族。因此本轮 Champion 保持单调 WOE-LR，XGBoost 仅作同口径对照与经验卡交付，不作为默认生产模型；同时也意味着继续在模型族上进阶的边际收益很低，后续提升应转向数据（更细的票税流水粒度）与特征构造。",
+      "evidenceRunIds": [
+        "EXP01",
+        "D01"
+      ],
+      "status": "active",
+      "createdAt": "2026-12-01T09:21:11.483Z"
+    },
+    {
+      "id": "bel-79b07ef4",
+      "kind": "verified",
+      "title": "票税口径差异率(invoice_tax_reporting_gap_12m)边际区分度弱，保留靠业务解释性而非统计增益",
+      "detail": "invoice_tax_reporting_gap_12m 的单变量 IV 仅 0.0674（13 个候选中最低），且缺失率 6.9%、Train-Dev 漂移 0.0560。实验中将其与 revenue_yoy（与 invoice_recent_to_norm 相关 0.523）一并剔除后，OOF AUC 0.7836→0.7807（Δ=-0.0029，95% CI [-0.0066, +0.0010] 跨零），worst_slice_ks 0.4022→0.3818。说明该特征对区分度的边际贡献在统计噪声范围内，其入模价值主要在业务解释与演示叙事（票税口径一致性、虚开/低报嫌疑）而非排序能力。后续若要提升其价值，应做口径重构（如按行业/规模标准化、区分连续多月偏离而非 12 个月均值），而不是简单保留原始比率。",
+      "evidenceRunIds": [
+        "EXP01",
+        "EXP02"
+      ],
+      "status": "active",
+      "createdAt": "2026-12-01T09:21:11.487Z"
+    }
+  ],
+  "proposalBatches": [],
+  "updatedAt": "2026-12-01T09:25:45.415Z"
+}

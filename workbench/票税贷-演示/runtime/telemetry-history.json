@@ -1,0 +1,728 @@
+{
+  "schema_version": 1,
+  "exported_at": "2026-12-01T11:01:47.650Z",
+  "runs": [
+    {
+      "id": "16d8e8a7-3f11-4a87-9dd3-5739bc7a99a7",
+      "started_at": 1796116739597,
+      "ended_at": 1796116775314,
+      "model_provider": "deepseek",
+      "model_id": "deepseek-flash",
+      "success": 1
+    },
+    {
+      "id": "5934462a-baf7-4380-b7e3-359feadf4840",
+      "started_at": 1796116779846,
+      "ended_at": 1796116879485,
+      "model_provider": "deepseek",
+      "model_id": "deepseek-flash",
+      "success": 1
+    },
+    {
+      "id": "b591493e-f9fa-4b82-a23b-241cc9d6f9f7",
+      "started_at": 1796116880739,
+      "ended_at": 1796116933109,
+      "model_provider": "deepseek",
+      "model_id": "deepseek-flash",
+      "success": 1
+    },
+    {
+      "id": "92adb87a-4946-4d47-b9e4-801cd58808bf",
+      "started_at": 1796116992103,
+      "ended_at": 1796116993238,
+      "model_provider": "sophon",
+      "model_id": "deepseek",
+      "success": 0
+    },
+    {
+      "id": "9c8134be-5a3b-4e91-84bf-7e7f9a0d3253",
+      "started_at": 1796117030146,
+      "ended_at": 1796117030887,
+      "model_provider": "sophon",
+      "model_id": "deepseek",
+      "success": 0
+    },
+    {
+      "id": "b74f3a92-188d-4588-8659-bcdb63a30e7d",
+      "started_at": 1796117105478,
+      "ended_at": 1796117106577,
+      "model_provider": "sophon",
+      "model_id": "deepseek",
+      "success": 0
+    },
+    {
+      "id": "99d783f6-b8ce-41c2-9dc5-9d052262cc49",
+      "started_at": 1796117108359,
+      "ended_at": 1796117109129,
+      "model_provider": "sophon",
+      "model_id": "deepseek",
+      "success": 0
+    },
+    {
+      "id": "909290c7-26fd-4724-9e6c-4d5170c3abae",
+      "started_at": 1796117151154,
+      "ended_at": 1796117151904,
+      "model_provider": "sophon",
+      "model_id": "deepseek",
+      "success": 0
+    }
+  ],
+  "turns": [
+    {
+      "id": "16d8e8a7-3f11-4a87-9dd3-5739bc7a99a7:turn:0",
+      "run_id": "16d8e8a7-3f11-4a87-9dd3-5739bc7a99a7",
+      "turn_index": 0,
+      "started_at": 1796116739598,
+      "ended_at": 1796116740859
+    },
+    {
+      "id": "16d8e8a7-3f11-4a87-9dd3-5739bc7a99a7:turn:1",
+      "run_id": "16d8e8a7-3f11-4a87-9dd3-5739bc7a99a7",
+      "turn_index": 1,
+      "started_at": 1796116740860,
+      "ended_at": 1796116745323
+    },
+    {
+      "id": "16d8e8a7-3f11-4a87-9dd3-5739bc7a99a7:turn:2",
+      "run_id": "16d8e8a7-3f11-4a87-9dd3-5739bc7a99a7",
+      "turn_index": 2,
+      "started_at": 1796116745324,
+      "ended_at": 1796116749175
+    },
+    {
+      "id": "16d8e8a7-3f11-4a87-9dd3-5739bc7a99a7:turn:3",
+      "run_id": "16d8e8a7-3f11-4a87-9dd3-5739bc7a99a7",
+      "turn_index": 3,
+      "started_at": 1796116749177,
+      "ended_at": 1796116756174
+    },
+    {
+      "id": "16d8e8a7-3f11-4a87-9dd3-5739bc7a99a7:turn:4",
+      "run_id": "16d8e8a7-3f11-4a87-9dd3-5739bc7a99a7",
+      "turn_index": 4,
+      "started_at": 1796116756175,
+      "ended_at": 1796116763561
+    },
+    {
+      "id": "16d8e8a7-3f11-4a87-9dd3-5739bc7a99a7:turn:5",
+      "run_id": "16d8e8a7-3f11-4a87-9dd3-5739bc7a99a7",
+      "turn_index": 5,
+      "started_at": 1796116763562,
+      "ended_at": 1796116768320
+    },
+    {
+      "id": "16d8e8a7-3f11-4a87-9dd3-5739bc7a99a7:turn:6",
+      "run_id": "16d8e8a7-3f11-4a87-9dd3-5739bc7a99a7",
+      "turn_index": 6,
+      "started_at": 1796116768321,
+      "ended_at": 1796116771579
+    },
+    {
+      "id": "16d8e8a7-3f11-4a87-9dd3-5739bc7a99a7:turn:7",
+      "run_id": "16d8e8a7-3f11-4a87-9dd3-5739bc7a99a7",
+      "turn_index": 7,
+      "started_at": 1796116771581,
+      "ended_at": 1796116775312
+    },
+    {
+      "id": "5934462a-baf7-4380-b7e3-359feadf4840:turn:0",
+      "run_id": "5934462a-baf7-4380-b7e3-359feadf4840",
+      "turn_index": 0,
+      "started_at": 1796116779849,
+      "ended_at": 1796116781557
+    },
+    {
+      "id": "5934462a-baf7-4380-b7e3-359feadf4840:turn:1",
+      "run_id": "5934462a-baf7-4380-b7e3-359feadf4840",
+      "turn_index": 1,
+      "started_at": 1796116781558,
+      "ended_at": 1796116784159
+    },
+    {
+      "id": "5934462a-baf7-4380-b7e3-359feadf4840:turn:2",
+      "run_id": "5934462a-baf7-4380-b7e3-359feadf4840",
+      "turn_index": 2,
+      "started_at": 1796116784160,
+      "ended_at": 1796116792629
+    },
+    {
+      "id": "5934462a-baf7-4380-b7e3-359feadf4840:turn:3",
+      "run_id": "5934462a-baf7-4380-b7e3-359feadf4840",
+      "turn_index": 3,
+      "started_at": 1796116792630,
+      "ended_at": 1796116797958
+    },
+    {
+      "id": "5934462a-baf7-4380-b7e3-359feadf4840:turn:4",
+      "run_id": "5934462a-baf7-4380-b7e3-359feadf4840",
+      "turn_index": 4,
+      "started_at": 1796116797959,
+      "ended_at": 1796116807682
+    },
+    {
+      "id": "5934462a-baf7-4380-b7e3-359feadf4840:turn:5",
+      "run_id": "5934462a-baf7-4380-b7e3-359feadf4840",
+      "turn_index": 5,
+      "started_at": 1796116807683,
+      "ended_at": 1796116815322
+    },
+    {
+      "id": "5934462a-baf7-4380-b7e3-359feadf4840:turn:6",
+      "run_id": "5934462a-baf7-4380-b7e3-359feadf4840",
+      "turn_index": 6,
+      "started_at": 1796116815323,
+      "ended_at": 1796116823800
+    },
+    {
+      "id": "5934462a-baf7-4380-b7e3-359feadf4840:turn:7",
+      "run_id": "5934462a-baf7-4380-b7e3-359feadf4840",
+      "turn_index": 7,
+      "started_at": 1796116823801,
+      "ended_at": 1796116826597
+    },
+    {
+      "id": "5934462a-baf7-4380-b7e3-359feadf4840:turn:8",
+      "run_id": "5934462a-baf7-4380-b7e3-359feadf4840",
+      "turn_index": 8,
+      "started_at": 1796116826598,
+      "ended_at": 1796116841404
+    },
+    {
+      "id": "5934462a-baf7-4380-b7e3-359feadf4840:turn:9",
+      "run_id": "5934462a-baf7-4380-b7e3-359feadf4840",
+      "turn_index": 9,
+      "started_at": 1796116841405,
+      "ended_at": 1796116849190
+    },
+    {
+      "id": "5934462a-baf7-4380-b7e3-359feadf4840:turn:10",
+      "run_id": "5934462a-baf7-4380-b7e3-359feadf4840",
+      "turn_index": 10,
+      "started_at": 1796116849192,
+      "ended_at": 1796116852646
+    },
+    {
+      "id": "5934462a-baf7-4380-b7e3-359feadf4840:turn:11",
+      "run_id": "5934462a-baf7-4380-b7e3-359feadf4840",
+      "turn_index": 11,
+      "started_at": 1796116852647,
+      "ended_at": 1796116859320
+    },
+    {
+      "id": "5934462a-baf7-4380-b7e3-359feadf4840:turn:12",
+      "run_id": "5934462a-baf7-4380-b7e3-359feadf4840",
+      "turn_index": 12,
+      "started_at": 1796116859322,
+      "ended_at": 1796116861539
+    },
+    {
+      "id": "5934462a-baf7-4380-b7e3-359feadf4840:turn:13",
+      "run_id": "5934462a-baf7-4380-b7e3-359feadf4840",
+      "turn_index": 13,
+      "started_at": 1796116861540,
+      "ended_at": 1796116865305
+    },
+    {
+      "id": "5934462a-baf7-4380-b7e3-359feadf4840:turn:14",
+      "run_id": "5934462a-baf7-4380-b7e3-359feadf4840",
+      "turn_index": 14,
+      "started_at": 1796116865307,
+      "ended_at": 1796116871490
+    },
+    {
+      "id": "5934462a-baf7-4380-b7e3-359feadf4840:turn:15",
+      "run_id": "5934462a-baf7-4380-b7e3-359feadf4840",
+      "turn_index": 15,
+      "started_at": 1796116871491,
+      "ended_at": 1796116875385
+    },
+    {
+      "id": "5934462a-baf7-4380-b7e3-359feadf4840:turn:16",
+      "run_id": "5934462a-baf7-4380-b7e3-359feadf4840",
+      "turn_index": 16,
+      "started_at": 1796116875386,
+      "ended_at": 1796116879484
+    },
+    {
+      "id": "b591493e-f9fa-4b82-a23b-241cc9d6f9f7:turn:0",
+      "run_id": "b591493e-f9fa-4b82-a23b-241cc9d6f9f7",
+      "turn_index": 0,
+      "started_at": 1796116880741,
+      "ended_at": 1796116882407
+    },
+    {
+      "id": "b591493e-f9fa-4b82-a23b-241cc9d6f9f7:turn:1",
+      "run_id": "b591493e-f9fa-4b82-a23b-241cc9d6f9f7",
+      "turn_index": 1,
+      "started_at": 1796116882408,
+      "ended_at": 1796116884774
+    },
+    {
+      "id": "b591493e-f9fa-4b82-a23b-241cc9d6f9f7:turn:2",
+      "run_id": "b591493e-f9fa-4b82-a23b-241cc9d6f9f7",
+      "turn_index": 2,
+      "started_at": 1796116884775,
+      "ended_at": 1796116889539
+    },
+    {
+      "id": "b591493e-f9fa-4b82-a23b-241cc9d6f9f7:turn:3",
+      "run_id": "b591493e-f9fa-4b82-a23b-241cc9d6f9f7",
+      "turn_index": 3,
+      "started_at": 1796116889541,
+      "ended_at": 1796116892726
+    },
+    {
+      "id": "b591493e-f9fa-4b82-a23b-241cc9d6f9f7:turn:4",
+      "run_id": "b591493e-f9fa-4b82-a23b-241cc9d6f9f7",
+      "turn_index": 4,
+      "started_at": 1796116892728,
+      "ended_at": 1796116895189
+    },
+    {
+      "id": "b591493e-f9fa-4b82-a23b-241cc9d6f9f7:turn:5",
+      "run_id": "b591493e-f9fa-4b82-a23b-241cc9d6f9f7",
+      "turn_index": 5,
+      "started_at": 1796116895191,
+      "ended_at": 1796116898295
+    },
+    {
+      "id": "b591493e-f9fa-4b82-a23b-241cc9d6f9f7:turn:6",
+      "run_id": "b591493e-f9fa-4b82-a23b-241cc9d6f9f7",
+      "turn_index": 6,
+      "started_at": 1796116898297,
+      "ended_at": 1796116901906
+    },
+    {
+      "id": "b591493e-f9fa-4b82-a23b-241cc9d6f9f7:turn:7",
+      "run_id": "b591493e-f9fa-4b82-a23b-241cc9d6f9f7",
+      "turn_index": 7,
+      "started_at": 1796116901908,
+      "ended_at": 1796116904851
+    },
+    {
+      "id": "b591493e-f9fa-4b82-a23b-241cc9d6f9f7:turn:8",
+      "run_id": "b591493e-f9fa-4b82-a23b-241cc9d6f9f7",
+      "turn_index": 8,
+      "started_at": 1796116904853,
+      "ended_at": 1796116909878
+    },
+    {
+      "id": "b591493e-f9fa-4b82-a23b-241cc9d6f9f7:turn:9",
+      "run_id": "b591493e-f9fa-4b82-a23b-241cc9d6f9f7",
+      "turn_index": 9,
+      "started_at": 1796116909879,
+      "ended_at": 1796116911776
+    },
+    {
+      "id": "b591493e-f9fa-4b82-a23b-241cc9d6f9f7:turn:10",
+      "run_id": "b591493e-f9fa-4b82-a23b-241cc9d6f9f7",
+      "turn_index": 10,
+      "started_at": 1796116911778,
+      "ended_at": 1796116925942
+    },
+    {
+      "id": "b591493e-f9fa-4b82-a23b-241cc9d6f9f7:turn:11",
+      "run_id": "b591493e-f9fa-4b82-a23b-241cc9d6f9f7",
+      "turn_index": 11,
+      "started_at": 1796116925943,
+      "ended_at": 1796116933107
+    },
+    {
+      "id": "92adb87a-4946-4d47-b9e4-801cd58808bf:turn:0",
+      "run_id": "92adb87a-4946-4d47-b9e4-801cd58808bf",
+      "turn_index": 0,
+      "started_at": 1796116992105,
+      "ended_at": 1796116993237
+    },
+    {
+      "id": "9c8134be-5a3b-4e91-84bf-7e7f9a0d3253:turn:0",
+      "run_id": "9c8134be-5a3b-4e91-84bf-7e7f9a0d3253",
+      "turn_index": 0,
+      "started_at": 1796117030147,
+      "ended_at": 1796117030885
+    },
+    {
+      "id": "b74f3a92-188d-4588-8659-bcdb63a30e7d:turn:0",
+      "run_id": "b74f3a92-188d-4588-8659-bcdb63a30e7d",
+      "turn_index": 0,
+      "started_at": 1796117105483,
+      "ended_at": 1796117106575
+    },
+    {
+      "id": "99d783f6-b8ce-41c2-9dc5-9d052262cc49:turn:0",
+      "run_id": "99d783f6-b8ce-41c2-9dc5-9d052262cc49",
+      "turn_index": 0,
+      "started_at": 1796117108360,
+      "ended_at": 1796117109127
+    },
+    {
+      "id": "909290c7-26fd-4724-9e6c-4d5170c3abae:turn:0",
+      "run_id": "909290c7-26fd-4724-9e6c-4d5170c3abae",
+      "turn_index": 0,
+      "started_at": 1796117151157,
+      "ended_at": 1796117151902
+    }
+  ],
+  "tool_calls": [
+    {
+      "tool_call_id": "call_00_ET_IAcBvvOCwHI7C4gva4w58191",
+      "run_id": "16d8e8a7-3f11-4a87-9dd3-5739bc7a99a7",
+      "turn_id": "16d8e8a7-3f11-4a87-9dd3-5739bc7a99a7:turn:0",
+      "tool_name": "dev_read",
+      "started_at": 1796116740855,
+      "ended_at": 1796116740857,
+      "is_error": 0
+    },
+    {
+      "tool_call_id": "call_00_BllpgzHzEBOG90b7drUF7915",
+      "run_id": "16d8e8a7-3f11-4a87-9dd3-5739bc7a99a7",
+      "turn_id": "16d8e8a7-3f11-4a87-9dd3-5739bc7a99a7:turn:1",
+      "tool_name": "python_exec",
+      "started_at": 1796116744528,
+      "ended_at": 1796116745321,
+      "is_error": 0
+    },
+    {
+      "tool_call_id": "call_00_2HNSzxFdbTjAhFEqdt0J0978",
+      "run_id": "16d8e8a7-3f11-4a87-9dd3-5739bc7a99a7",
+      "turn_id": "16d8e8a7-3f11-4a87-9dd3-5739bc7a99a7:turn:2",
+      "tool_name": "python_exec",
+      "started_at": 1796116749099,
+      "ended_at": 1796116749174,
+      "is_error": 0
+    },
+    {
+      "tool_call_id": "call_00_g6PSZeXfHcwB8bFuo0s34200",
+      "run_id": "16d8e8a7-3f11-4a87-9dd3-5739bc7a99a7",
+      "turn_id": "16d8e8a7-3f11-4a87-9dd3-5739bc7a99a7:turn:3",
+      "tool_name": "python_exec",
+      "started_at": 1796116755952,
+      "ended_at": 1796116756172,
+      "is_error": 0
+    },
+    {
+      "tool_call_id": "call_00_6optYK0rECSbdI8F3COX1087",
+      "run_id": "16d8e8a7-3f11-4a87-9dd3-5739bc7a99a7",
+      "turn_id": "16d8e8a7-3f11-4a87-9dd3-5739bc7a99a7:turn:4",
+      "tool_name": "python_exec",
+      "started_at": 1796116763527,
+      "ended_at": 1796116763560,
+      "is_error": 0
+    },
+    {
+      "tool_call_id": "call_00_ET_eML71QDQOKzxSMYegK9D8426",
+      "run_id": "16d8e8a7-3f11-4a87-9dd3-5739bc7a99a7",
+      "turn_id": "16d8e8a7-3f11-4a87-9dd3-5739bc7a99a7:turn:5",
+      "tool_name": "python_exec",
+      "started_at": 1796116767051,
+      "ended_at": 1796116768319,
+      "is_error": 0
+    },
+    {
+      "tool_call_id": "call_00_NtkH2oupalibvNeVeZz57785",
+      "run_id": "16d8e8a7-3f11-4a87-9dd3-5739bc7a99a7",
+      "turn_id": "16d8e8a7-3f11-4a87-9dd3-5739bc7a99a7:turn:6",
+      "tool_name": "search_vknow",
+      "started_at": 1796116771460,
+      "ended_at": 1796116771577,
+      "is_error": 0
+    },
+    {
+      "tool_call_id": "call_00_ET_VeSygpFXMOWEiK7mJsVE8465",
+      "run_id": "16d8e8a7-3f11-4a87-9dd3-5739bc7a99a7",
+      "turn_id": "16d8e8a7-3f11-4a87-9dd3-5739bc7a99a7:turn:7",
+      "tool_name": "deliver_scorecard_baseline",
+      "started_at": 1796116774183,
+      "ended_at": 1796116775311,
+      "is_error": 0
+    },
+    {
+      "tool_call_id": "call_00_wGHx0L4xdHdENCLsH08y2430",
+      "run_id": "5934462a-baf7-4380-b7e3-359feadf4840",
+      "turn_id": "5934462a-baf7-4380-b7e3-359feadf4840:turn:0",
+      "tool_name": "research_state_read",
+      "started_at": 1796116781550,
+      "ended_at": 1796116781552,
+      "is_error": 0
+    },
+    {
+      "tool_call_id": "call_01_eDL5XfSbP7DT60Z4GUKP6535",
+      "run_id": "5934462a-baf7-4380-b7e3-359feadf4840",
+      "turn_id": "5934462a-baf7-4380-b7e3-359feadf4840:turn:0",
+      "tool_name": "dev_read",
+      "started_at": 1796116781554,
+      "ended_at": 1796116781556,
+      "is_error": 0
+    },
+    {
+      "tool_call_id": "call_00_UdBUWK01AnIgMrHkBGj02778",
+      "run_id": "5934462a-baf7-4380-b7e3-359feadf4840",
+      "turn_id": "5934462a-baf7-4380-b7e3-359feadf4840:turn:1",
+      "tool_name": "python_exec",
+      "started_at": 1796116784115,
+      "ended_at": 1796116784157,
+      "is_error": 0
+    },
+    {
+      "tool_call_id": "call_00_edh5xjf5xKNTrvvb3T3Q5892",
+      "run_id": "5934462a-baf7-4380-b7e3-359feadf4840",
+      "turn_id": "5934462a-baf7-4380-b7e3-359feadf4840:turn:2",
+      "tool_name": "python_exec",
+      "started_at": 1796116792612,
+      "ended_at": 1796116792627,
+      "is_error": 0
+    },
+    {
+      "tool_call_id": "call_00_0ihLSdxVzRzNR477qxGp5180",
+      "run_id": "5934462a-baf7-4380-b7e3-359feadf4840",
+      "turn_id": "5934462a-baf7-4380-b7e3-359feadf4840:turn:3",
+      "tool_name": "python_exec",
+      "started_at": 1796116796597,
+      "ended_at": 1796116797956,
+      "is_error": 0
+    },
+    {
+      "tool_call_id": "call_00_QVlS5YHJ3kSKM3vejoUb5794",
+      "run_id": "5934462a-baf7-4380-b7e3-359feadf4840",
+      "turn_id": "5934462a-baf7-4380-b7e3-359feadf4840:turn:4",
+      "tool_name": "python_exec",
+      "started_at": 1796116805587,
+      "ended_at": 1796116807681,
+      "is_error": 1
+    },
+    {
+      "tool_call_id": "call_00_YnsSrhNQX8e7gJNrLaEU9965",
+      "run_id": "5934462a-baf7-4380-b7e3-359feadf4840",
+      "turn_id": "5934462a-baf7-4380-b7e3-359feadf4840:turn:5",
+      "tool_name": "python_exec",
+      "started_at": 1796116811914,
+      "ended_at": 1796116815321,
+      "is_error": 1
+    },
+    {
+      "tool_call_id": "call_00_GVvfuqs2mgmElzcu4rSG4816",
+      "run_id": "5934462a-baf7-4380-b7e3-359feadf4840",
+      "turn_id": "5934462a-baf7-4380-b7e3-359feadf4840:turn:6",
+      "tool_name": "python_exec",
+      "started_at": 1796116820217,
+      "ended_at": 1796116823798,
+      "is_error": 0
+    },
+    {
+      "tool_call_id": "call_00_TYBBTji3XRy5JADwf7Ht7213",
+      "run_id": "5934462a-baf7-4380-b7e3-359feadf4840",
+      "turn_id": "5934462a-baf7-4380-b7e3-359feadf4840:turn:7",
+      "tool_name": "python_exec",
+      "started_at": 1796116826583,
+      "ended_at": 1796116826595,
+      "is_error": 0
+    },
+    {
+      "tool_call_id": "call_00_ZDOHYAx6zR1CJORFxdja8566",
+      "run_id": "5934462a-baf7-4380-b7e3-359feadf4840",
+      "turn_id": "5934462a-baf7-4380-b7e3-359feadf4840:turn:8",
+      "tool_name": "python_exec",
+      "started_at": 1796116836102,
+      "ended_at": 1796116841401,
+      "is_error": 0
+    },
+    {
+      "tool_call_id": "call_00_YifxtUvijfAHRuVMLSNg7195",
+      "run_id": "5934462a-baf7-4380-b7e3-359feadf4840",
+      "turn_id": "5934462a-baf7-4380-b7e3-359feadf4840:turn:9",
+      "tool_name": "research_record_experiment",
+      "started_at": 1796116849186,
+      "ended_at": 1796116849189,
+      "is_error": 1
+    },
+    {
+      "tool_call_id": "call_00_ET_AldUevysAWTxmMRRyFaN1294",
+      "run_id": "5934462a-baf7-4380-b7e3-359feadf4840",
+      "turn_id": "5934462a-baf7-4380-b7e3-359feadf4840:turn:10",
+      "tool_name": "research_record_experiment",
+      "started_at": 1796116852642,
+      "ended_at": 1796116852645,
+      "is_error": 0
+    },
+    {
+      "tool_call_id": "call_00_WIM7qfMpo3a7764CkM1Z4716",
+      "run_id": "5934462a-baf7-4380-b7e3-359feadf4840",
+      "turn_id": "5934462a-baf7-4380-b7e3-359feadf4840:turn:11",
+      "tool_name": "research_record_experiment",
+      "started_at": 1796116859312,
+      "ended_at": 1796116859315,
+      "is_error": 0
+    },
+    {
+      "tool_call_id": "call_01_StZiMC13bo37vSGUGDAu6770",
+      "run_id": "5934462a-baf7-4380-b7e3-359feadf4840",
+      "turn_id": "5934462a-baf7-4380-b7e3-359feadf4840:turn:11",
+      "tool_name": "research_record_experiment",
+      "started_at": 1796116859316,
+      "ended_at": 1796116859319,
+      "is_error": 0
+    },
+    {
+      "tool_call_id": "call_00_mA0bWM0mXCpTdDpdzmvf9948",
+      "run_id": "5934462a-baf7-4380-b7e3-359feadf4840",
+      "turn_id": "5934462a-baf7-4380-b7e3-359feadf4840:turn:12",
+      "tool_name": "python_exec",
+      "started_at": 1796116861531,
+      "ended_at": 1796116861538,
+      "is_error": 0
+    },
+    {
+      "tool_call_id": "call_00_ET_AWtb9Mp95DMYwTzSMkXI4944",
+      "run_id": "5934462a-baf7-4380-b7e3-359feadf4840",
+      "turn_id": "5934462a-baf7-4380-b7e3-359feadf4840:turn:13",
+      "tool_name": "research_update_state",
+      "started_at": 1796116865294,
+      "ended_at": 1796116865298,
+      "is_error": 0
+    },
+    {
+      "tool_call_id": "call_01_ET_pPmAXvgJC6kToTBWnXyn1232",
+      "run_id": "5934462a-baf7-4380-b7e3-359feadf4840",
+      "turn_id": "5934462a-baf7-4380-b7e3-359feadf4840:turn:13",
+      "tool_name": "research_update_state",
+      "started_at": 1796116865299,
+      "ended_at": 1796116865304,
+      "is_error": 0
+    },
+    {
+      "tool_call_id": "call_00_XzoRxfHSkqNNEABh7GQH5051",
+      "run_id": "5934462a-baf7-4380-b7e3-359feadf4840",
+      "turn_id": "5934462a-baf7-4380-b7e3-359feadf4840:turn:14",
+      "tool_name": "research_update_state",
+      "started_at": 1796116871482,
+      "ended_at": 1796116871484,
+      "is_error": 0
+    },
+    {
+      "tool_call_id": "call_01_l3DllWlOLf1xGIBw1Zty2958",
+      "run_id": "5934462a-baf7-4380-b7e3-359feadf4840",
+      "turn_id": "5934462a-baf7-4380-b7e3-359feadf4840:turn:14",
+      "tool_name": "research_update_state",
+      "started_at": 1796116871486,
+      "ended_at": 1796116871488,
+      "is_error": 0
+    },
+    {
+      "tool_call_id": "call_00_zMfXK1mmKa1mTdbXf1Bg0782",
+      "run_id": "5934462a-baf7-4380-b7e3-359feadf4840",
+      "turn_id": "5934462a-baf7-4380-b7e3-359feadf4840:turn:15",
+      "tool_name": "python_exec",
+      "started_at": 1796116875281,
+      "ended_at": 1796116875383,
+      "is_error": 0
+    },
+    {
+      "tool_call_id": "call_00_ET_nEape9uugEXxRqRxKmSS4232",
+      "run_id": "5934462a-baf7-4380-b7e3-359feadf4840",
+      "turn_id": "5934462a-baf7-4380-b7e3-359feadf4840:turn:16",
+      "tool_name": "deliver_xgboost_baseline",
+      "started_at": 1796116878973,
+      "ended_at": 1796116879482,
+      "is_error": 0
+    },
+    {
+      "tool_call_id": "call_00_FZdUt6iYkHDeRMNeEpis2513",
+      "run_id": "b591493e-f9fa-4b82-a23b-241cc9d6f9f7",
+      "turn_id": "b591493e-f9fa-4b82-a23b-241cc9d6f9f7:turn:0",
+      "tool_name": "research_update_state",
+      "started_at": 1796116882402,
+      "ended_at": 1796116882405,
+      "is_error": 0
+    },
+    {
+      "tool_call_id": "call_00_ET_VMK8Y07y1wOlOcHRTGre7317",
+      "run_id": "b591493e-f9fa-4b82-a23b-241cc9d6f9f7",
+      "turn_id": "b591493e-f9fa-4b82-a23b-241cc9d6f9f7:turn:1",
+      "tool_name": "python_exec",
+      "started_at": 1796116884607,
+      "ended_at": 1796116884772,
+      "is_error": 0
+    },
+    {
+      "tool_call_id": "call_00_ET_GUvSQVioQKM8Psn3FhlW4763",
+      "run_id": "b591493e-f9fa-4b82-a23b-241cc9d6f9f7",
+      "turn_id": "b591493e-f9fa-4b82-a23b-241cc9d6f9f7:turn:2",
+      "tool_name": "python_exec",
+      "started_at": 1796116886939,
+      "ended_at": 1796116889530,
+      "is_error": 0
+    },
+    {
+      "tool_call_id": "call_00_WFZgR39ssbcW2PGTQ2BD4601",
+      "run_id": "b591493e-f9fa-4b82-a23b-241cc9d6f9f7",
+      "turn_id": "b591493e-f9fa-4b82-a23b-241cc9d6f9f7:turn:3",
+      "tool_name": "python_exec",
+      "started_at": 1796116892279,
+      "ended_at": 1796116892724,
+      "is_error": 1
+    },
+    {
+      "tool_call_id": "call_00_Neu70MJqochmSnIbPGYe5771",
+      "run_id": "b591493e-f9fa-4b82-a23b-241cc9d6f9f7",
+      "turn_id": "b591493e-f9fa-4b82-a23b-241cc9d6f9f7:turn:4",
+      "tool_name": "python_exec",
+      "started_at": 1796116895179,
+      "ended_at": 1796116895188,
+      "is_error": 0
+    },
+    {
+      "tool_call_id": "call_00_ET_Y5HkYzG8T34YlTjCQNKP2295",
+      "run_id": "b591493e-f9fa-4b82-a23b-241cc9d6f9f7",
+      "turn_id": "b591493e-f9fa-4b82-a23b-241cc9d6f9f7:turn:5",
+      "tool_name": "python_exec",
+      "started_at": 1796116898254,
+      "ended_at": 1796116898293,
+      "is_error": 0
+    },
+    {
+      "tool_call_id": "call_00_trff9MuHkXECLa73ldL15707",
+      "run_id": "b591493e-f9fa-4b82-a23b-241cc9d6f9f7",
+      "turn_id": "b591493e-f9fa-4b82-a23b-241cc9d6f9f7:turn:6",
+      "tool_name": "python_exec",
+      "started_at": 1796116901754,
+      "ended_at": 1796116901903,
+      "is_error": 1
+    },
+    {
+      "tool_call_id": "call_00_ET_2oSkRsJcPNhhwxtJnegz9422",
+      "run_id": "b591493e-f9fa-4b82-a23b-241cc9d6f9f7",
+      "turn_id": "b591493e-f9fa-4b82-a23b-241cc9d6f9f7:turn:7",
+      "tool_name": "python_exec",
+      "started_at": 1796116904833,
+      "ended_at": 1796116904849,
+      "is_error": 0
+    },
+    {
+      "tool_call_id": "call_00_mHZ7OvsAkRbYXWbxddxa0307",
+      "run_id": "b591493e-f9fa-4b82-a23b-241cc9d6f9f7",
+      "turn_id": "b591493e-f9fa-4b82-a23b-241cc9d6f9f7:turn:8",
+      "tool_name": "python_exec",
+      "started_at": 1796116909742,
+      "ended_at": 1796116909877,
+      "is_error": 0
+    },
+    {
+      "tool_call_id": "call_00_ET_PKIjcXh2D9cw7XSbfDqg7815",
+      "run_id": "b591493e-f9fa-4b82-a23b-241cc9d6f9f7",
+      "turn_id": "b591493e-f9fa-4b82-a23b-241cc9d6f9f7:turn:9",
+      "tool_name": "research_update_state",
+      "started_at": 1796116911771,
+      "ended_at": 1796116911775,
+      "is_error": 0
+    },
+    {
+      "tool_call_id": "call_00_2jGQqNDQ3c6b1KI3n3IC1479",
+      "run_id": "b591493e-f9fa-4b82-a23b-241cc9d6f9f7",
+      "turn_id": "b591493e-f9fa-4b82-a23b-241cc9d6f9f7:turn:10",
+      "tool_name": "dev_write",
+      "started_at": 1796116925939,
+      "ended_at": 1796116925941,
+      "is_error": 0
+    }
+  ]
+}

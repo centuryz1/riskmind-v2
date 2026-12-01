@@ -1,0 +1,318 @@
+{
+  "active": "9afd660f849a46cda313ce16ccc4d181",
+  "schema": 1,
+  "versions": {
+    "9afd660f849a46cda313ce16ccc4d181": {
+      "baseline": {
+        "attempts": 1,
+        "baseline_sha256": null,
+        "features": [
+          "tax_credit_grade",
+          "invoice_tax_reporting_gap_12m",
+          "red_invoice_amount_share_12m",
+          "late_tax_payments_12m",
+          "months_with_invoices_12m",
+          "invoice_recent_to_norm",
+          "invoice_collection_match_share",
+          "operating_cash_margin_12m",
+          "liability_to_asset_ratio",
+          "net_invoice_sales_12m",
+          "revenue_yoy",
+          "credit_inquiry_count_3m",
+          "credit_dpd30_count_12m"
+        ],
+        "model_sha256": "864bb2c84460aa4a5845f8265ff62bdd8fab1c8aa2fc98696e299dde5b43f4bd",
+        "params": {
+          "colsample_bytree": 0.9,
+          "learning_rate": 0.08,
+          "max_depth": 3,
+          "min_child_weight": 1.0,
+          "n_estimators": 80,
+          "random_state": 42,
+          "reg_lambda": 1.0,
+          "subsample": 0.9
+        },
+        "path": "workspace/xgboost/models/9afd660f849a46cda313ce16ccc4d181/14f8cb38be2687230d32f9ead194b0a51a3bf68cfa1161235d3e5e99e50de44a",
+        "question": null
+      },
+      "budget": 1,
+      "changed_fields": [],
+      "comparisons": [],
+      "inputs": {
+        "inputs/dataset.csv": "cf8d741b2d26782c4d602fda81bc24a7c6a4c716fc0ce35d13e717762186df6f",
+        "inputs/dictionary.csv": "694de0656001426d06946a5c9c4fb82c42a4fad64b9c4d51f7f0e342709c1212"
+      },
+      "oot_evaluation": {
+        "evaluated_at": "2026-12-01T09:21:32.514021+00:00",
+        "input_sha256": "43ae6ffda0b5dce77b9c595738722522de528ebddb5d7ad64d5064bdfce242de",
+        "metrics": {
+          "auc": 0.7853995691315333,
+          "bad_rate": 0.13375350140056022,
+          "ks": 0.4318292440332336,
+          "rows": 1428
+        },
+        "model_sha256": "864bb2c84460aa4a5845f8265ff62bdd8fab1c8aa2fc98696e299dde5b43f4bd",
+        "oot_path": "workspace/splits/oot.csv",
+        "prediction_path": "workspace/xgboost/models/9afd660f849a46cda313ce16ccc4d181/14f8cb38be2687230d32f9ead194b0a51a3bf68cfa1161235d3e5e99e50de44a/eval/43ae6ffda0b5dce7/predictions.csv",
+        "prediction_sha256": "ee34e4505ab6cde7f72d5e5fbdb104bfe99b777bc37aeff36cec6a76a47a4bb4",
+        "psi": {
+          "actual_rows": 1428,
+          "bins": [
+            {
+              "actual_count": 89,
+              "actual_rate": 0.062324929971988796,
+              "expected_count": 152,
+              "expected_rate": 0.10052910052910052,
+              "high": 0.012991632,
+              "label": "[0.002499, 0.01299)",
+              "low": 0.002498669,
+              "psi": 0.01826486904774558
+            },
+            {
+              "actual_count": 139,
+              "actual_rate": 0.09733893557422969,
+              "expected_count": 151,
+              "expected_rate": 0.09986772486772487,
+              "high": 0.0234707664,
+              "label": "[0.01299, 0.02347)",
+              "low": 0.012991632,
+              "psi": 6.485709772325162e-05
+            },
+            {
+              "actual_count": 119,
+              "actual_rate": 0.08333333333333333,
+              "expected_count": 151,
+              "expected_rate": 0.09986772486772487,
+              "high": 0.03265387480000002,
+              "label": "[0.02347, 0.03265)",
+              "low": 0.0234707664,
+              "psi": 0.0029926906392765623
+            },
+            {
+              "actual_count": 126,
+              "actual_rate": 0.08823529411764706,
+              "expected_count": 151,
+              "expected_rate": 0.09986772486772487,
+              "high": 0.044153904,
+              "label": "[0.03265, 0.04415)",
+              "low": 0.03265387480000002,
+              "psi": 0.0014405545942664869
+            },
+            {
+              "actual_count": 116,
+              "actual_rate": 0.08123249299719888,
+              "expected_count": 151,
+              "expected_rate": 0.09986772486772487,
+              "high": 0.056281714,
+              "label": "[0.04415, 0.05628)",
+              "low": 0.044153904,
+              "psi": 0.003848757394376932
+            },
+            {
+              "actual_count": 136,
+              "actual_rate": 0.09523809523809523,
+              "expected_count": 151,
+              "expected_rate": 0.09986772486772487,
+              "high": 0.072788796,
+              "label": "[0.05628, 0.07279)",
+              "low": 0.056281714,
+              "psi": 0.00021975248721723979
+            },
+            {
+              "actual_count": 161,
+              "actual_rate": 0.11274509803921569,
+              "expected_count": 151,
+              "expected_rate": 0.09986772486772487,
+              "high": 0.099078466,
+              "label": "[0.07279, 0.09908)",
+              "low": 0.072788796,
+              "psi": 0.0015618057035924487
+            },
+            {
+              "actual_count": 191,
+              "actual_rate": 0.13375350140056022,
+              "expected_count": 151,
+              "expected_rate": 0.09986772486772487,
+              "high": 0.143527062,
+              "label": "[0.09908, 0.1435)",
+              "low": 0.099078466,
+              "psi": 0.00989979755747785
+            },
+            {
+              "actual_count": 128,
+              "actual_rate": 0.0896358543417367,
+              "expected_count": 151,
+              "expected_rate": 0.09986772486772487,
+              "high": 0.22181323500000014,
+              "label": "[0.1435, 0.2218)",
+              "low": 0.143527062,
+              "psi": 0.0011059747444584229
+            },
+            {
+              "actual_count": 223,
+              "actual_rate": 0.1561624649859944,
+              "expected_count": 152,
+              "expected_rate": 0.10052910052910052,
+              "high": 0.92786944,
+              "label": "[0.2218, 0.9279]",
+              "low": 0.22181323500000014,
+              "psi": 0.024503696707474373
+            }
+          ],
+          "expected_rows": 1512,
+          "psi": 0.06390275597360914
+        },
+        "receipt_path": "workspace/xgboost/models/9afd660f849a46cda313ce16ccc4d181/14f8cb38be2687230d32f9ead194b0a51a3bf68cfa1161235d3e5e99e50de44a/eval/43ae6ffda0b5dce7/receipt.json",
+        "reused": false,
+        "score_bands": [
+          {
+            "bad_count": 2,
+            "bad_rate": 0.013986013986013986,
+            "band": "[0.00, 0.02)",
+            "count": 143,
+            "cumulative_bad_rate": 0.013986013986013986,
+            "high": 0.017058014200000002,
+            "lift": 0.10456559147658624,
+            "low": 0.002498669
+          },
+          {
+            "bad_count": 1,
+            "bad_rate": 0.006993006993006993,
+            "band": "[0.02, 0.03)",
+            "count": 143,
+            "cumulative_bad_rate": 0.01048951048951049,
+            "high": 0.028507999600000004,
+            "lift": 0.05228279573829312,
+            "low": 0.017058014200000002
+          },
+          {
+            "bad_count": 7,
+            "bad_rate": 0.04895104895104895,
+            "band": "[0.03, 0.04)",
+            "count": 143,
+            "cumulative_bad_rate": 0.023310023310023312,
+            "high": 0.039825680700000005,
+            "lift": 0.3659795701680519,
+            "low": 0.028507999600000004
+          },
+          {
+            "bad_count": 9,
+            "bad_rate": 0.06338028169014084,
+            "band": "[0.04, 0.06)",
+            "count": 142,
+            "cumulative_bad_rate": 0.03327495621716287,
+            "high": 0.05519298560000001,
+            "lift": 0.4738588599660792,
+            "low": 0.039825680700000005
+          },
+          {
+            "bad_count": 12,
+            "bad_rate": 0.08391608391608392,
+            "band": "[0.06, 0.07)",
+            "count": 143,
+            "cumulative_bad_rate": 0.04341736694677871,
+            "high": 0.071070568,
+            "lift": 0.6273935488595175,
+            "low": 0.05519298560000001
+          },
+          {
+            "bad_count": 19,
+            "bad_rate": 0.13286713286713286,
+            "band": "[0.07, 0.09)",
+            "count": 143,
+            "cumulative_bad_rate": 0.058343057176196034,
+            "high": 0.09313461900000002,
+            "lift": 0.9933731190275693,
+            "low": 0.071070568
+          },
+          {
+            "bad_count": 14,
+            "bad_rate": 0.09859154929577464,
+            "band": "[0.09, 0.12)",
+            "count": 142,
+            "cumulative_bad_rate": 0.06406406406406406,
+            "high": 0.1226602044,
+            "lift": 0.7371137821694566,
+            "low": 0.09313461900000002
+          },
+          {
+            "bad_count": 27,
+            "bad_rate": 0.1888111888111888,
+            "band": "[0.12, 0.18)",
+            "count": 143,
+            "cumulative_bad_rate": 0.0796847635726795,
+            "high": 0.18114389000000003,
+            "lift": 1.411635484933914,
+            "low": 0.1226602044
+          },
+          {
+            "bad_count": 38,
+            "bad_rate": 0.26573426573426573,
+            "band": "[0.18, 0.30)",
+            "count": 143,
+            "cumulative_bad_rate": 0.10038910505836576,
+            "high": 0.30120227799999993,
+            "lift": 1.9867462380551386,
+            "low": 0.18114389000000003
+          },
+          {
+            "bad_count": 62,
+            "bad_rate": 0.43356643356643354,
+            "band": "[0.30, 0.93]",
+            "count": 143,
+            "cumulative_bad_rate": 0.13375350140056022,
+            "high": 0.92786944,
+            "lift": 3.2415333357741734,
+            "low": 0.30120227799999993
+          }
+        ],
+        "target": "bad_30dpd_180d",
+        "window": "2026-01-01 至 2026-05-31"
+      },
+      "previous_revision": null,
+      "splits": {
+        "train": {
+          "path": "workspace/splits/train.csv",
+          "sha256": "6b11a75214a754ae6267e882c18646471dad8a79e55c653eb8efc78558bf812c"
+        },
+        "validation": {
+          "path": "workspace/splits/dev.csv",
+          "sha256": "fa2095a49be2c3d7feabd0bb627bf463b0272a6874790b7408179d490e5cfae3"
+        }
+      },
+      "terms": {
+        "excluded_features": [
+          "customer_id",
+          "application_date",
+          "bad_30dpd_180d"
+        ],
+        "id_column": "customer_id",
+        "label_definition": "1=放款后第1–180个自然日内至少一次达到逾期30天；0=完整表现期内从未达到（观察截止2026-11-30，全量标签成熟）",
+        "performance_window": "放款后180天",
+        "prediction_time": "申请日（application_date）快照特征",
+        "sample_unit": "一笔已放款企业申请（customer_id 唯一主体编号）",
+        "sources": {
+          "dictionary": "inputs/dictionary.csv 字段字典",
+          "label": "用户确认的业务口径（本轮委托，bad_30dpd_180d）",
+          "split": "用户确认的时间切分边界（含首尾）"
+        },
+        "split_rule": "按application_date切分：Train 2023-01-01~2024-06-30，Dev 2025-01-01~2025-06-30，OOT 2026-01-01~2026-05-31（本轮锁定不评估）",
+        "target": "bad_30dpd_180d",
+        "time_column": "application_date"
+      },
+      "verification": {
+        "metrics": {
+          "auc": 0.772096740075681,
+          "bad_rate": 0.10383597883597884,
+          "ks": 0.40965520483230317,
+          "rows": 1512
+        },
+        "model_sha256": "864bb2c84460aa4a5845f8265ff62bdd8fab1c8aa2fc98696e299dde5b43f4bd",
+        "predictions": "workspace/xgboost/models/9afd660f849a46cda313ce16ccc4d181/14f8cb38be2687230d32f9ead194b0a51a3bf68cfa1161235d3e5e99e50de44a/development-predictions.csv",
+        "predictions_sha256": "f95a9cef493da11be130310eb55bc515b65964faa528aebf1726df13f42c6379",
+        "revision": "9afd660f849a46cda313ce16ccc4d181",
+        "validation_sha256": "fa2095a49be2c3d7feabd0bb627bf463b0272a6874790b7408179d490e5cfae3"
+      }
+    }
+  }
+}

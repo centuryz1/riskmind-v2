@@ -1,0 +1,96 @@
+[
+  {
+    "id": "chart-001",
+    "filename": "001_scorecard-dev-roc-ks.png",
+    "path": "D:\\DesktopFiles\\abwang\\riskmind_v2\\workbench\\票税贷-演示\\scratch\\charts\\001_scorecard-dev-roc-ks.png",
+    "rel_path": "scratch/charts/001_scorecard-dev-roc-ks.png",
+    "title": "开发验证 · ROC 与 KS",
+    "created_at": "2026-12-01T09:19:34+00:00",
+    "size": 240424,
+    "caption": "开发验证共 1,512 笔样本（坏样本 157 笔，占比 10.4%）；AUC = 0.784、KS = 0.418，前 37% 高风险样本累计捕获 75% 坏样本。",
+    "category": "review",
+    "key": "scorecard:9d840599c1eb4800b46a679a757494ef:eda86c156ddf627b0936b0925104b86f4b82b0d7d3ce05eaf8a7f3130a73a582:dev:roc-ks:c5dd2442c716f54b35c6cf867b974413ad2ca525f35cd9e653f4361202e26642"
+  },
+  {
+    "id": "chart-002",
+    "filename": "002_scorecard-dev-score-profile.png",
+    "path": "D:\\DesktopFiles\\abwang\\riskmind_v2\\workbench\\票税贷-演示\\scratch\\charts\\002_scorecard-dev-score-profile.png",
+    "rel_path": "scratch/charts/002_scorecard-dev-score-profile.png",
+    "title": "开发验证 · 分档坏率与分数分布",
+    "created_at": "2026-12-01T09:19:34+00:00",
+    "size": 330199,
+    "caption": "开发验证整体坏率 10.4%，最低分档（458–544）坏率 36.2% vs 最高分档 0.7%；若按 85% 通过率截断（≥556 分），通过客群坏率降至 6.5%（拦截 47% 坏样本）。",
+    "category": "review",
+    "key": "scorecard:9d840599c1eb4800b46a679a757494ef:eda86c156ddf627b0936b0925104b86f4b82b0d7d3ce05eaf8a7f3130a73a582:dev:score-profile:c5dd2442c716f54b35c6cf867b974413ad2ca525f35cd9e653f4361202e26642"
+  },
+  {
+    "id": "chart-003",
+    "filename": "003_scorecard-dev-feature-diagnostics.png",
+    "path": "D:\\DesktopFiles\\abwang\\riskmind_v2\\workbench\\票税贷-演示\\scratch\\charts\\003_scorecard-dev-feature-diagnostics.png",
+    "rel_path": "scratch/charts/003_scorecard-dev-feature-diagnostics.png",
+    "title": "模型解释 · 特征贡献与 WOE 分箱",
+    "created_at": "2026-12-01T09:19:35+00:00",
+    "size": 320989,
+    "caption": "共入模 13 个特征，主导特征 operating_cash_margin_12m（IV = 0.587）；关注高 IV 变量 operating_cash_margin_12m（>0.50 需核查泄漏）",
+    "category": "review",
+    "key": "scorecard:9d840599c1eb4800b46a679a757494ef:eda86c156ddf627b0936b0925104b86f4b82b0d7d3ce05eaf8a7f3130a73a582:dev:feature-diagnostics:c5dd2442c716f54b35c6cf867b974413ad2ca525f35cd9e653f4361202e26642"
+  },
+  {
+    "id": "chart-004",
+    "filename": "004_ceiling-waterfall-piaoshui.png",
+    "path": "D:\\DesktopFiles\\abwang\\riskmind_v2\\workbench\\票税贷-演示\\scratch\\charts\\004_ceiling-waterfall-piaoshui.png",
+    "rel_path": "scratch/charts/004_ceiling-waterfall-piaoshui.png",
+    "title": "票税贷 · 上限拆解瀑布图（HGB_d2_Raw → LR_Sparse）",
+    "created_at": "2026-12-01T09:20:41+00:00",
+    "size": 139074,
+    "caption": "HGB_d2 上限 AUC = 0.7765 vs 稀疏评分卡 AUC = 0.7836（总差距 -0.0070，交互/分箱 +0.0001，筛选损失 +0.0028）；当前特征空间已逼近线性天花板，可收口止损。",
+    "category": "diagnostic"
+  },
+  {
+    "id": "chart-005",
+    "filename": "005_experiment-forest-piaoshui.png",
+    "path": "D:\\DesktopFiles\\abwang\\riskmind_v2\\workbench\\票税贷-演示\\scratch\\charts\\005_experiment-forest-piaoshui.png",
+    "rel_path": "scratch/charts/005_experiment-forest-piaoshui.png",
+    "title": "票税贷 · 受控实验显著性森林图",
+    "created_at": "2026-12-01T09:20:41+00:00",
+    "size": 116720,
+    "caption": "共展示 2 项受控实验相对父节点的 oof_auc 变化，其中 0 项通过 95% 显著性检验；最大增益来自 E-A（+0.0000）。",
+    "category": "diagnostic"
+  },
+  {
+    "id": "chart-006",
+    "filename": "006_scorecard-oot-roc-ks.png",
+    "path": "D:\\DesktopFiles\\abwang\\riskmind_v2\\workbench\\票税贷-演示\\scratch\\charts\\006_scorecard-oot-roc-ks.png",
+    "rel_path": "scratch/charts/006_scorecard-oot-roc-ks.png",
+    "title": "独立 OOT · ROC 与 KS",
+    "created_at": "2026-12-01T09:21:28+00:00",
+    "size": 297763,
+    "caption": "独立 OOT（2026-01-01 至 2026-05-31）共 1,428 笔样本（坏样本 191 笔，占比 13.4%）；AUC = 0.785、KS = 0.458，前 34% 高风险样本累计捕获 73% 坏样本。 相对开发验证：ΔAUC = +0.001、ΔKS = +0.041。",
+    "category": "review",
+    "key": "scorecard:9d840599c1eb4800b46a679a757494ef:eda86c156ddf627b0936b0925104b86f4b82b0d7d3ce05eaf8a7f3130a73a582:oot:roc-ks:34d81b77686db28e043140d5a97047a79649aad1f3f686e117fa85f9b8a5462e"
+  },
+  {
+    "id": "chart-007",
+    "filename": "007_scorecard-oot-score-profile.png",
+    "path": "D:\\DesktopFiles\\abwang\\riskmind_v2\\workbench\\票税贷-演示\\scratch\\charts\\007_scorecard-oot-score-profile.png",
+    "rel_path": "scratch/charts/007_scorecard-oot-score-profile.png",
+    "title": "独立 OOT · 分档坏率与分数分布",
+    "created_at": "2026-12-01T09:21:28+00:00",
+    "size": 331360,
+    "caption": "独立 OOT整体坏率 13.4%，最低分档（457–536）坏率 42.0% vs 最高分档 1.4%；若按 85% 通过率截断（≥545 分），通过客群坏率降至 9.1%（拦截 42% 坏样本）。",
+    "category": "review",
+    "key": "scorecard:9d840599c1eb4800b46a679a757494ef:eda86c156ddf627b0936b0925104b86f4b82b0d7d3ce05eaf8a7f3130a73a582:oot:score-profile:34d81b77686db28e043140d5a97047a79649aad1f3f686e117fa85f9b8a5462e"
+  },
+  {
+    "id": "chart-008",
+    "filename": "008_scorecard-oot-stability.png",
+    "path": "D:\\DesktopFiles\\abwang\\riskmind_v2\\workbench\\票税贷-演示\\scratch\\charts\\008_scorecard-oot-stability.png",
+    "rel_path": "scratch/charts/008_scorecard-oot-stability.png",
+    "title": "跨期稳定性 · 分布与 PSI",
+    "created_at": "2026-12-01T09:21:28+00:00",
+    "size": 225913,
+    "caption": "跨期对比开发验证（1,512 笔，均值 597）与独立 OOT（1,428 笔，均值 587），总分 PSI = 0.0555（分布稳定）。 底层特征最大漂移：red_invoice_amount_share_12m CSI = 0.2035。",
+    "category": "review",
+    "key": "scorecard:9d840599c1eb4800b46a679a757494ef:eda86c156ddf627b0936b0925104b86f4b82b0d7d3ce05eaf8a7f3130a73a582:oot:stability:c5dd2442c716f54b35c6cf867b974413ad2ca525f35cd9e653f4361202e26642:34d81b77686db28e043140d5a97047a79649aad1f3f686e117fa85f9b8a5462e"
+  }
+]

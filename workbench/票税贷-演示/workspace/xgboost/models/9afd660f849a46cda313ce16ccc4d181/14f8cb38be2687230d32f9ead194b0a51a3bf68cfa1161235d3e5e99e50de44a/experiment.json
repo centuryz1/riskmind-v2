@@ -1,0 +1,33 @@
+{
+  "attempts": 1,
+  "baseline_sha256": null,
+  "features": [
+    "tax_credit_grade",
+    "invoice_tax_reporting_gap_12m",
+    "red_invoice_amount_share_12m",
+    "late_tax_payments_12m",
+    "months_with_invoices_12m",
+    "invoice_recent_to_norm",
+    "invoice_collection_match_share",
+    "operating_cash_margin_12m",
+    "liability_to_asset_ratio",
+    "net_invoice_sales_12m",
+    "revenue_yoy",
+    "credit_inquiry_count_3m",
+    "credit_dpd30_count_12m"
+  ],
+  "model_sha256": "864bb2c84460aa4a5845f8265ff62bdd8fab1c8aa2fc98696e299dde5b43f4bd",
+  "params": {
+    "colsample_bytree": 0.9,
+    "learning_rate": 0.08,
+    "max_depth": 3,
+    "min_child_weight": 1.0,
+    "n_estimators": 80,
+    "random_state": 42,
+    "reg_lambda": 1.0,
+    "subsample": 0.9
+  },
+  "path": "workspace/xgboost/models/9afd660f849a46cda313ce16ccc4d181/14f8cb38be2687230d32f9ead194b0a51a3bf68cfa1161235d3e5e99e50de44a",
+  "question": null,
+  "revision": "9afd660f849a46cda313ce16ccc4d181"
+}

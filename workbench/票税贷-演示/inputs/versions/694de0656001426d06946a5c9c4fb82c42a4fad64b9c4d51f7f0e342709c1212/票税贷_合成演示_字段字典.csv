@@ -1,0 +1,28 @@
+﻿field,name,role,dtype,unit,available_at,definition,missing_meaning
+customer_id,合成主体编号,id,string,,申请日,一行一笔已放款申请，每个虚构主体仅保留一笔。用于主体隔离和逐笔追溯，排除出模型。,
+application_date,贷款申请日,time,date,YYYY-MM-DD,申请日,合成贷款申请和特征观察日。用于时间切分，排除出模型。训练 2023-01-01 至 2024-06-30，开发验证 2025-01-01 至 2025-06-30，独立 OOT 2026-01-01 至 2026-05-31，均含首尾。2024、2025 年下半年为标签成熟缓冲期，未抽取样本。只用训练集拟合分箱和模型，冻结基线后评估独立 OOT。,
+industry,所属行业,feature,category,,申请日或之前,按虚构主体申请时的主营业务划分。,
+region_group,经营区域,feature,category,,申请日或之前,主营地点所属大区。,
+origination_channel,获客渠道,feature,category,,申请日或之前,申请的首次进件来源。,
+business_age_years,持续经营年限,feature,decimal,年,申请日或之前,主体登记日至申请日的年数。,
+revenue_12m,近12个月营业收入,feature,decimal,万元,申请日或之前,申请日前最近 12 个已结束月份的营业收入合计。,
+revenue_yoy,营业收入同比,feature,decimal,增速（小数）,申请日或之前,最近 12 个已结束月份营业收入较上年同期的变动率。,可比上年同期流水或财务数据未完整取得。
+operating_cash_margin_12m,经营现金净流入率,feature,decimal,比例（小数）,申请日或之前,近 12 个已结束月份经营活动现金净流入除以同期营业收入。负值表示经营现金净流出。,现金流口径数据未完整取得。
+liability_to_asset_ratio,资产负债率,feature,decimal,比例（0–1）,申请日或之前,申请时最新可用的资产负债表中负债总额除以资产总额。,申请时未取得可用资产负债表。
+credit_dpd30_count_12m,历史征信30天逾期笔数,feature,integer,笔,申请日或之前,申请日前 12 个月内，其他或历史已发生信贷中曾达到 30 天逾期的去重借据数。,
+credit_inquiry_count_3m,近3个月信贷查询次数,feature,integer,次,申请日或之前,申请日前近 90 个自然日内征信贷款类查询次数。,
+bank_relationship_months,本行历史往来月数,feature,integer,月,申请日或之前,首次本行往来到本次申请的完整月数，首次往来记 0。,
+requested_amount,申请金额,feature,decimal,万元,申请日或之前,客户在申请时提交的本金金额。,
+requested_tenor_months,申请期限,feature,integer,月,申请日或之前,客户在申请时提交的贷款期限。,
+net_invoice_sales_12m,近12个月净开票额,feature,decimal,万元,申请日或之前,申请日前 12 个已结束月份销项发票不含税金额，已扣除红冲金额。,
+issued_invoice_count_12m,近12个月正数开票笔数,feature,integer,笔,申请日或之前,申请日前 12 个已结束月份正数销项发票开具笔数。,
+red_invoice_amount_share_12m,近12个月红冲金额比例,feature,decimal,比例（0–1）,申请日或之前,同期销项红字发票绝对金额除以正数销项发票金额。,
+months_with_invoices_12m,近12个月有开票月数,feature,integer,月,申请日或之前,近 12 个已结束月份内，至少有一笔正数销项发票的月份数量。,
+top_invoice_buyer_share_12m,第一大购方开票占比,feature,decimal,比例（0–1）,申请日或之前,近 12 个已结束月份第一大购方正数开票额除以同期正数开票额。,
+invoice_recent_to_norm,近3月开票强度,feature,decimal,倍,申请日或之前,最近 3 个已结束月份月均净开票额除以此前 9 个月的月均净开票额。,
+late_tax_payments_12m,近12个月逾期缴税次数,feature,integer,次,申请日或之前,申请前 12 个已结束月份内已超过应缴期限的税款缴款事件数。,
+invoice_tax_reporting_gap_12m,票税口径差异率,feature,decimal,比例（0–1）,申请日或之前,近 12 个已结束月份匹配税目下开票额与申报销售额的绝对差除以两者较大值。,部分税目或申报期未匹配。
+tax_credit_grade,纳税信用等级,feature,category,,申请日或之前,申请时可取得的最近一次合成等级，取 A、B、M、C。,未取得纳税信用等级记录。
+invoice_buyer_count_12m,近12个月去重购方数,feature,integer,家,申请日或之前,近 12 个已结束月份正数销项发票的去重购方数。,
+invoice_collection_match_share,开票回款匹配占比,feature,decimal,比例（0–1）,申请日或之前,近 12 个已结束月份与回款匹配的销项开票金额除以同期销项开票总额。,未取得足够的回款核销记录。
+bad_30dpd_180d,放款后180天内逾期30天标签,target,integer,0/1,放款后第180日,1＝放款后第 1–180 个自然日内至少一次达到逾期 30 天（DPD≥30），0＝完整表现期内从未达到。样本为合成的历史已放款申请，设定为申请当天放款。表现观察截止 2026-11-30，全量标签均已成熟。特征全部取自申请时可获取的快照。,无缺失。该字段仅用于监督学习与评估。

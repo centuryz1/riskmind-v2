@@ -1,0 +1,30 @@
+{
+ "models": {
+  "HGB_d2_Raw": {
+   "auc": 0.7765417735083624,
+   "ks": 0.42057484021585206,
+   "group_auc": null
+  },
+  "HGB_d1_WOE5": {
+   "auc": 0.7763971066630946,
+   "ks": 0.4153048337096712,
+   "group_auc": null
+  },
+  "LR_All_WOE5": {
+   "auc": 0.7864323165831069,
+   "ks": 0.43241991656779816,
+   "group_auc": null
+  },
+  "LR_Sparse": {
+   "auc": 0.7835883501090741,
+   "ks": 0.4259328715220636,
+   "group_auc": null
+  }
+ },
+ "interaction_and_bin_gap": 0.0001446668452678157,
+ "linearity_gap": -0.010035209920012278,
+ "selection_loss_gap": 0.002843966474032733,
+ "total_gap": -0.007046576600711729,
+ "ceiling_reached": true,
+ "recommended_action": "stop_ceiling_reached"
+}

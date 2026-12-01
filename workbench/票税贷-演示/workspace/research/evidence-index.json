@@ -1,0 +1,62 @@
+{
+  "schema_version": 1,
+  "bound_at": "2026-12-01T11:01:47.106764+00:00",
+  "note": "交接时将已有证据绑定到实验；不重跑实验、不补造原预测、保留原始会话与 Notebook 字节。",
+  "bindings": [
+    {
+      "run_id": "EXP01",
+      "evidence": [
+        {
+          "path": "scratch/expA.json",
+          "purpose": "原实验已保存的产物"
+        },
+        {
+          "path": "scratch/audit.json",
+          "purpose": "原实验已保存的产物"
+        },
+        {
+          "path": "scratch/oofA.npy",
+          "purpose": "原实验已保存的产物"
+        }
+      ]
+    },
+    {
+      "run_id": "D01",
+      "evidence": [
+        {
+          "path": "scratch/expB.json",
+          "purpose": "原实验已保存的产物"
+        },
+        {
+          "path": "scratch/charts/004_ceiling-waterfall-piaoshui.png",
+          "purpose": "原实验已保存的产物"
+        },
+        {
+          "path": "workspace/charts/ceiling-waterfall-piaoshui.png",
+          "purpose": "原实验已保存的产物"
+        }
+      ]
+    },
+    {
+      "run_id": "EXP02",
+      "evidence": [
+        {
+          "path": "scratch/expC.json",
+          "purpose": "原实验已保存的产物"
+        },
+        {
+          "path": "scratch/bootCA.json",
+          "purpose": "原实验已保存的产物"
+        },
+        {
+          "path": "scratch/charts/005_experiment-forest-piaoshui.png",
+          "purpose": "原实验已保存的产物"
+        },
+        {
+          "path": "workspace/charts/experiment-forest-piaoshui.png",
+          "purpose": "原实验已保存的产物"
+        }
+      ]
+    }
+  ]
+}

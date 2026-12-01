@@ -1,0 +1,79 @@
+{
+  "columns": {
+    "credit_dpd30_count_12m": {
+      "kind": "numeric",
+      "median": 0.0
+    },
+    "credit_inquiry_count_3m": {
+      "kind": "numeric",
+      "median": 2.0
+    },
+    "invoice_collection_match_share": {
+      "kind": "numeric",
+      "median": 0.7792
+    },
+    "invoice_recent_to_norm": {
+      "kind": "numeric",
+      "median": 0.94
+    },
+    "invoice_tax_reporting_gap_12m": {
+      "kind": "numeric",
+      "median": 0.0605
+    },
+    "late_tax_payments_12m": {
+      "kind": "numeric",
+      "median": 1.0
+    },
+    "liability_to_asset_ratio": {
+      "kind": "numeric",
+      "median": 0.4639
+    },
+    "months_with_invoices_12m": {
+      "kind": "numeric",
+      "median": 11.0
+    },
+    "net_invoice_sales_12m": {
+      "kind": "numeric",
+      "median": 668.675
+    },
+    "operating_cash_margin_12m": {
+      "kind": "numeric",
+      "median": 0.1004
+    },
+    "red_invoice_amount_share_12m": {
+      "kind": "numeric",
+      "median": 0.0474
+    },
+    "revenue_yoy": {
+      "kind": "numeric",
+      "median": 0.0997
+    },
+    "tax_credit_grade": {
+      "kind": "categorical",
+      "mapping": {
+        "missing:": 1,
+        "value:A": 2,
+        "value:B": 3,
+        "value:C": 4,
+        "value:M": 5
+      },
+      "unknown": 0
+    }
+  },
+  "features": [
+    "tax_credit_grade",
+    "invoice_tax_reporting_gap_12m",
+    "red_invoice_amount_share_12m",
+    "late_tax_payments_12m",
+    "months_with_invoices_12m",
+    "invoice_recent_to_norm",
+    "invoice_collection_match_share",
+    "operating_cash_margin_12m",
+    "liability_to_asset_ratio",
+    "net_invoice_sales_12m",
+    "revenue_yoy",
+    "credit_inquiry_count_3m",
+    "credit_dpd30_count_12m"
+  ],
+  "method": "ordinal"
+}

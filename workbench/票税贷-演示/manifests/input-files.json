@@ -1,0 +1,54 @@
+{
+  "files": [
+    {
+      "role": "dataset",
+      "name": "票税贷_合成演示_建模数据.csv",
+      "path": "inputs/dataset.csv",
+      "relPath": "inputs/dataset.csv",
+      "sourceName": "票税贷_合成演示_建模数据.csv",
+      "sourceSha256": "cf8d741b2d26782c4d602fda81bc24a7c6a4c716fc0ce35d13e717762186df6f",
+      "sha256": "cf8d741b2d26782c4d602fda81bc24a7c6a4c716fc0ce35d13e717762186df6f",
+      "versionPath": "inputs/versions/cf8d741b2d26782c4d602fda81bc24a7c6a4c716fc0ce35d13e717762186df6f/票税贷_合成演示_建模数据.csv",
+      "size": 1349176,
+      "createdAt": "2026-12-01T08:26:14.380Z"
+    },
+    {
+      "role": "dictionary",
+      "name": "票税贷_合成演示_字段字典.csv",
+      "path": "inputs/dictionary.csv",
+      "relPath": "inputs/dictionary.csv",
+      "sourceName": "票税贷_合成演示_字段字典.csv",
+      "sourceSha256": "694de0656001426d06946a5c9c4fb82c42a4fad64b9c4d51f7f0e342709c1212",
+      "sha256": "694de0656001426d06946a5c9c4fb82c42a4fad64b9c4d51f7f0e342709c1212",
+      "versionPath": "inputs/versions/694de0656001426d06946a5c9c4fb82c42a4fad64b9c4d51f7f0e342709c1212/票税贷_合成演示_字段字典.csv",
+      "size": 5184,
+      "createdAt": "2026-12-01T08:26:14.382Z"
+    }
+  ],
+  "versions": [
+    {
+      "role": "dataset",
+      "name": "票税贷_合成演示_建模数据.csv",
+      "path": "inputs/dataset.csv",
+      "relPath": "inputs/dataset.csv",
+      "sourceName": "票税贷_合成演示_建模数据.csv",
+      "sourceSha256": "cf8d741b2d26782c4d602fda81bc24a7c6a4c716fc0ce35d13e717762186df6f",
+      "sha256": "cf8d741b2d26782c4d602fda81bc24a7c6a4c716fc0ce35d13e717762186df6f",
+      "versionPath": "inputs/versions/cf8d741b2d26782c4d602fda81bc24a7c6a4c716fc0ce35d13e717762186df6f/票税贷_合成演示_建模数据.csv",
+      "size": 1349176,
+      "createdAt": "2026-12-01T08:26:14.380Z"
+    },
+    {
+      "role": "dictionary",
+      "name": "票税贷_合成演示_字段字典.csv",
+      "path": "inputs/dictionary.csv",
+      "relPath": "inputs/dictionary.csv",
+      "sourceName": "票税贷_合成演示_字段字典.csv",
+      "sourceSha256": "694de0656001426d06946a5c9c4fb82c42a4fad64b9c4d51f7f0e342709c1212",
+      "sha256": "694de0656001426d06946a5c9c4fb82c42a4fad64b9c4d51f7f0e342709c1212",
+      "versionPath": "inputs/versions/694de0656001426d06946a5c9c4fb82c42a4fad64b9c4d51f7f0e342709c1212/票税贷_合成演示_字段字典.csv",
+      "size": 5184,
+      "createdAt": "2026-12-01T08:26:14.382Z"
+    }
+  ]
+}

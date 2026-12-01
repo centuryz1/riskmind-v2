@@ -1,0 +1,10 @@
+{
+  "schema_version": "2.0",
+  "case_id": "票税贷-演示",
+  "runtime_profile": "generic-agent/v1",
+  "goal": "使用合成数据演示票税贷申请风险建模，预测放款后180天内是否达到30天逾期。",
+  "created_at": "2026-12-01T08:26:14.375Z",
+  "capability_ids": [
+    "tabular-risk-modeling"
+  ]
+}

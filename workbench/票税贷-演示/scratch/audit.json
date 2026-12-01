@@ -1,0 +1,278 @@
+{
+ "audit_train": {
+  "rows": 5460,
+  "bad": 530,
+  "bad_rate": 0.09706959706959707,
+  "duplicate_id_time_rows": 0,
+  "pure_bad_slices": [],
+  "pure_bad_slice_count": 0,
+  "pure_bad_row_count": 0,
+  "time_coverage": [
+   {
+    "period": "2023Q1",
+    "rows": 847,
+    "bad": 75,
+    "bad_rate": 0.0885478158205431
+   },
+   {
+    "period": "2023Q2",
+    "rows": 940,
+    "bad": 87,
+    "bad_rate": 0.0925531914893617
+   },
+   {
+    "period": "2023Q3",
+    "rows": 872,
+    "bad": 99,
+    "bad_rate": 0.11353211009174312
+   },
+   {
+    "period": "2023Q4",
+    "rows": 959,
+    "bad": 82,
+    "bad_rate": 0.08550573514077164
+   },
+   {
+    "period": "2024Q1",
+    "rows": 852,
+    "bad": 91,
+    "bad_rate": 0.1068075117370892
+   },
+   {
+    "period": "2024Q2",
+    "rows": 990,
+    "bad": 96,
+    "bad_rate": 0.09696969696969697
+   }
+  ],
+  "group_coverage": [],
+  "feature_stability": [
+   {
+    "feature": "business_age_years",
+    "tpsi": 0.002182897176180988,
+    "bpsi": null
+   },
+   {
+    "feature": "revenue_12m",
+    "tpsi": 0.005189189984762452,
+    "bpsi": null
+   },
+   {
+    "feature": "revenue_yoy",
+    "tpsi": 0.007013850533178507,
+    "bpsi": null
+   },
+   {
+    "feature": "operating_cash_margin_12m",
+    "tpsi": 0.0072647835336374506,
+    "bpsi": null
+   },
+   {
+    "feature": "liability_to_asset_ratio",
+    "tpsi": 0.0013875084376840877,
+    "bpsi": null
+   },
+   {
+    "feature": "credit_dpd30_count_12m",
+    "tpsi": 0.00027349601682148986,
+    "bpsi": null
+   },
+   {
+    "feature": "credit_inquiry_count_3m",
+    "tpsi": 0.0014627813519241723,
+    "bpsi": null
+   },
+   {
+    "feature": "bank_relationship_months",
+    "tpsi": 0.004859977587821619,
+    "bpsi": null
+   },
+   {
+    "feature": "requested_amount",
+    "tpsi": 0.0077170736957336665,
+    "bpsi": null
+   },
+   {
+    "feature": "requested_tenor_months",
+    "tpsi": 0.0021892552494409577,
+    "bpsi": null
+   },
+   {
+    "feature": "net_invoice_sales_12m",
+    "tpsi": 0.004879472005344981,
+    "bpsi": null
+   },
+   {
+    "feature": "issued_invoice_count_12m",
+    "tpsi": 0.013276193432003178,
+    "bpsi": null
+   },
+   {
+    "feature": "red_invoice_amount_share_12m",
+    "tpsi": 0.008368384510121864,
+    "bpsi": null
+   },
+   {
+    "feature": "months_with_invoices_12m",
+    "tpsi": 0.003674623261490419,
+    "bpsi": null
+   },
+   {
+    "feature": "top_invoice_buyer_share_12m",
+    "tpsi": 0.003820787242478814,
+    "bpsi": null
+   },
+   {
+    "feature": "invoice_recent_to_norm",
+    "tpsi": 0.009845138516672724,
+    "bpsi": null
+   },
+   {
+    "feature": "late_tax_payments_12m",
+    "tpsi": 0.0007273188350597815,
+    "bpsi": null
+   },
+   {
+    "feature": "invoice_tax_reporting_gap_12m",
+    "tpsi": 0.006580948135480388,
+    "bpsi": null
+   },
+   {
+    "feature": "invoice_buyer_count_12m",
+    "tpsi": 0.00243751470685429,
+    "bpsi": null
+   },
+   {
+    "feature": "invoice_collection_match_share",
+    "tpsi": 0.00618592801452585,
+    "bpsi": null
+   }
+  ]
+ },
+ "audit_dev": {
+  "rows": 1512,
+  "bad": 157,
+  "bad_rate": 0.10383597883597884,
+  "duplicate_id_time_rows": 0,
+  "pure_bad_slices": [],
+  "pure_bad_slice_count": 0,
+  "pure_bad_row_count": 0,
+  "time_coverage": [
+   {
+    "period": "2025Q1",
+    "rows": 724,
+    "bad": 64,
+    "bad_rate": 0.08839779005524862
+   },
+   {
+    "period": "2025Q2",
+    "rows": 788,
+    "bad": 93,
+    "bad_rate": 0.11802030456852793
+   }
+  ],
+  "group_coverage": [],
+  "feature_stability": [
+   {
+    "feature": "business_age_years",
+    "tpsi": 0.014040890665954845,
+    "bpsi": null
+   },
+   {
+    "feature": "revenue_12m",
+    "tpsi": 0.008487129526995882,
+    "bpsi": null
+   },
+   {
+    "feature": "revenue_yoy",
+    "tpsi": 0.023899418504609433,
+    "bpsi": null
+   },
+   {
+    "feature": "operating_cash_margin_12m",
+    "tpsi": 0.037341436739346756,
+    "bpsi": null
+   },
+   {
+    "feature": "liability_to_asset_ratio",
+    "tpsi": 0.03335953942490251,
+    "bpsi": null
+   },
+   {
+    "feature": "credit_dpd30_count_12m",
+    "tpsi": 0.0016348233953811452,
+    "bpsi": null
+   },
+   {
+    "feature": "credit_inquiry_count_3m",
+    "tpsi": 0.005624970794786727,
+    "bpsi": null
+   },
+   {
+    "feature": "bank_relationship_months",
+    "tpsi": 0.014359397434538268,
+    "bpsi": null
+   },
+   {
+    "feature": "requested_amount",
+    "tpsi": 0.013183323952696105,
+    "bpsi": null
+   },
+   {
+    "feature": "requested_tenor_months",
+    "tpsi": 0.0039507291771742874,
+    "bpsi": null
+   },
+   {
+    "feature": "net_invoice_sales_12m",
+    "tpsi": 0.005972011241860871,
+    "bpsi": null
+   },
+   {
+    "feature": "issued_invoice_count_12m",
+    "tpsi": 0.028374480287445564,
+    "bpsi": null
+   },
+   {
+    "feature": "red_invoice_amount_share_12m",
+    "tpsi": 0.03277911427844929,
+    "bpsi": null
+   },
+   {
+    "feature": "months_with_invoices_12m",
+    "tpsi": 0.0055770500285945,
+    "bpsi": null
+   },
+   {
+    "feature": "top_invoice_buyer_share_12m",
+    "tpsi": 0.04014860623649612,
+    "bpsi": null
+   },
+   {
+    "feature": "invoice_recent_to_norm",
+    "tpsi": 0.016626476638807286,
+    "bpsi": null
+   },
+   {
+    "feature": "late_tax_payments_12m",
+    "tpsi": 0.0077342912009124255,
+    "bpsi": null
+   },
+   {
+    "feature": "invoice_tax_reporting_gap_12m",
+    "tpsi": 0.024482772966859887,
+    "bpsi": null
+   },
+   {
+    "feature": "invoice_buyer_count_12m",
+    "tpsi": 0.019056494051262654,
+    "bpsi": null
+   },
+   {
+    "feature": "invoice_collection_match_share",
+    "tpsi": 0.01791391487731778,
+    "bpsi": null
+   }
+  ]
+ }
+}

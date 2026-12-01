@@ -1,0 +1,69 @@
+{
+  "feature_importance": [
+    {
+      "feature": "operating_cash_margin_12m",
+      "gain": 20.652292251586914,
+      "weight": 59.0
+    },
+    {
+      "feature": "late_tax_payments_12m",
+      "gain": 15.32537841796875,
+      "weight": 41.0
+    },
+    {
+      "feature": "months_with_invoices_12m",
+      "gain": 13.990998268127441,
+      "weight": 30.0
+    },
+    {
+      "feature": "credit_dpd30_count_12m",
+      "gain": 13.446268081665039,
+      "weight": 25.0
+    },
+    {
+      "feature": "red_invoice_amount_share_12m",
+      "gain": 12.60734748840332,
+      "weight": 52.0
+    },
+    {
+      "feature": "net_invoice_sales_12m",
+      "gain": 11.50635814666748,
+      "weight": 48.0
+    },
+    {
+      "feature": "revenue_yoy",
+      "gain": 9.455942153930664,
+      "weight": 47.0
+    },
+    {
+      "feature": "invoice_collection_match_share",
+      "gain": 8.816017150878906,
+      "weight": 59.0
+    },
+    {
+      "feature": "liability_to_asset_ratio",
+      "gain": 8.423458099365234,
+      "weight": 68.0
+    },
+    {
+      "feature": "invoice_recent_to_norm",
+      "gain": 8.209186553955078,
+      "weight": 49.0
+    },
+    {
+      "feature": "credit_inquiry_count_3m",
+      "gain": 6.428556442260742,
+      "weight": 27.0
+    },
+    {
+      "feature": "invoice_tax_reporting_gap_12m",
+      "gain": 5.741565227508545,
+      "weight": 34.0
+    },
+    {
+      "feature": "tax_credit_grade",
+      "gain": 5.4209065437316895,
+      "weight": 9.0
+    }
+  ]
+}

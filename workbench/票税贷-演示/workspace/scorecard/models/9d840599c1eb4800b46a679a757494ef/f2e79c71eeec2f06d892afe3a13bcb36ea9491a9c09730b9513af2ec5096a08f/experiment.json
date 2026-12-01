@@ -1,0 +1,34 @@
+{
+  "attempts": 1,
+  "baseline_sha256": null,
+  "features": [
+    "tax_credit_grade",
+    "invoice_tax_reporting_gap_12m",
+    "red_invoice_amount_share_12m",
+    "late_tax_payments_12m",
+    "months_with_invoices_12m",
+    "invoice_recent_to_norm",
+    "invoice_collection_match_share",
+    "operating_cash_margin_12m",
+    "liability_to_asset_ratio",
+    "net_invoice_sales_12m",
+    "revenue_yoy",
+    "credit_inquiry_count_3m",
+    "credit_dpd30_count_12m"
+  ],
+  "model_sha256": "eda86c156ddf627b0936b0925104b86f4b82b0d7d3ce05eaf8a7f3130a73a582",
+  "params": {
+    "C": 1.0,
+    "base_score": 600,
+    "binning": "tree",
+    "bins": 5,
+    "good_bad_odds": 20,
+    "max_iter": 1000,
+    "monotonic": true,
+    "pdo": 20,
+    "smoothing": 0.5
+  },
+  "path": "workspace/scorecard/models/9d840599c1eb4800b46a679a757494ef/f2e79c71eeec2f06d892afe3a13bcb36ea9491a9c09730b9513af2ec5096a08f",
+  "question": null,
+  "revision": "9d840599c1eb4800b46a679a757494ef"
+}
