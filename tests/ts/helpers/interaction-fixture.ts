@@ -11,7 +11,7 @@ export type FixtureScript = (body: any, step: number) => FixtureReply | Promise<
 
 // Only the remote model transport is replaced. The HTTP app, Pi tool loop,
 // session history, interaction persistence and generated files stay real.
-export async function createInteractionFixture() {
+export async function createInteractionFixture(overrides: Partial<AppConfig> = {}) {
 	const parent = path.resolve(fileURLToPath(new URL("../../../", import.meta.url)));
 	const root = fs.mkdtempSync(path.join(parent, ".interaction-test-"));
 	const requests: Array<{ caseId: string; body: any }> = [];
@@ -48,10 +48,11 @@ export async function createInteractionFixture() {
 	fs.writeFileSync(path.join(agentDir, "models.json"), JSON.stringify({ providers: {
 		"interaction-fixture": { baseUrl: `http://127.0.0.1:${providerAddress.port}/v1`, api: "openai-completions", apiKey: "local-fixture-key", models: [
 			{ id: "interaction-fixture", name: "本地交互测试", reasoning: false, input: ["text"], contextWindow: 32768, maxTokens: 2048, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } },
+			{ id: "interaction-alternate", name: "本地备用模型", reasoning: false, input: ["text"], contextWindow: 32768, maxTokens: 2048, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } },
 		] },
 	} }));
 	fs.writeFileSync(path.join(agentDir, "settings.json"), JSON.stringify({ defaultProvider: "interaction-fixture", defaultModel: "interaction-fixture" }));
-	const config: AppConfig = { ...loadAppConfig(), host: "127.0.0.1", port: 0, workbenchRoot: path.join(root, "workbench"), uploadsRoot: path.join(root, "uploads"), agentDir };
+	const config: AppConfig = { ...loadAppConfig(), vknow: undefined, ...overrides, host: "127.0.0.1", port: 0, workbenchRoot: path.join(root, "workbench"), uploadsRoot: path.join(root, "uploads"), agentDir };
 	let app = createRiskMindServer(config);
 	let url = "";
 	async function listen() {

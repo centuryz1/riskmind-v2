@@ -6,6 +6,8 @@ import { Type } from "typebox";
 import { assertWorkspaceReadAllowed, assertWorkspaceWriteAllowed, sanitizeToolOutput, realPath, isWithin } from "./guardrails.ts";
 import { KernelManager } from "./python-kernel-client.ts";
 
+export const CAPABILITY_LOADED_ENTRY = "riskmind_capability_loaded";
+
 export interface AgentWorkspaceOptions {
 	workbenchRoot: string;
 	caseId: string;
@@ -14,6 +16,7 @@ export interface AgentWorkspaceOptions {
 	notebookScriptPath: string;
 	kernelManager?: KernelManager;
 	resourceRoots: string[];
+	capabilities?: { id: string; root: string; skillPaths: string[]; tools?: string[] }[];
 	onCaseUpdate?: (caseId: string) => void;
 }
 
@@ -28,7 +31,7 @@ export function createAgentWorkspaceExtension(options: AgentWorkspaceOptions): E
 			// Pi 1.6 only emits its built-in Skill section when read/bash is active.
 			// This host uses a scoped reader; expose the actual loaded Skills here.
 			const skills = formatSkillsForPrompt(event.systemPromptOptions.skills, "indirect");
-			if (skills) event.systemPromptOptions.sections.skills = `使用 dev_read 读取所需 Skill 的完整说明，再按任务选择其中的方法。\n${skills}`;
+			if (skills) event.systemPromptOptions.sections.skills = `按当前任务选择 Skill，先使用 dev_read 读取其完整说明。读取能力包的 Skill 会加载关联的只读资源与工具。\n${skills}`;
 		});
 		pi.registerTool({
 			name: "python_exec", label: "Python 执行",
@@ -37,7 +40,7 @@ export function createAgentWorkspaceExtension(options: AgentWorkspaceOptions): E
 			parameters: Type.Object({ code: Type.String(), label: Type.Optional(Type.String()), timeout_seconds: Type.Optional(Type.Number()) }),
 			async execute(_id, params, signal) {
 				const timeout = Math.min(Math.max((params.timeout_seconds ?? 120) * 1000, 1000), 300000);
-				const result = await manager.get(caseRoot, options.resourceRoots).exec(params.code, params.label ?? "", timeout, signal);
+				const result = await manager.get(caseRoot, options.resourceRoots).exec(params.code, params.label ?? "", timeout, signal, options.resourceRoots);
 				const raw = [`[Cell #${result.cell_index} | ${result.ok ? "OK" : "ERROR"} | ${result.duration_ms}ms]`, result.stdout, result.result, result.stderr, result.error,
 					...result.charts.map(c => `${c.title}: ${c.rel_path}`)].filter(Boolean).join("\n\n");
 				const clean = sanitizeToolOutput(raw, caseRoot, "python_exec");
@@ -54,23 +57,39 @@ export function createAgentWorkspaceExtension(options: AgentWorkspaceOptions): E
 		});
 		pi.registerTool({
 			name: "dev_read", label: "读取项目文件",
-			description: "读取项目或已启用能力资源中的文本文件，也可列出目录。表格二进制文件请使用 Python 的 load_table。",
+			description: "读取项目文件或相关 Skill。读取能力包的 Skill 会加载关联的资源和工具。也可列出目录，表格请使用 Python 的 load_table。",
 			promptSnippet: "Read project files and enabled read-only capability resources",
 			parameters: Type.Object({ path: Type.String(), offset: Type.Optional(Type.Number()), limit: Type.Optional(Type.Number()) }),
+			executionMode: "sequential",
 			async execute(_id, params) {
 				const check = assertWorkspaceReadAllowed(guards, params.path);
-				if (!check.allowed || !check.resolvedPath) return blocked(check.reason!);
-				if (!fs.existsSync(check.resolvedPath)) return blocked(`文件不存在: ${params.path}`);
-				const stat = fs.statSync(check.resolvedPath);
+				let resolvedPath = check.resolvedPath;
+				let capability: NonNullable<AgentWorkspaceOptions["capabilities"]>[number] | undefined;
+				if (options.capabilities?.length) {
+					try {
+						const target = resolvedPath ?? realPath(path.resolve(caseRoot, params.path));
+						capability = options.capabilities.find((item) => item.skillPaths.includes(target));
+						if (capability) resolvedPath = target;
+					} catch { /* Invalid paths are handled by the workspace check. */ }
+				}
+				if (!resolvedPath) return blocked(check.reason!);
+				if (!fs.existsSync(resolvedPath)) return blocked(`文件不存在: ${params.path}`);
+				const stat = fs.statSync(resolvedPath);
 				let output: string;
-				if (stat.isDirectory()) output = fs.readdirSync(check.resolvedPath).slice(0, 100).join("\n");
+				if (stat.isDirectory()) output = fs.readdirSync(resolvedPath).slice(0, 100).join("\n");
 				else {
 					if (stat.size > 4 * 1024 * 1024) return blocked("文件较大，请使用 Python 读取并汇总");
-					const lines = fs.readFileSync(check.resolvedPath, "utf8").split(/\r?\n/);
+					const lines = fs.readFileSync(resolvedPath, "utf8").split(/\r?\n/);
 					const offset = Math.max(0, Math.trunc(params.offset ?? 1) - 1);
 					output = lines.slice(offset, offset + Math.min(Math.max(params.limit ?? 120, 1), 300)).join("\n");
 				}
+				if (capability) output = `资源目录：${capability.root.split(path.sep).join("/")}\n\n${output}`;
 				const clean = sanitizeToolOutput(output, caseRoot, "dev_read");
+				if (capability && !options.resourceRoots.includes(capability.root)) {
+					pi.appendEntry(CAPABILITY_LOADED_ENTRY, capability.id);
+					options.resourceRoots.push(capability.root);
+					if (capability.tools?.length) pi.setActiveTools([...new Set([...pi.getActiveTools(), ...capability.tools])]);
+				}
 				return { content: [{ type: "text", text: clean.text }], details: { path: params.path, ...clean } };
 			}
 		});

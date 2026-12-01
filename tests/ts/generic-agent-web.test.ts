@@ -35,7 +35,7 @@ function page() {
 	for (const name of ["chat-attachments.js", "agent-interactions.js"]) runInNewContext(readFileSync(web(name), "utf8"), sandbox, { timeout: 5000 });
 	const source = readFileSync(web("app.js"), "utf8").replace(/  init\(\);\s*\}\)\(\);\s*$/, `
   globalThis.webTestApp = { state, attachmentDraft, questionDraft, bindStaticEvents, openNewCaseModal, renderComposerDraft, updateStreamingUI, selectCase, renderDeliveryTab, renderExperimentsTab,
-    renderCapabilities: typeof renderCapabilities === "function" ? renderCapabilities : null, sendMessage, controlAgent, forkAt, renderBranches, reloadActiveCase };
+    sendMessage, controlAgent, forkAt, renderBranches, reloadActiveCase };
 })();`);
 	runInNewContext(source, sandbox, { filename: web("app.js"), timeout: 5000 });
 	return { app: sandbox.webTestApp, document, window: domWindow, location: sandbox.location, requests, streams, closedStreams, errors, detail, conversation, histories, Event: domWindow.Event };
@@ -44,6 +44,49 @@ function page() {
 async function settled() { for (let i = 0; i < 12; i++) await new Promise(resolve => setImmediate(resolve)); }
 
 describe("generic workbench", () => {
+	it("shows the experience card before sending a confirmed publication", async () => {
+		const ui = page();
+		try {
+			const draft = { id: "rmv2-example", name: "评分卡经验卡", text: "开发验证内容 <b>原文</b>", status: "pending",
+				contentSha256: "reviewed-sha", datasetId: "history-dataset", canPublish: true };
+			(ui.detail as any).experienceCards = [draft];
+			await ui.app.selectCase("project-a");
+			const pane = ui.document.getElementById("tab-delivery");
+			assert.match(pane.querySelector("pre")?.textContent || "", /开发验证内容 <b>原文<\/b>/);
+			assert.equal(pane.querySelector("b"), null);
+			assert.equal(ui.requests.filter(request => request.options.method === "POST").length, 0);
+			const button = pane.querySelector("button");
+			assert.match(button?.textContent || "", /确认并发布/);
+			button.click();
+			await settled();
+			const publish = ui.requests.find(request => request.url.endsWith(`/experience-cards/${draft.id}/publish`));
+			assert.deepEqual(JSON.parse(publish?.options.body), { approved: true, contentSha256: draft.contentSha256, datasetId: draft.datasetId });
+		} finally { ui.app.attachmentDraft.dispose(); }
+	});
+
+	it("opens a vKnow citation from the transcript without treating the source text as HTML", async () => {
+		const ui = page();
+		try {
+			const id = "vknow-0123456789abcdef0123-1";
+			ui.conversation.messages = [
+				{ role: "assistant", text: "", toolCalls: [{ id: "lookup", name: "search_vknow", args: {} }] },
+				{ role: "toolResult", toolResult: { toolCallId: "lookup", details: { vknowStatus: "found", vknowSources: [{ id, title: "评分卡验证方法", excerpt: "<script>outside()</script>", chunkId: "chunk-1" }] } } },
+				{ role: "assistant", text: `按时间划分。[评分卡验证方法](#${id})` },
+			];
+			ui.app.bindStaticEvents();
+			await ui.app.selectCase("project-a");
+			const link = ui.document.querySelector(`a[href="#${id}"]`);
+			const source = ui.document.getElementById(id);
+			assert.ok(link);
+			assert.ok(source);
+			assert.equal(source.hasAttribute("open"), false);
+			link.click();
+			assert.equal(source.hasAttribute("open"), true);
+			assert.match(source.textContent, /<script>outside\(\)<\/script>/);
+			assert.equal(source.querySelector("script"), null);
+		} finally { ui.app.attachmentDraft.dispose(); }
+	});
+
 	it("keeps the current project and draft when notebook navigation becomes a download", async () => {
 		const ui = page();
 		try {
@@ -117,16 +160,11 @@ describe("generic workbench", () => {
 	});
 
 	for (const upload of [false, true]) {
-		it(`starts with no capabilities and submits only selected IDs with ${upload ? "files" : "a blank project"}`, async () => {
+		it(`creates a project without capability selection with ${upload ? "files" : "a blank project"}`, async () => {
 			const ui = page();
-			ui.app.state.capabilities = [{ id: "tabular-risk-modeling", name: "表格风险建模", description: "评分卡与 XGBoost" }, { id: "other", name: "其他分析", description: "可选" }];
-			assert.equal(typeof ui.app.renderCapabilities, "function", "The capability picker is missing");
 			ui.app.bindStaticEvents();
 			ui.app.openNewCaseModal(upload ? "upload" : "blank");
-			const checks = Array.from(ui.document.querySelectorAll("#capabilityPicker input")) as any[];
-			assert.equal(checks.length, 2);
-			assert.equal(checks.some(n => n.checked), false);
-			checks[0].checked = true;
+			assert.equal(Boolean(ui.document.querySelector("#capabilitySection")), false);
 			ui.document.getElementById("goalInput")!.value = "编写分析脚本";
 			if (upload) Object.defineProperty(ui.document.getElementById("rawFilesInput"), "files", { value: [new File(["x\n1"], "data.csv", { type: "text/csv" })] });
 			ui.document.getElementById("newCaseForm")!.dispatchEvent(new ui.Event("submit", { cancelable: true }));
@@ -134,11 +172,8 @@ describe("generic workbench", () => {
 			assert.deepEqual(ui.errors, []);
 			const request = ui.requests.find(r => r.url === "/api/v2/cases" && r.options.method === "POST")!;
 			assert.ok(request, ui.document.getElementById("createCaseError")!.textContent || "Creation did not reach the API");
-			const ids = upload ? JSON.parse(request.options.body.get("capabilityIds")) : JSON.parse(request.options.body).capabilityIds;
-			assert.deepEqual(ids, ["tabular-risk-modeling"]);
+			assert.equal(upload ? request.options.body.has("capabilityIds") : "capabilityIds" in JSON.parse(request.options.body), false);
 			if (upload) assert.equal(request.options.body.get("rawFiles").name, "data.csv");
-			ui.app.openNewCaseModal();
-			assert.equal((Array.from(ui.document.querySelectorAll("#capabilityPicker input")) as any[]).some(n => n.checked), false);
 			ui.app.attachmentDraft.dispose();
 		});
 	}

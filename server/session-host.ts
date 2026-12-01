@@ -13,12 +13,15 @@ import {
 	SessionManager,
 	SettingsManager,
 } from "@earendil-works/pi-coding-agent";
-import { createAgentWorkspaceExtension } from "../extensions/agent-workspace/index.ts";
+import { CAPABILITY_LOADED_ENTRY, createAgentWorkspaceExtension } from "../extensions/agent-workspace/index.ts";
+import { SCORECARD_DELIVERY_TOOL, createScorecardDeliveryExtension } from "../capabilities/tabular-risk-modeling/delivery-extension.ts";
 import { assertMutableProject, isLegacyProject, GENERIC_RUNTIME_PROFILE, readProjectMetadata, projectPath } from "./project-storage.ts";
 import { discoverCapabilities, resolveCapabilities } from "./capabilities.ts";
 import { realPath, isWithin } from "../extensions/agent-workspace/guardrails.ts";
 import { createAgentInteractionsExtension } from "../extensions/agent-interactions/index.ts";
 import { createPiPluginsExtension } from "../extensions/pi-plugins/index.ts";
+import { createVKnowExtension } from "../extensions/vknow/index.ts";
+import { saveExperienceDraft } from "../extensions/vknow/experience-cards.ts";
 import { KernelManager } from "../extensions/agent-workspace/python-kernel-client.ts";
 import type { AppConfig } from "./config.ts";
 import type { CaseService } from "./case-service.ts";
@@ -30,8 +33,9 @@ import { AgentInteractionStore, type InteractionView } from "./agent-interaction
 const RISKMIND_V2_SYSTEM_PROMPT = `你是 RiskMind v2，一个通用代码与分析 Agent。
 根据用户目标组织代码、文件处理、数据分析、研究与报告任务，按实际需要选择方法和已启用的 Skill。
 使用项目工具读取输入，代码和结果保存到 workspace/，临时文件保存到 scratch/。如实区分已执行结果、推测、合成示例与真实业务结论。
+核对文件时，用具体文件与章节支撑关键结论。字段可用时点只用于判断能否在当时使用，字段与结果的关系要有实测证据。涉及数值推导、规则适用或完成状态时，先核对必要前提，缺少证据就写明条件或待确认事项。用户要求一页中文说明且未指定字数时，以约 500 到 700 字为目标，从短清单或对照表中选一种，最多列五条，不重复汇总。交付前核对出处与篇幅。
 先用上下文和工具解决技术细节。只有缺失信息影响结果且无法自行核实时才调用 ask_user；收到 WAITING_USER 后停止执行，等待用户真实回答。
-尊重暂停、取消和会话归属；恢复时继续原任务，不代用户回答。用清晰简洁的中文交流。`;
+尊重暂停、取消和会话归属；恢复时读取适用的 Skill、已保存的决定和任务产物，核对进度后继续原任务，不代用户回答。用清晰简洁的中文交流。`;
 
 
 interface ConversationMessage {
@@ -330,9 +334,14 @@ export class SessionHost {
 		const caseRoot = this.caseService.caseRoot(caseId);
 		assertMutableProject(caseRoot);
 		const meta = readProjectMetadata(caseRoot)!;
-		const enabled = resolveCapabilities(discoverCapabilities(this.config.capabilityDir), meta.capability_ids);
+		const catalog = discoverCapabilities(this.config.capabilityDir);
+		const pinned = resolveCapabilities(catalog, meta.capability_ids);
 		const extraRoots = this.config.additionalSkillPaths.map(p => realPath(fs.statSync(p).isFile() ? path.dirname(p) : p));
-		const resourceRoots = [...enabled.resourceRoots, ...extraRoots];
+		const modeling = catalog.find((item) => item.id === "tabular-risk-modeling");
+		const capabilities = catalog.map((item) => ({
+			...item,
+			tools: item === modeling ? [SCORECARD_DELIVERY_TOOL] : undefined,
+		}));
 		if (!fs.existsSync(path.join(caseRoot, "case.json"))) {
 			throw new Error(`案件不存在: ${caseId}`);
 		}
@@ -341,22 +350,10 @@ export class SessionHost {
 		const interactions = new AgentInteractionStore(caseRoot);
 
 		const modelRuntime = await this.getModelRuntime();
-		const defaultModel = await this.resolveModel();
 
 		const settingsManager = SettingsManager.inMemory({
 			compaction: { enabled: true },
 			retry: { enabled: true, maxRetries: 2 },
-		});
-
-		const extFactory = createAgentWorkspaceExtension({
-			workbenchRoot: this.config.workbenchRoot,
-			caseId,
-			pythonExe: this.config.pythonExe,
-			workerScriptPath: this.config.workerScriptPath,
-			notebookScriptPath: this.config.notebookScriptPath,
-			kernelManager: this.kernelManager,
-			onCaseUpdate: (cid) => this.broadcast(cid, "case_updated", { caseId: cid }),
-			resourceRoots,
 		});
 
 		const prefs = this.getPreferences?.();
@@ -371,6 +368,34 @@ export class SessionHost {
 			sessionManager,
 			sessionStartEvent,
 		}) => {
+			const branch = sessionManager.getBranch();
+			const loadedIds = new Set<string>();
+			for (const entry of branch) {
+				if (entry.type === "custom" && entry.customType === CAPABILITY_LOADED_ENTRY && typeof entry.data === "string") {
+					loadedIds.add(entry.data);
+				}
+			}
+			const resourceRoots = [...new Set([
+				...pinned.resourceRoots,
+				...catalog.filter((item) => loadedIds.has(item.id)).map((item) => item.root),
+				...extraRoots,
+			])];
+			const extFactory = createAgentWorkspaceExtension({
+				workbenchRoot: this.config.workbenchRoot,
+				caseId,
+				pythonExe: this.config.pythonExe,
+				workerScriptPath: this.config.workerScriptPath,
+				notebookScriptPath: this.config.notebookScriptPath,
+				kernelManager: this.kernelManager,
+				onCaseUpdate: (cid) => this.broadcast(cid, "case_updated", { caseId: cid }),
+				resourceRoots,
+				capabilities,
+			});
+			const selection = branch.findLast((entry) => entry.type === "model_change");
+			const savedModel = selection && modelRuntime.getModel(selection.provider, selection.modelId);
+			const model = savedModel && this.modelUsesConfiguredAuthEndpoint(savedModel) && await modelRuntime.checkAuth(savedModel.provider)
+				? savedModel
+				: await this.resolveModel();
 			const services = await createAgentSessionServices({
 				cwd,
 				agentDir,
@@ -382,11 +407,17 @@ export class SessionHost {
 					noPromptTemplates: true,
 					noThemes: true,
 					noContextFiles: true,
-					additionalSkillPaths: [...enabled.skillPaths, ...this.config.additionalSkillPaths],
+					additionalSkillPaths: [...catalog.flatMap((item) => item.skillPaths), ...this.config.additionalSkillPaths],
 					extensionFactories: [
 						{ name: "agent-workspace", factory: extFactory },
 						{ name: "agent-interactions", factory: createAgentInteractionsExtension(interactions, (sessionId) => this.broadcast(caseId, "interaction_updated", interactions.view(sessionId))) },
 						{ name: "pi-plugins", factory: createPiPluginsExtension(caseRoot, resourceRoots) },
+						...(this.config.vknow ? [{ name: "vknow", factory: createVKnowExtension(this.config.vknow) }] : []),
+						...(modeling ? [{
+							name: "scorecard-delivery",
+							factory: createScorecardDeliveryExtension(caseRoot, modeling.root, resourceRoots, this.kernelManager,
+								resourceRoots.includes(modeling.root), evidence => saveExperienceDraft(caseRoot, caseId, evidence)),
+						}] : []),
 					],
 					systemPrompt: `${RISKMIND_V2_SYSTEM_PROMPT}${styleAddendum}\nCase ID: ${caseId}\n项目目标: ${meta.goal}`,
 				},
@@ -395,7 +426,7 @@ export class SessionHost {
 				services,
 				sessionManager,
 				sessionStartEvent,
-				model: defaultModel,
+				model,
 				thinkingLevel: "off",
 				noTools: "builtin",
 				excludeTools: ["mcp__*", "codemode", "tool_search"],
@@ -415,7 +446,7 @@ export class SessionHost {
 				? SessionManager.open(existingFiles[0], sessionDir)
 				: SessionManager.create(caseRoot, sessionDir);
 
-		if (!existingFiles.length) sessionManager.appendCustomEntry("generic_agent_runtime", { runtime_profile: GENERIC_RUNTIME_PROFILE, capability_ids: meta.capability_ids, resource_roots: resourceRoots });
+		if (!existingFiles.length) sessionManager.appendCustomEntry("generic_agent_runtime", { runtime_profile: GENERIC_RUNTIME_PROFILE, capability_ids: meta.capability_ids, resource_roots: [...pinned.resourceRoots, ...extraRoots] });
 		const runtime = await createAgentSessionRuntime(createRuntime, {
 			cwd: caseRoot,
 			agentDir: this.config.agentDir,

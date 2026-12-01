@@ -5,6 +5,7 @@ import * as path from "node:path";
 import { after, test } from "node:test";
 import { loadAppConfig } from "../../server/config.ts";
 import { SettingsService } from "../../server/settings-service.ts";
+import { loadVKnowConfig } from "../../extensions/vknow/index.ts";
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "generic-capabilities-"));
 after(() => { assert.equal(path.dirname(root), os.tmpdir()); fs.rmSync(root, { recursive: true, force: true }); });
@@ -26,6 +27,17 @@ test("default config is independent of sibling engines and domain skills", () =>
 		assert.match(config.workerScriptPath, /project_kernel\.py$/);
 		assert.equal(config.pythonExe.includes("model_agent_v1"), false);
 	} finally { if (prior === undefined) delete process.env.RISKMIND_MODELING_SRC; else process.env.RISKMIND_MODELING_SRC = prior; }
+});
+test("an explicitly configured vKnow credential can be used for both reading and writing", () => {
+	const repo = path.join(root, "vknow-config");
+	const directory = path.join(repo, "config");
+	fs.mkdirSync(directory, { recursive: true });
+	const local = path.join(directory, "vknow.local.json");
+	const base = { baseUrl: "http://127.0.0.1:3000", readOnlyKey: "stub-read-write", expertDataset: "expert", experimentDataset: "test-history" };
+	fs.writeFileSync(local, JSON.stringify(base));
+	assert.equal(loadVKnowConfig(repo)?.writeKey, undefined);
+	fs.writeFileSync(local, JSON.stringify({ ...base, writeKey: base.readOnlyKey }));
+	assert.equal(loadVKnowConfig(repo)?.writeKey, base.readOnlyKey);
 });
 test("explicit Python executable takes precedence and missing explicit paths fail clearly", () => {
 	const previous = process.env.RISKMIND_V2_PYTHON;

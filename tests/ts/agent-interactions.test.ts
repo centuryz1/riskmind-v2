@@ -176,6 +176,24 @@ describe("general Agent human interaction", { concurrency: false }, () => {
 		assert.equal(view.request.id, waiting.request.id);
 	});
 
+	it("continues a restarted conversation with its selected model", async () => {
+		const caseId = await fixture.createCase();
+		const first = await runAndSettle(fixture, caseId, () => fixture.json(caseId, "chat", {
+			message: "用选定模型分析项目",
+			provider: "interaction-fixture",
+			modelId: "interaction-alternate",
+		}));
+		const { sessionId } = first.conversation;
+		assert.equal((await fixture.json(caseId, "session/pause", { sessionId })).status, 200);
+		const requestedModels = () => fixture.requests.filter((request) => request.caseId === caseId).map((request) => request.body.model);
+		assert.deepEqual(requestedModels(), ["interaction-alternate"]);
+
+		await fixture.restart();
+		const restarted = await runAndSettle(fixture, caseId, () => fixture.json(caseId, "session/resume", { sessionId }));
+		assert.equal(restarted.conversation.sessionId, sessionId);
+		assert.deepEqual(requestedModels(), ["interaction-alternate", "interaction-alternate"]);
+	});
+
 	it("saves an answer while paused and continues only after resume", async () => {
 		// Catches an answer racing pause and silently restarting model execution.
 		const { caseId, request, sessionId } = await startQuestion();

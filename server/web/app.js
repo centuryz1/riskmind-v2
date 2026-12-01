@@ -26,7 +26,6 @@
 
   const state = {
     cases: [],
-    capabilities: [],
     models: [],
     activeCaseId: null,
     activeView: "chat",
@@ -229,7 +228,25 @@
     if (toolName === "dev_read") return `读取文件：${args?.path || ""}`;
     if (toolName === "dev_write" || toolName === "dev_edit") return `保存文件：${args?.path || ""}`;
     if (toolName === "ask_user") return "询问你的选择";
+    if (toolName === "search_vknow") return "查询 vKnow 知识库";
     return toolName;
+  }
+
+  function vknowStatus(details) {
+    return { found: "已找到来源", no_match: "无匹配", timeout: "超时", unavailable: "暂不可用", dataset_unavailable: "知识库未配置", scope_unavailable: "当时无法查询" }[details?.vknowStatus];
+  }
+
+  function appendVKnowSources(card, details) {
+    if (!Array.isArray(details?.vknowSources)) return;
+    for (const source of details.vknowSources) {
+      if (!/^vknow-[a-f0-9]{20}-[1-3]$/.test(source.id)) continue;
+      const meta = [source.sourceVersion, source.chunkId && `片段 ${source.chunkId}`].filter(Boolean).join(" · ");
+      const item = document.createElement("details");
+      item.id = source.id;
+      item.className = "vknow-source step-body";
+      item.innerHTML = `<summary>${esc(source.title)}</summary><p>${esc(source.excerpt)}</p>${meta ? `<small>${esc(meta)}</small>` : ""}`;
+      card.appendChild(item);
+    }
   }
 
   function renderMarkdown(md) {
@@ -250,7 +267,8 @@
       esc(line)
         .replace(/`([^`]+)`/g, "<code>$1</code>")
         .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
-        .replace(/\*([^*]+)\*/g, "<em>$1</em>");
+        .replace(/\*([^*]+)\*/g, "<em>$1</em>")
+        .replace(/\[([^\]]+)\]\(#(vknow-[a-f0-9]{20}-[1-3])\)/g, '<a class="vknow-citation" href="#$2">$1</a>');
 
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i];
@@ -334,16 +352,14 @@
   async function init() {
     bindStaticEvents();
     try {
-      const [health, cfg, capabilities] = await Promise.all([
-        api("/api/v2/health"), api("/api/v2/settings"), api("/api/v2/capabilities"),
+      const [health, cfg] = await Promise.all([
+        api("/api/v2/health"), api("/api/v2/settings"),
       ]);
       state.models = health.models || [];
-      state.capabilities = capabilities.items || [];
       attachmentDraft.setLimits(health.attachmentLimits);
       state.settings = { preferences: cfg.preferences };
       state.settingsEnv = cfg.env || null;
       renderModels();
-      renderCapabilities();
       await refreshCases();
       const entry = new URLSearchParams(window.location.search);
       const requestedProject = state.cases.find((item) => item.caseId === entry.get("project"));
@@ -385,32 +401,6 @@
     renderComposerDraft();
   }
 
-  function renderCapabilities() {
-    const picker = $("capabilityPicker");
-    picker.replaceChildren();
-    for (const capability of state.capabilities) {
-      const row = document.createElement("label");
-      row.className = "capability-choice";
-      const checkbox = document.createElement("input");
-      checkbox.type = "checkbox";
-      checkbox.value = capability.id;
-      checkbox.checked = false;
-      const copy = document.createElement("span");
-      const name = document.createElement("strong");
-      name.textContent = capability.name;
-      const description = document.createElement("small");
-      description.textContent = capability.description;
-      copy.append(name, description);
-      row.append(checkbox, copy);
-      picker.appendChild(row);
-    }
-    $("capabilitySection").hidden = state.capabilities.length === 0;
-  }
-
-  function selectedCapabilityIds() {
-    return Array.from($("capabilityPicker").querySelectorAll("input")).filter(input => input.checked).map(input => input.value);
-  }
-
   async function refreshCases() {
     const data = await api("/api/v2/cases");
     state.cases = data.cases || [];
@@ -438,7 +428,6 @@
     updateStreamingUI();
     $("activeCaseTitle").textContent = "新对话";
     $("phasePill").hidden = true;
-    $("isolationPill").hidden = true;
     $("caseDataBtn").hidden = true;
     $("exportNbBtn").hidden = true;
     renderComposerDraft();
@@ -496,11 +485,6 @@
     const count = Number(Boolean(files.dataset)) + Number(Boolean(files.dictionary)) + (files.rawFiles?.length || 0);
     $("caseDataBadge").textContent = String(count);
     $("caseDataBadge").hidden = count === 0;
-    const names = (state.detail.capabilities || []).map(c => c.name).join("、");
-    $("isolationPill").textContent = names;
-    $("isolationPill").title = names;
-    $("isolationPill").className = "status-pill is-safe";
-    $("isolationPill").hidden = !names;
   }
 
   function olderInteractionSnapshot(view) {
@@ -630,8 +614,10 @@
         const meta = card.querySelector(".step-meta");
         if (meta) {
           const sec = info.details?.duration_ms ? `${(info.details.duration_ms / 1000).toFixed(1)}s` : "已完成";
-          meta.textContent = info.isError ? "遇到问题" : info.toolName === "ask_user" ? "等待回答" : sec;
+          meta.textContent = info.isError ? "遇到问题" : info.toolName === "ask_user" ? "等待回答"
+            : info.toolName === "search_vknow" ? vknowStatus(info.details) || sec : sec;
         }
+        if (info.toolName === "search_vknow") appendVKnowSources(card, info.details);
 
         if (Array.isArray(info.details?.charts) && info.details.charts.length > 0) {
           const strip = document.createElement("div");
@@ -900,10 +886,11 @@
             <div class="step-card ${isErr ? "is-error" : ""}">
               <div class="step-summary">
                 <span class="step-left"><span class="step-icon">${isErr ? "!" : "✓"}</span><span class="step-label">${esc(title)}</span></span>
-                <span class="step-meta">${esc(sec)}</span>
+                <span class="step-meta">${esc(tc.name === "search_vknow" ? vknowStatus(tr?.details) || sec : sec)}</span>
               </div>
             </div>`;
           inner.appendChild(row);
+          if (tc.name === "search_vknow") appendVKnowSources(row.querySelector(".step-card"), tr?.details);
 
           if (Array.isArray(tr?.details?.charts) && tr.details.charts.length > 0) {
             const strip = document.createElement("div");
@@ -1005,7 +992,43 @@
 
   function renderDeliveryTab() {
     const files = state.detail?.artifacts || [];
-    $("tab-delivery").innerHTML = fileListHtml(files, "生成的代码、报告和模型文件会显示在这里，可直接下载。");
+    const cards = state.detail?.experienceCards || [];
+    const pane = $("tab-delivery");
+    const caseId = state.activeCaseId;
+    const statusLabels = { pending: "待审核", publishing: "等待发布回执", published: "已提交 vKnow", unknown: "发布状态待核对" };
+    pane.innerHTML = cards.map((card, index) => `
+      <details class="experience-card">
+        <summary><span>评分卡经验卡</span><span>${esc(statusLabels[card.status])}</span></summary>
+        <div class="experience-card-body">
+          <pre>${esc(card.text)}</pre>
+          ${card.datasetId ? `<small>vKnow 历史案例库 · ${esc(card.datasetId)}</small>` : ""}
+          ${card.collectionId ? `<small>集合编号 ${esc(card.collectionId)}</small>` : ""}
+          ${card.status === "unknown" ? `<small>请在 vKnow 核对集合 ${esc(card.name)}。</small>` : ""}
+          ${card.canPublish && !isReadOnlyProject() ? `<button class="ghost-btn sm" type="button" data-experience-index="${index}">确认并发布</button>` : ""}
+          ${card.status === "pending" && !card.canPublish ? "<small>尚未配置写入凭据或发布目标。</small>" : ""}
+          <div role="status" class="experience-card-feedback"></div>
+        </div>
+      </details>`).join("") + fileListHtml(files, "生成的代码、报告和模型文件会显示在这里，可直接下载。");
+    pane.querySelectorAll("[data-experience-index]").forEach(button => {
+      button.addEventListener("click", async () => {
+        if (button.disabled || caseId !== state.activeCaseId || isReadOnlyProject()) return;
+        const card = cards[Number(button.dataset.experienceIndex)];
+        if (!confirm("确认将上面审核的经验卡正文发布到 vKnow 历史案例库？")) return;
+        button.disabled = true;
+        const feedback = button.parentElement.querySelector(".experience-card-feedback");
+        feedback.textContent = "正在发布…";
+        try {
+          await api(`/api/v2/cases/${encodeURIComponent(caseId)}/experience-cards/${encodeURIComponent(card.id)}/publish`, {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ approved: true, contentSha256: card.contentSha256, datasetId: card.datasetId }),
+          });
+          if (caseId === state.activeCaseId) await reloadActiveCase();
+        } catch (error) {
+          feedback.textContent = error.message;
+          button.disabled = false;
+        }
+      });
+    });
   }
 
   async function sendMessage(customText) {
@@ -1098,7 +1121,6 @@
     if ($("rawFilesInput")) $("rawFilesInput").value = "";
     $("caseIdInput").value = "";
     $("goalInput").value = "";
-    renderCapabilities();
     switchNewModalTab(initialTab);
     $("newCaseModal").hidden = false;
   }
@@ -1223,6 +1245,15 @@
   }
 
   function bindStaticEvents() {
+    $("chatStream").addEventListener("click", (event) => {
+      const link = event.target.closest?.(".vknow-citation");
+      if (!link) return;
+      const source = document.getElementById(link.getAttribute("href").slice(1));
+      if (!source?.classList.contains("vknow-source")) return;
+      event.preventDefault();
+      source.setAttribute("open", "");
+      source.scrollIntoView?.({ block: "nearest" });
+    });
     const unbindFileInputs = window.RiskMindChatAttachments.bindFileInputs({
       input: $("chatInput"),
       fileInput: $("chatAttachmentInput"),
@@ -1350,7 +1381,7 @@
           created = await api("/api/v2/cases", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ caseId: caseIdVal, goal: goalVal, capabilityIds: selectedCapabilityIds() }),
+            body: JSON.stringify({ caseId: caseIdVal, goal: goalVal }),
           });
 
 
@@ -1364,7 +1395,6 @@
           for (const rf of rawFiles) fd.append("rawFiles", rf);
           if (caseIdVal) fd.append("caseId", caseIdVal);
           if (goalVal) fd.append("goal", goalVal);
-          fd.append("capabilityIds", JSON.stringify(selectedCapabilityIds()));
           created = await api("/api/v2/cases", { method: "POST", body: fd });
         }
         closeModal();

@@ -11,7 +11,7 @@
 - **对话与附件**：支持文件拖入、文件选择和截图粘贴。失败保留草稿，模型请求失败可以恢复原消息重试；附件按项目与会话保存并核对原文件内容。
 - **用户交互**：Agent 使用 `ask_user` 提问，支持选项和自由输入；真实回答后续接同一任务。支持暂停、继续、取消、服务重启恢复及对话分支。
 - **通用插件**：接入 Pi 网页检索、公共网页与 PDF 读取、文档读取和本地执行遥测；用法、固定版本及读取范围见 [插件说明](docs/pi-plugins.md)。
-- **可选专属能力**：本仓库提供评分卡和 XGBoost Skill 与实际脚本。普通项目默认不启用，在新建项目时选择「表格风险建模」后加载。
+- **按任务加载能力**：Agent 根据任务选择评分卡或 XGBoost Skill，读取后获得对应的只读脚本和工具。
 - **历史查看**：旧项目和不兼容会话只读，可切换查看同项目的历史和下载成果；通用项目可返回兼容会话继续工作。
 
 当前代码执行范围是持久 Python 和项目文件操作，尚未提供任意 Shell 执行。文件和 Python 具有应用层路径检查、宿主状态保护、脱敏与长输出截断；这些检查不等同于操作系统沙箱。
@@ -42,6 +42,23 @@ npm start
 | `RISKMIND_V2_SKILLS` | 显式添加的全局 Skill 路径；Windows 用分号分隔，默认空 |
 | `RISKMIND_V2_TELEMETRY` | 默认启用项目本地运行追踪；设为 `0` 后重启服务关闭 |
 
+### 接入 vKnow
+
+在 v2 本机的 `config/vknow.local.json` 填写 vKnow 地址、只读密钥和知识库 ID。服务启动后，Agent 会根据对话需要自动检索。
+
+```json
+{
+  "baseUrl": "https://vknow.example.internal",
+  "readOnlyKey": "<vKnow 只读密钥>",
+  "expertDataset": "<专家知识库 ID>",
+  "experimentDataset": "<历史案例库 ID>"
+}
+```
+
+`experimentDataset` 可省略。Agent 向 vKnow 发送预定义建模术语，在当前对话里保留引用片段。vKnow 提供专家知识与已发布案例。当前项目的实验事实来自 v2 项目记录。
+
+首版评分卡交付后，成果面板会显示经验卡供审核。配置 `experimentDataset` 和具有该库写权限的 `writeKey` 后，可审核完整正文并点击「确认并发布」。具有读写权限的密钥可分别填入 `readOnlyKey` 和 `writeKey`。服务保存所审核的正文摘要和 vKnow 集合回执。若未收到有效回执，请按卡片上显示的集合名称到 vKnow 核对。
+
 基础 Python 依赖与建模依赖分开。若项目要使用建模扩展，安装到服务实际使用的解释器：
 
 ```powershell
@@ -65,22 +82,26 @@ npm run dev
 
 ## 使用评分卡与 XGBoost 扩展
 
-新建项目时勾选「表格风险建模」，再说明建模目标和输入口径。两个 Skill 会进入该项目的 Pi 资源，通用工具列表保持一致；已创建项目本轮不支持热切换能力。
+在新建或已有的可执行项目里，直接说明建模目标和输入口径，例如「用这份数据训练首版贷前评分卡」。Agent 会读取相关 Skill，加载建模脚本及工具。加载记录随当前会话保存，恢复会话时可以继续使用。
 
 能力包结构：
 
 ```text
 capabilities/tabular-risk-modeling/
   capability.json
+  delivery-extension.ts
   requirements.txt
   skills/scorecard-modeling/SKILL.md
   skills/xgboost-modeling/SKILL.md
   scripts/shared.py
+  scripts/scorecard_project.py
   scripts/train_scorecard.py
   scripts/train_xgboost.py
   scripts/demo.py
   references/modeling-contract.md
 ```
+
+项目评分卡把已核实的口径、数据版本和基线配置保存在 `workspace/scorecard/project.json`。服务中断后，在原项目对话点击「继续」，Agent 可调用 `deliver_scorecard_baseline` 重载并核验冻结模型。工具在对话中发送首版说明，提供逐笔预测、分数和核验回执的位置，并结束本轮。追加对照须记录问题，默认最多一个不同配置。
 
 Skill 提供方法指导，脚本提供可适配的基线与必需的数据检查。评分卡保存训练期分箱、WOE、LR 系数与评分刻度；XGBoost 保存训练期预处理与真实 Booster。两种方法都要求明确的训练/开发验证数据，并在冻结模型后使用独立测试数据评估。
 
@@ -92,7 +113,7 @@ Skill 提供方法指导，脚本提供可适配的基线与必需的数据检�
 
 演示生成相同的 720/240/240 行训练、开发验证、最终测试文件，实际训练、保存、重新加载并预测两个模型，输出 `summary.json`、`report.md`、模型 JSON、预处理、冻结 SHA256、预测文件和评估回执。AUC/KS 来自本次计算，不能代表真实业务表现。
 
-在启用能力的项目 `python_exec` 中，也可通过 `load_resource_script` 加载脚本；路径来自当前 Skill 展示的能力目录。详见 [评分卡 Skill](capabilities/tabular-risk-modeling/skills/scorecard-modeling/SKILL.md)、[XGBoost Skill](capabilities/tabular-risk-modeling/skills/xgboost-modeling/SKILL.md) 与 [脚本契约](capabilities/tabular-risk-modeling/references/modeling-contract.md)。
+Agent 读取相关 Skill 后，可在 `python_exec` 中通过 `load_resource_script` 加载脚本，路径来自该 Skill 所在能力包。详见 [评分卡 Skill](capabilities/tabular-risk-modeling/skills/scorecard-modeling/SKILL.md)、[XGBoost Skill](capabilities/tabular-risk-modeling/skills/xgboost-modeling/SKILL.md) 与 [脚本契约](capabilities/tabular-risk-modeling/references/modeling-contract.md)。
 
 ## 添加新的专属能力
 
@@ -107,12 +128,7 @@ Skill 提供方法指导，脚本提供可适配的基线与必需的数据检�
 }
 ```
 
-`SKILL.md` 需要 `name`、`description` frontmatter，清单路径必须留在能力目录内。新项目通过 `capabilityIds` 选择能力；未启用的资源不能通过项目工具读取，启用后的资源仍只读。该机制支持目录级扩展，本轮没有在线安装、市场或运行中热切换。
-
-```json
-POST /api/v2/cases
-{ "goal": "分析业务数据", "capabilityIds": ["tabular-risk-modeling"] }
-```
+`SKILL.md` 需要 `name`、`description` frontmatter，清单路径必须留在能力目录内。Agent 可发现能力目录中已注册的 Skill，读取匹配的 Skill 后在当前会话使用同包资源。项目工具对能力包只读。已有项目保存的 `capabilityIds` 继续用于兼容旧配置。
 
 ## 文件、交互与兼容
 

@@ -173,7 +173,9 @@ def save_bundle(output_dir, model_type, target, features, id_column, time_column
     write_json(output / "manifest.json", manifest)
     hashes = {name: sha256_file(output / name) for name in ("manifest.json", "preprocess.json", "model.json")}
     model_sha = hashlib.sha256(canonical(hashes)).hexdigest()
-    write_json(output / "freeze.json", {"artifact_sha256": hashes, "model_sha256": model_sha})
+    pending = output / "freeze.pending"
+    write_json(pending, {"artifact_sha256": hashes, "model_sha256": model_sha})
+    pending.replace(output / "freeze.json")
     return {**manifest, "model_dir": str(output), "model_sha256": model_sha}
 
 

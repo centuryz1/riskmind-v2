@@ -13,6 +13,7 @@ import { DEFAULT_PREFERENCES, SettingsService } from "./settings-service.ts";
 import { discoverCapabilities, resolveCapabilities } from "./capabilities.ts";
 import { ProjectStorageError, projectPath } from "./project-storage.ts";
 import { initializePiHttpTransport } from "./http-runtime.ts";
+import { listExperienceCards, publishExperienceCard } from "../extensions/vknow/experience-cards.ts";
 
 const MIME_TYPES: Record<string, string> = {
 	".html": "text/html; charset=utf-8",
@@ -310,7 +311,17 @@ export function createRiskMindServer(config: AppConfig) {
 				if (rest === "" && method === "GET") {
 					const detail = caseService.getCaseDetail(caseId);
 					const conversation = await sessionHost.getConversationView(caseId, url.searchParams.get("sessionPath") ?? undefined);
-					sendJson(res, 200, { detail, conversation });
+					const experienceCards = listExperienceCards(caseService.caseRoot(caseId), config.vknow);
+					sendJson(res, 200, { detail: { ...detail, experienceCards }, conversation });
+					return;
+				}
+				const publishCardMatch = rest.match(/^experience-cards\/([^/]+)\/publish$/);
+				if (publishCardMatch && method === "POST") {
+					if (req.headers.origin !== url.origin) throw new CaseServiceError(403, "请在当前工作台审核并确认发布");
+					const caseRoot = caseService.assertMutable(caseId);
+					const approval = await readJsonBody(req);
+					const receipt = await publishExperienceCard(caseRoot, publishCardMatch[1], approval, config.vknow);
+					sendJson(res, 200, receipt);
 					return;
 				}
 

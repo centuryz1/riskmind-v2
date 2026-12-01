@@ -608,6 +608,17 @@ button { cursor: pointer; }
   white-space: nowrap;
   flex: none;
 }
+.vknow-citation { color: var(--teal); text-underline-offset: 3px; }
+.vknow-source { font-size: 13px; }
+.vknow-source summary { cursor: pointer; overflow-wrap: anywhere; }
+.vknow-source p { margin: 8px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.vknow-source small { color: var(--mute); overflow-wrap: anywhere; }
+.experience-card { margin-bottom: 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); }
+.experience-card summary { padding: 10px 12px; cursor: pointer; font-size: 13px; }
+.experience-card summary span:last-child { float: right; margin-left: 8px; color: var(--mute); }
+.experience-card-body { display: grid; justify-items: start; gap: 8px; padding: 0 12px 10px; }
+.experience-card-body pre { max-width: 100%; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; font-size: 12px; }
+.experience-card-body small, .experience-card-feedback { color: var(--mute); overflow-wrap: anywhere; font-size: 12px; }
 .step-body {
   padding: 10px 13px;
   border-top: 1px solid var(--line2);
@@ -2216,14 +2227,6 @@ button.asset-kpi-card:hover { border-color: #aac9ba; background: var(--teal-fain
 
 /* Optional capabilities and project files */
 .seg-tabs.cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.capability-section { border: 0; margin: 20px 0 4px; padding: 0; }
-.capability-section legend { font-size: 12.5px; font-weight: 600; margin-bottom: 8px; color: var(--ink2); }
-.capability-picker { display: grid; gap: 8px; }
-.capability-choice { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; }
-.capability-choice:has(input:checked) { background: var(--teal-faint); border-color: var(--teal); }
-.capability-choice input { margin-top: 5px; accent-color: var(--teal); }
-.capability-choice strong { display: block; font-size: 13px; }
-.capability-choice small { display: block; color: var(--mute); line-height: 1.6; font-size: 12px; }
 .file-item-row a { flex: none; text-decoration: none; }
 .file-item-sub { overflow-wrap: anywhere; }
 .proj-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

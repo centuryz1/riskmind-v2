@@ -140,7 +140,6 @@
             <strong id="activeCaseTitle" class="crumb-current">新对话</strong>
           </div>
           <span id="phasePill" class="status-pill" hidden></span>
-          <span id="isolationPill" class="status-pill is-safe" hidden></span>
         </div>
 
         <div class="context-right">
@@ -252,7 +251,7 @@
   <!-- New Project Modal -->
   <div id="newCaseModal" class="modal-backdrop" hidden>
     <div class="modal-card">
-      <div class="modal-head"><div><h3>新建项目</h3><p class="modal-sub">从一个目标开始，按需添加文件和专属能力</p></div><button id="closeModalBtn" class="icon-btn" type="button" aria-label="关闭新建项目">✕</button></div>
+      <div class="modal-head"><h3>新建项目</h3><button id="closeModalBtn" class="icon-btn" type="button" aria-label="关闭新建项目">✕</button></div>
       <div class="seg-tabs cols-2"><button class="stab new-tab active" data-mtab="blank" type="button">空白项目</button><button class="stab new-tab" data-mtab="upload" type="button">添加文件</button></div>
       <form id="newCaseForm" class="modal-form">
         <div id="mtab-blank" class="mpanel new-panel active"></div>
@@ -263,7 +262,6 @@
         </div>
         <label class="field"><span>项目名称（可选）</span><input type="text" id="caseIdInput" placeholder="例如：客户数据分析" /></label>
         <label class="field"><span>项目目标（可选）</span><textarea id="goalInput" rows="2" placeholder="描述想完成的代码任务或分析问题…"></textarea></label>
-        <fieldset id="capabilitySection" class="capability-section" hidden><legend>专属能力（可选）</legend><div id="capabilityPicker" class="capability-picker"></div></fieldset>
         <div id="createCaseError" class="error-banner" hidden></div>
         <div class="modal-foot"><button type="button" id="cancelModalBtn" class="ghost-btn">取消</button><button type="submit" id="submitCaseBtn" class="pri-btn">创建项目</button></div>
       </form>

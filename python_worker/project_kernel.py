@@ -286,6 +286,8 @@ def main():
             request = json.loads(line)
             identifier, op = request.get("id"), request.get("op")
             if op == "exec":
+                if "resource_roots" in request:
+                    kernel.guard.resources = [Path(root).resolve() for root in request["resource_roots"]]
                 data = kernel.execute(request.get("code", ""), request.get("label", ""))
             elif op == "state":
                 data = kernel.state()

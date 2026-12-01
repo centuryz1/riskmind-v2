@@ -2,6 +2,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
+import { loadVKnowConfig, type VKnowConfig } from "../extensions/vknow/index.ts";
 
 process.env.PI_OFFLINE ||= "1";
 process.env.PI_SKIP_VERSION_CHECK ||= "1";
@@ -18,6 +19,7 @@ export interface AppConfig {
     host: string; port: number; repoRoot: string; workbenchRoot: string; uploadsRoot: string;
     agentDir: string; pythonExe: string; workerScriptPath: string; notebookScriptPath: string;
     capabilityDir: string; additionalSkillPaths: string[]; webDir: string; presets: SampleDatasetPreset[];
+    vknow?: VKnowConfig;
 }
 function pythonExecutable(): string {
     const explicit = process.env.RISKMIND_V2_PYTHON;
@@ -40,5 +42,5 @@ export function loadAppConfig(): AppConfig {
         agentDir: process.env.PI_CODING_AGENT_DIR || getAgentDir(), pythonExe,
         workerScriptPath: path.join(REPO_ROOT, "python_worker/project_kernel.py"), notebookScriptPath: path.join(REPO_ROOT, "python_worker/project_notebook_export.py"),
         capabilityDir: path.resolve(process.env.RISKMIND_V2_CAPABILITIES || path.join(REPO_ROOT, "capabilities")), additionalSkillPaths,
-        webDir: path.join(REPO_ROOT, "server/web"), presets: [] };
+        webDir: path.join(REPO_ROOT, "server/web"), presets: [], vknow: loadVKnowConfig(REPO_ROOT) };
 }

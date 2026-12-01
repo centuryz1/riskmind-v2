@@ -198,3 +198,203 @@ def test_demo_actually_trains_both_models_on_the_same_three_splits(modules, tmp_
         assert model["test"]["input_sha256"] == result["splits"]["test"]["sha256"]
         assert np.isfinite(model["test"]["metrics"]["ks"])
     assert (output / "report.md").is_file()
+
+
+@pytest.fixture
+def project_scope(tmp_path, inputs):
+    from shutil import copyfile
+    (tmp_path / "manifests").mkdir()
+    (tmp_path / "inputs").mkdir()
+    source = tmp_path / "inputs/dataset.csv"
+    copyfile(inputs["train"], source)
+    (tmp_path / "manifests/input-files.json").write_text(json.dumps({"files": [
+        {"path": "inputs/dataset.csv", "sha256": hashlib.sha256(source.read_bytes()).hexdigest()}
+    ]}))
+    return {"sample_unit": "申请", "prediction_time": "申请日", "target": "bad",
+            "label_definition": "1=满30天逾期，0=未达到", "performance_window": "放款后180天",
+            "split_rule": "按观察日先训练后验证，主体不重叠", "id_column": "subject", "time_column": "observed",
+            "excluded_features": ["sector"], "sources": {"label": "用户回答 #1", "split": "项目字典"}}
+
+
+def test_scorecard_project_recovers_verified_baseline_without_fitting_again(modules, tmp_path, inputs, project_scope, monkeypatch):
+    project = modules["scorecard_project"]
+    assert project.resume(tmp_path)["next"] == "record_scope"
+    rev = project.record_scope(tmp_path, project_scope)["revision"]
+    model = project.baseline(tmp_path, rev, inputs["train"], inputs["validation"], ["amount", "utilization"])
+    assert model["delivery_tool"] == "deliver_scorecard_baseline"
+    recovered = project.resume(tmp_path)
+    assert recovered["terms"] == project_scope and recovered["next"] == "verify_baseline"
+    assert recovered["baseline"]["model_sha256"] == model["model_sha256"]
+    with monkeypatch.context() as mp:
+        mp.setattr(modules["train_scorecard"].LogisticRegression, "fit", lambda *a: pytest.fail("unexpected refit"))
+        reused = project.baseline(tmp_path, rev, inputs["train"], inputs["validation"], ["amount", "utilization"], params={"C": 1})
+        assert reused["reused"] and reused["delivery_tool"] == model["delivery_tool"]
+        verified = project.verify_baseline(tmp_path, rev)
+    preds = pd.read_csv(tmp_path / verified["predictions"])
+    assert len(preds) == 60
+    assert verified["metrics"]["auc"] == pytest.approx(roc_auc_score(preds.actual_label, preds.bad_probability))
+    assert project.resume(tmp_path)["next"] == "deliver"
+    assert project.verify_baseline(tmp_path, rev)["reused"]
+    (tmp_path / verified["predictions"]).write_text("damaged")
+    assert project.resume(tmp_path)["next"] == "verify_baseline"
+    assert not project.verify_baseline(tmp_path, rev)["reused"]
+
+
+def test_project_comparison_requires_question_and_reuses_budget(modules, tmp_path, inputs, project_scope):
+    project = modules["scorecard_project"]
+    rev = project.record_scope(tmp_path, project_scope, comparison_budget=1)["revision"]
+    base = project.baseline(tmp_path, rev, inputs["train"], inputs["validation"], ["amount"])
+    with pytest.raises(ValueError, match="问题"):
+        project.compare(tmp_path, rev, "", ["utilization"])
+    project.verify_baseline(tmp_path, rev)
+    with pytest.raises(ValueError, match="排除"):
+        project.compare(tmp_path, rev, "行业有增量吗", ["sector"])
+    trial = project.compare(tmp_path, rev, "额度使用率有增量吗", ["amount", "utilization"])
+    assert trial["baseline_sha256"] == base["model_sha256"]
+    assert project.compare(tmp_path, rev, "核对已有对照", ["amount", "utilization"])["reused"]
+    with pytest.raises(ValueError, match="预算"):
+        project.compare(tmp_path, rev, "更强正则化是否稳定", ["amount"], params={"C": 0.25})
+    assert len(project.resume(tmp_path)["comparisons"]) == 1
+
+
+def test_project_scope_revision_and_input_changes_invalidate_old_model(modules, tmp_path, inputs, project_scope):
+    project = modules["scorecard_project"]
+    rev = project.record_scope(tmp_path, project_scope)["revision"]
+    base = project.baseline(tmp_path, rev, inputs["train"], inputs["validation"], ["amount"])
+    revised = project.record_scope(tmp_path, {**project_scope, "performance_window": "放款后90天"}, previous=rev)
+    assert revised["revision"] != rev and revised["baseline"] is None
+    assert (tmp_path / base["path"] / "freeze.json").is_file()
+    with pytest.raises(ValueError, match="版本"):
+        project.verify_baseline(tmp_path, rev)
+    with pytest.raises(ValueError, match="版本"):
+        project.record_scope(tmp_path, project_scope, previous="outdated")
+    inputs["validation"].write_text("changed split")
+    (tmp_path / "inputs/dataset.csv").write_text("changed input")
+    assert project.resume(tmp_path)["next"] == "review_inputs"
+
+
+def test_project_rejects_missing_terms_and_changed_split(modules, tmp_path, inputs, project_scope):
+    project = modules["scorecard_project"]
+    with pytest.raises(ValueError, match="performance_window"):
+        project.record_scope(tmp_path, {**project_scope, "performance_window": " "})
+    rev = project.record_scope(tmp_path, project_scope)["revision"]
+    project.baseline(tmp_path, rev, inputs["train"], inputs["validation"], ["amount"])
+    inputs["validation"].write_text("unrelated rows")
+    assert project.resume(tmp_path)["next"] == "review_splits"
+    with pytest.raises(ValueError, match="划分"):
+        project.verify_baseline(tmp_path, rev)
+
+
+def test_project_failed_baseline_can_be_corrected_and_answer_evidence_is_checked(modules, tmp_path, inputs, project_scope):
+    project = modules["scorecard_project"]
+    answers = tmp_path / "runtime/agent-interactions.json"
+    answers.parent.mkdir()
+    answers.write_text(json.dumps({"sessions": {"s1": {"requests": {"q1": {
+        "status": "answered", "answers": {"event": "30天逾期，180天内观察"}}}}}}), encoding="utf8")
+    source = {"session_id": "s1", "request_id": "q1", "question_id": "event", "quote": "90天"}
+    terms = {**project_scope, "sources": {"label_definition": source}}
+    with pytest.raises(ValueError, match="回答"):
+        project.record_scope(tmp_path, terms)
+    source["quote"] = "30天逾期，180天内观察"
+    rev = project.record_scope(tmp_path, terms)["revision"]
+    with pytest.raises(ValueError):
+        project.baseline(tmp_path, rev, inputs["train"], inputs["validation"], ["missing_field"])
+    assert project.resume(tmp_path)["next"] == "review_baseline"
+    assert project.baseline(tmp_path, rev, inputs["train"], inputs["validation"], ["amount"])["model_sha256"]
+    newer = project.record_scope(tmp_path, {**terms, "split_rule": "新的训练与开发验证期间"}, previous=rev)
+    assert newer["changed_fields"] == ["split_rule"]
+    assert newer["previous_revision"] == rev
+
+
+def test_adopt_matching_existing_bundle_without_fitting_and_keep_original(modules, tmp_path, inputs, project_scope, monkeypatch):
+    import shutil
+    project = modules["scorecard_project"]
+    old = tmp_path / "workspace/models/legacy-baseline"
+    fitted = modules["train_scorecard"].train(inputs["train"], inputs["validation"], "bad", ["amount"], old,
+                                               id_column="subject", time_column="observed")
+    assert "workspace/models/legacy-baseline" in project.resume(tmp_path)["existing_model_paths"]
+    rev = project.record_scope(tmp_path, project_scope)["revision"]
+    monkeypatch.setattr(modules["train_scorecard"].LogisticRegression, "fit", lambda *a: pytest.fail("unexpected fit"))
+    with pytest.raises(ValueError, match="已有模型"):
+        project.baseline(tmp_path, rev, inputs["train"], inputs["validation"], ["utilization"], existing_model=old)
+    reused = project.baseline(tmp_path, rev, inputs["train"], inputs["validation"], ["amount"], existing_model=old)
+    assert reused["reused"] and reused["model_sha256"] == fitted["model_sha256"]
+    assert (old / "freeze.json").is_file()
+    shutil.rmtree(tmp_path / reused["path"])
+    with pytest.raises(ValueError, match="冻结模型缺失"):
+        project.resume(tmp_path)
+
+
+def test_unverified_baseline_precedes_additional_experiments(modules, tmp_path, inputs, project_scope):
+    project = modules["scorecard_project"]
+    rev = project.record_scope(tmp_path, project_scope)["revision"]
+    project.baseline(tmp_path, rev, inputs["train"], inputs["validation"], ["amount"])
+    with pytest.raises(ValueError, match="先核验"):
+        project.compare(tmp_path, rev, "增加额度使用率是否改善", ["amount", "utilization"])
+    assert project.resume(tmp_path)["remaining_comparisons"] == 1
+
+
+@pytest.mark.parametrize("comparison", [False, True])
+def test_interrupted_frozen_fit_is_published_without_refit(modules, tmp_path, inputs, project_scope, monkeypatch, comparison):
+    project = modules["scorecard_project"]
+    trainer = modules["train_scorecard"]
+    rev = project.record_scope(tmp_path, project_scope)["revision"]
+    def run():
+        if comparison:
+            return project.compare(tmp_path, rev, "使用率是否有增量", ["amount", "utilization"])
+        return project.baseline(tmp_path, rev, inputs["train"], inputs["validation"], ["amount"])
+    if comparison:
+        project.baseline(tmp_path, rev, inputs["train"], inputs["validation"], ["amount"])
+        project.verify_baseline(tmp_path, rev)
+    freeze = trainer.train
+    saved = []
+    def interrupt_after_freezing(*args, **kwargs):
+        saved.append(freeze(*args, **kwargs)["model_sha256"])
+        raise KeyboardInterrupt()
+    with monkeypatch.context() as mp:
+        mp.setattr(trainer, "train", interrupt_after_freezing)
+        with pytest.raises(KeyboardInterrupt):
+            run()
+    state = project.resume(tmp_path)
+    if comparison:
+        assert state["next"] == "resume_comparison" and state["remaining_comparisons"] == 0
+    monkeypatch.setattr(trainer, "train", lambda *args, **kwargs: pytest.fail("refitted existing frozen bundle"))
+    recovered = run()
+    assert recovered["reused"] and recovered["model_sha256"] == saved[0]
+    assert project.resume(tmp_path)["next"] == ("deliver" if comparison else "verify_baseline")
+
+
+def test_interrupted_model_adoption_recovers_saved_source(modules, tmp_path, inputs, project_scope, monkeypatch):
+    project = modules["scorecard_project"]
+    trainer = modules["train_scorecard"]
+    old = tmp_path / "workspace/legacy"
+    fitted = trainer.train(inputs["train"], inputs["validation"], "bad", ["amount"], old,
+                           id_column="subject", time_column="observed")
+    rev = project.record_scope(tmp_path, project_scope)["revision"]
+    args = (tmp_path, rev, inputs["train"], inputs["validation"], ["amount"])
+    with monkeypatch.context() as mp:
+        def interrupt_copy(*args, **kwargs):
+            raise OSError("copy interrupted")
+        mp.setattr(project.shutil, "copyfile", interrupt_copy)
+        with pytest.raises(OSError, match="copy interrupted"):
+            project.baseline(*args, existing_model=old)
+    monkeypatch.setattr(trainer, "train", lambda *args, **kwargs: pytest.fail("refitted existing independent model"))
+    recovered = project.baseline(*args)
+    assert recovered["reused"] and recovered["model_sha256"] == fitted["model_sha256"]
+
+
+def test_changed_label_window_requires_review_when_reusing_identical_splits(modules, tmp_path, inputs, project_scope):
+    project = modules["scorecard_project"]
+    original = project.record_scope(tmp_path, project_scope)["revision"]
+    args = (inputs["train"], inputs["validation"], ["amount"])
+    first = project.baseline(tmp_path, original, *args)
+    current = project.record_scope(tmp_path, {**project_scope, "performance_window": "放款后90天"}, previous=original)["revision"]
+    with pytest.raises(ValueError, match="切分"):
+        project.baseline(tmp_path, current, *args)
+    assert project.resume(tmp_path)["baseline"] is None
+    # A shorter window can produce identical labels. Keep the evidence for that decision.
+    reason = "已用逐笔还款记录按90天重算，训练与验证样本的标签均一致"
+    reused = project.baseline(tmp_path, current, *args, existing_model=first["path"], split_reuse_reason=reason)
+    assert reused["reused"] and reused["model_sha256"] == first["model_sha256"]
+    assert project.resume(tmp_path)["split_reuse_reason"] == reason
+    assert (tmp_path / first["path"] / "freeze.json").is_file()

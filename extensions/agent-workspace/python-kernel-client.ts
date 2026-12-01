@@ -46,7 +46,7 @@ class CaseKernelProcess {
 		this.pythonExe = pythonExe;
 		this.workerScript = workerScript;
 		this.caseRoot = path.resolve(caseRoot);
-		this.resourceRoots = resourceRoots;
+		this.resourceRoots = [...resourceRoots];
 	}
 
 	private async ensureStarted(): Promise<void> {
@@ -195,8 +195,8 @@ class CaseKernelProcess {
 		return Boolean(this.proc && !this.proc.killed);
 	}
 
-	async exec(code: string, label = "", timeoutMs = 120_000, signal?: AbortSignal): Promise<KernelExecResult> {
-		return this.sendRequest<KernelExecResult>({ op: "exec", code, label }, timeoutMs, signal);
+	async exec(code: string, label = "", timeoutMs = 120_000, signal?: AbortSignal, resourceRoots = this.resourceRoots): Promise<KernelExecResult> {
+		return this.sendRequest<KernelExecResult>({ op: "exec", code, label, resource_roots: [...resourceRoots] }, timeoutMs, signal);
 	}
 
 	async state(): Promise<Record<string, unknown>> {

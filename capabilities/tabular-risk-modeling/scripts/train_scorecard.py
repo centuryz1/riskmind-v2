@@ -9,6 +9,9 @@ from sklearn.linear_model import LogisticRegression
 import shared
 
 
+DEFAULT_PARAMS = {"bins": 5, "smoothing": 0.5, "C": 1.0, "max_iter": 1000, "base_score": 600, "pdo": 20, "good_bad_odds": 20}
+
+
 def _woe(groups, labels, count, smoothing):
     good, bad = [], []
     for index in range(count):
@@ -22,7 +25,7 @@ def _woe(groups, labels, count, smoothing):
 def train(train_path: str | Path, validation_path: str | Path, target: str, features: list[str], output_dir: str | Path, *, id_column: str | None = None, time_column: str | None = None, params: dict | None = None) -> dict:
     train_frame, validation, y_train, y_validation, inputs = shared.development_inputs(train_path, validation_path, target, features, id_column, time_column)
     shared.empty_output(output_dir)
-    settings = {"bins": 5, "smoothing": 0.5, "C": 1.0, "max_iter": 1000, "base_score": 600, "pdo": 20, "good_bad_odds": 20}
+    settings = DEFAULT_PARAMS.copy()
     if params and set(params) - set(settings):
         raise ValueError(f"Unknown scorecard parameters: {sorted(set(params) - set(settings))}")
     settings.update(params or {})
