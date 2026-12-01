@@ -152,7 +152,34 @@ test("scorecard resumes after service restart and ends the turn with a verified 
     const requestCount = fixture.requests.filter((request) => request.caseId === id).length;
     fixture.scripts.set(id, { step: 0, script: (_body, step) =>
         step === 0 ? { tools: [{ name: "deliver_scorecard_baseline", args: {} }] } : { text: "额外模型请求" } });
-    const done = await runAndSettle(fixture, id, () => fixture.json(id, "session/resume", { sessionId }));
+    const eventStream = await fetch(`${fixture.url}/api/v2/cases/${id}/events`, { signal: AbortSignal.timeout(15_000) });
+    assert.equal(eventStream.status, 200);
+    const reader = eventStream.body!.getReader();
+    const deliveryEvents = (async () => {
+        const decoder = new TextDecoder();
+        let frames = "";
+        const seen: string[] = [];
+        try {
+            for (;;) {
+                const chunk = await reader.read();
+                assert.equal(chunk.done, false, "event stream closed before delivery ended");
+                frames += decoder.decode(chunk.value, { stream: true });
+                const parts = frames.split("\n\n");
+                frames = parts.pop()!;
+                for (const part of parts) {
+                    const status = /^event: (chart_saved|tool_end)\ndata: (.+)$/m.exec(part);
+                    if (!status) continue;
+                    const payload = JSON.parse(status[2]);
+                    if (status[1] === "chart_saved") seen.push(payload.filename);
+                    else if (payload.toolName === "deliver_scorecard_baseline") return [...seen, "delivery-ended"];
+                }
+            }
+        } finally { await reader.cancel().catch(() => {}); }
+    })();
+    const [done, chartsDuringDelivery] = await Promise.all([
+        runAndSettle(fixture, id, () => fixture.json(id, "session/resume", { sessionId })),
+        deliveryEvents,
+    ]);
     assert.equal(done.conversation.sessionId, sessionId);
     assert.equal(done.conversation.interaction.status, "idle");
     assert.equal(done.conversation.messages.filter((m: any) => m.toolResult?.toolName === "ask_user").length, 1);
@@ -173,4 +200,66 @@ test("scorecard resumes after service restart and ends the turn with a verified 
     assert.equal((await download.text()).trim().split(/\r?\n/).length, 31);
     assert.equal(fs.readFileSync(freezeFile, "utf8"), before);
     assert.equal(fs.statSync(freezeFile).mtimeMs, mtime);
+    assert.equal(done.detail.charts.length, 2);
+    assert.deepEqual(chartsDuringDelivery, [...done.detail.charts.map((chart: any) => chart.filename), "delivery-ended"]);
+    const chartFile = await fetch(new URL(done.detail.charts[0].url, fixture.url));
+    assert.equal(chartFile.headers.get("content-type"), "image/png");
+});
+
+test("xgboost delivery tool activates via capability skill and writes a verified xgboost experience card", { timeout: 35_000 }, async () => {
+	const id = "xgboost-delivery-case";
+	const source = path.join(fixture.root, "xgb-credit.csv");
+	const rows = Array.from({ length: 80 }, (_, i) => {
+		const date = new Date(Date.UTC(2023, 0, i + 1)).toISOString().slice(0, 10);
+		return [`app-${i}`, date, (i * 19) % 100, i % 4 === 0 ? 1 : 0].join(",");
+	});
+	fs.writeFileSync(source, ["id,date,usage,flag", ...rows].join("\n"));
+	const created = await fetch(`${fixture.url}/api/v2/cases`, {
+		method: "POST",
+		headers: { "Content-Type": "application/json" },
+		body: JSON.stringify({ caseId: id, goal: "训练首版 XGBoost 模型并交付", datasetPath: source }),
+	});
+	assert.equal(created.status, 201, await created.text());
+	const managed = await fixture.app.sessionHost.ensureSession(id);
+	assert.equal(managed.runtime.session.getActiveToolNames().includes("deliver_xgboost_baseline"), false);
+	const skillPath = path.join(pack, "skills/xgboost-modeling/SKILL.md");
+	const xgbProjectScript = JSON.stringify(path.join(pack, "scripts/xgboost_project.py"));
+	const terms = {
+		target: "flag", sample_unit: "申请", prediction_time: "申请日", label_definition: "1=逾期30天",
+		performance_window: "180天", split_rule: "前50笔训练，后30笔验证", id_column: "id", time_column: "date",
+		sources: { label: "项目约定" },
+	};
+	fixture.scripts.set(id, { step: 0, script: (body, step) => {
+		if (step === 0) return { tools: [{ name: "dev_read", args: { path: skillPath } }] };
+		if (step === 1) {
+			const code = [
+				`proj = load_resource_script(${xgbProjectScript})`,
+				"df = load_table('inputs/dataset.csv')",
+				"df.iloc[:50].to_csv('workspace/train.csv', index=False)",
+				"df.iloc[50:].to_csv('workspace/validation.csv', index=False)",
+				`rev = proj['record_scope'](CASE_ROOT, ${JSON.stringify(terms)})['revision']`,
+				"import json", "print(json.dumps({'revision': rev}))",
+			].join("\n");
+			return { tools: [{ name: "python_exec", args: { code } }] };
+		}
+		if (step === 2) {
+			const rev = body.messages.filter((m: any) => m.role === "tool")
+				.flatMap((m: any) => String(m.content).match(/"revision":\s*"([a-f0-9]+)"/)?.[1] ?? []).at(-1);
+			return { tools: [{ name: "deliver_xgboost_baseline", args: {
+				fit: { revision: rev, trainPath: "workspace/train.csv", validationPath: "workspace/validation.csv", features: ["usage"] },
+				note: "独立 OOT 尚未执行。",
+			} }] };
+		}
+		return { text: "额外调用" };
+	} });
+	const result = await runAndSettle(fixture, id, () => fixture.json(id, "chat", { message: "交付首版 XGBoost 模型" }));
+	assert.equal(managed.runtime.session.getActiveToolNames().includes("deliver_xgboost_baseline"), true);
+	const reply = result.conversation.messages.at(-1).text;
+	assert.match(reply, /XGBoost 模型已完成开发验证核验/);
+	assert.match(reply, /独立 OOT 尚未执行/);
+	assert.doesNotMatch(reply, /额外调用/);
+	const [card] = result.detail.experienceCards ?? [];
+	assert.ok(card);
+	assert.match(card.name, /XGBoost/);
+	assert.match(card.text, /XGBoost/);
 });

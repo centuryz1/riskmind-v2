@@ -61,7 +61,7 @@ function appBoundary(fetcher: (...args: any[]) => Promise<Response>) {
 	// Only skip page boot and unrelated panels. The fetch, SSE, draft, card,
 	// conversation renderer and session controls are the real production code.
 	const source = readFileSync(appPath, "utf8").replace(/  init\(\);\s*\}\)\(\);\s*$/, `
-  updateCaseHeaderPills = renderBranches = renderConfirmationCard = renderComplianceStrip = renderChartsTab = renderExperimentsTab = renderCodeTab = renderDeliveryTab = renderCaseDataModal = () => {};
+  updateCaseHeaderPills = renderConfirmationCard = renderComplianceStrip = renderChartsTab = renderExperimentsTab = renderCodeTab = renderDeliveryTab = renderCaseDataModal = () => {};
   globalThis.interactionTestApp = { state, questionDraft, attachmentDraft, api, reloadActiveCase, refreshSidePanelsOnly, connectSse, controlAgent, renderChatTranscript, renderInteractionCard, updateStreamingUI };
 })();`);
 	runInNewContext(source, sandbox, { filename: appPath });

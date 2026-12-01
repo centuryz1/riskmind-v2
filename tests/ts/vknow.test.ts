@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import * as fs from "node:fs";
 import * as http from "node:http";
+import * as os from "node:os";
 import * as path from "node:path";
 import { test, type TestContext } from "node:test";
 import { saveExperienceDraft } from "../../extensions/vknow/experience-cards.ts";
+import { loadVKnowConfig } from "../../extensions/vknow/index.ts";
 import { createInteractionFixture, runAndSettle } from "./helpers/interaction-fixture.ts";
 
 const hit = (datasetId: string, id: string, sourceName: string, q: string) => ({
@@ -224,4 +226,46 @@ test("an unacknowledged publication remains visible for reconciliation after res
 	assert.equal(record.canPublish, false);
 	assert.equal((await approve()).status, 409);
 	assert.equal(requests.filter(r => r.url === "/api/core/dataset/collection/create/text").length, 1);
+});
+
+test("vKnow config supports extraTerms and pending experience cards can be edited with redaction before publishing", async t => {
+	const cfgDir = path.join(os.tmpdir(), `vknow-extra-${Date.now()}`);
+	fs.mkdirSync(path.join(cfgDir, "config"), { recursive: true });
+	t.after(() => fs.rmSync(cfgDir, { recursive: true, force: true }));
+	fs.writeFileSync(path.join(cfgDir, "config/vknow.local.json"), JSON.stringify({
+		baseUrl: "http://127.0.0.1:3000", readOnlyKey: "rk", expertDataset: "exp", extraTerms: ["Vintage", ""], extraTopics: { monitoring: "贷后监控" },
+	}));
+	const loaded = loadVKnowConfig(cfgDir);
+	assert.deepEqual(loaded?.extraTerms, ["Vintage"]);
+	assert.deepEqual(loaded?.extraTopics, { monitoring: "贷后监控" });
+
+	const { fixture } = await setup(t);
+	const id = await fixture.createCase();
+	saveExperienceDraft(fixture.app.caseService.caseRoot(id), id, {
+		modelSha256: "b".repeat(64), modelType: "xgboost", featureCount: 2, features: ["usage", "income"],
+		topFeatures: [{ name: "usage", importance: 12.5 }],
+		train: { rows: 40, window: "" }, validation: { rows: 20, window: "", auc: 0.78, ks: 0.41 },
+		oot: { rows: 15, window: "2025-01 至 2025-02", auc: 0.75, ks: 0.36, psi: 0.04 },
+	});
+	const initial = (await (await fixture.json(id)).json()).detail.experienceCards[0];
+	assert.match(initial.name, /XGBoost/);
+	assert.match(initial.text, /独立 OOT 验证.*PSI 0\.0400/);
+
+	const edit = (text: string, origin = fixture.url) => fetch(`${fixture.url}/api/v2/cases/${id}/experience-cards/${initial.id}`, {
+		method: "PUT", headers: { "Content-Type": "application/json", Origin: origin }, body: JSON.stringify({ text }),
+	});
+	assert.equal((await edit("跨源修改", "http://other.invalid")).status, 403);
+	const editedRes = await edit("人工审核补充：联系 13800138000，已核对 OOT。");
+	assert.equal(editedRes.status, 200);
+	const edited = await editedRes.json();
+	assert.notEqual(edited.contentSha256, initial.contentSha256);
+	assert.match(edited.text, /PHONE_REDACTED/);
+	assert.doesNotMatch(edited.text, /13800138000/);
+
+	const pub = await fetch(`${fixture.url}/api/v2/cases/${id}/experience-cards/${initial.id}/publish`, {
+		method: "POST", headers: { "Content-Type": "application/json", Origin: fixture.url },
+		body: JSON.stringify({ approved: true, contentSha256: edited.contentSha256, datasetId: initial.datasetId }),
+	});
+	assert.equal(pub.status, 200);
+	assert.equal((await edit("已发布不能改")).status, 409);
 });

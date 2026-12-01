@@ -13,37 +13,73 @@ function page() {
 	const { document: parsedDocument, window: domWindow } = parseHTML(readFileSync(web("index.html"), "utf8"));
 	const document: any = parsedDocument;
 	const requests: { url: string; options: any }[] = [], streams: string[] = [], closedStreams: string[] = [], errors: string[] = [];
-	const detail = { snapshot: { caseId: "project-a", goal: "分析文件", readOnly: false }, dataFiles: { rawFiles: [], scratchTables: [] }, charts: [], cells: [], artifacts: [], capabilities: [] };
+	const detail = { snapshot: { caseId: "project-a", goal: "分析文件", readOnly: false }, dataFiles: { rawFiles: [], scratchTables: [] },
+		charts: [] as { filename: string; title: string; url: string }[], cells: [], artifacts: [], capabilities: [] };
 	const conversation: any = { sessionId: "session-a", messages: [], sessionFiles: [] };
 	const histories = new Map<string, any>();
+	const assetResponses = new Map<string, () => Promise<Response>>();
+	const streamListeners = new Map<string, (event: { data: string }) => void>();
 	const sandbox: Record<string, any> = {
-		console, document, URL, File, Blob, FormData, setTimeout, clearTimeout,
+		console, document, URL, URLSearchParams, File, Blob, FormData, setTimeout, clearTimeout,
 		addEventListener: domWindow.addEventListener.bind(domWindow),
-		EventSource: class { url: string; constructor(url: string) { this.url = url; streams.push(url); } addEventListener() {} close() { closedStreams.push(this.url); } },
+		EventSource: class { url: string; constructor(url: string) { this.url = url; streams.push(url); }
+			addEventListener(type: string, listener: (event: { data: string }) => void) { streamListeners.set(type, listener); }
+			close() { closedStreams.push(this.url); } },
 		fetch: async (url: string, options = {}) => {
 			requests.push({ url, options });
+			if (assetResponses.has(url)) return assetResponses.get(url)!();
 			if (url === "/api/v2/cases" && (options as any).method === "POST") return json({ caseId: "project-a" });
 			if (url === "/api/v2/cases") return json({ cases: [detail.snapshot] });
 			if (url === "/api/v2/settings") return json({ preferences: {} });
+			if (url === "/api/v2/capabilities") return json({ items: [{ id: "tabular-risk-modeling", name: "表格风险建模", description: "评分卡与 XGBoost" }] });
+			if (url.endsWith("/telemetry")) return json({ available: true, summary: { totalRuns: 2, succeededRuns: 2, failedRuns: 0, avgRunMs: 1200, totalTurns: 3, totalToolCalls: 4, errorToolCalls: 0 }, toolBreakdown: [], recentRuns: [] });
+			if (url.includes("/files?path=") && url.endsWith("report.md")) return new Response("# 标题\n\n> 引用\n\n1. 第一项\n", { status: 200 });
+			if (url.includes("/files?path=") && url.endsWith("metrics.csv")) return new Response("name,auc,ks\nsc,0.81,0.42\n", { status: 200 });
 			const selected = new URL(url, "http://test.local").searchParams.get("sessionPath");
 			return json({ detail, conversation: selected ? histories.get(selected) || conversation : conversation });
 		},
 		alert: (message: string) => errors.push(message), confirm: () => true,
 	};
 	sandbox.window = sandbox;
-	sandbox.location = { href: "" };
-	for (const name of ["chat-attachments.js", "agent-interactions.js"]) runInNewContext(readFileSync(web(name), "utf8"), sandbox, { timeout: 5000 });
+	sandbox.location = { href: "", pathname: "/", search: "", hash: "" };
+	sandbox.history = { pushState(_state: unknown, _unused: string, path: string) {
+		const url = new URL(path, "http://test.local");
+		Object.assign(sandbox.location, { pathname: url.pathname, search: url.search, hash: url.hash });
+	} };
+	for (const script of document.querySelectorAll("script[src]")) {
+		const name = script.getAttribute("src").slice(1);
+		if (name !== "app.js") runInNewContext(readFileSync(web(name), "utf8"), sandbox, { timeout: 5000 });
+	}
 	const source = readFileSync(web("app.js"), "utf8").replace(/  init\(\);\s*\}\)\(\);\s*$/, `
   globalThis.webTestApp = { state, attachmentDraft, questionDraft, bindStaticEvents, openNewCaseModal, renderComposerDraft, updateStreamingUI, selectCase, renderDeliveryTab, renderExperimentsTab,
-    sendMessage, controlAgent, forkAt, renderBranches, reloadActiveCase };
+    renderCodeTab, renderMarkdown, openFilePreview, closeFilePreview, openSettingsModal, sendMessage, controlAgent, forkAt, reloadActiveCase };
 })();`);
 	runInNewContext(source, sandbox, { filename: web("app.js"), timeout: 5000 });
-	return { app: sandbox.webTestApp, document, window: domWindow, location: sandbox.location, requests, streams, closedStreams, errors, detail, conversation, histories, Event: domWindow.Event };
+	const stream = (type: string, data: unknown) => streamListeners.get(type)?.({ data: JSON.stringify(data) });
+	return { app: sandbox.webTestApp, document, window: domWindow, location: sandbox.location, requests, streams, closedStreams, errors, detail, conversation, histories, assetResponses, stream, Event: domWindow.Event };
 }
 
 async function settled() { for (let i = 0; i < 12; i++) await new Promise(resolve => setImmediate(resolve)); }
 
 describe("generic workbench", () => {
+	it("shows a saved chart immediately and keeps it through a stale canvas refresh", async () => {
+		const ui = page();
+		try {
+			await ui.app.selectCase("project-a");
+			const chart = { filename: "001_validation.png", title: "开发验证 · ROC 与 KS", url: "/api/v2/cases/project-a/charts/001_validation.png" };
+			ui.stream("chart_saved", { id: "chart-001", filename: chart.filename, title: chart.title });
+			assert.equal(ui.document.querySelector("#tab-charts img")?.getAttribute("src"), chart.url);
+			assert.equal(ui.document.getElementById("artifactDrawer").hidden, false);
+			ui.stream("case_updated", {});
+			await settled();
+			assert.equal(ui.document.getElementById("tabCountCharts").textContent, "1");
+			ui.detail.charts.push(chart);
+			ui.stream("case_updated", {});
+			await settled();
+			assert.equal(ui.document.querySelectorAll("#tab-charts img").length, 1);
+		} finally { ui.app.attachmentDraft.dispose(); }
+	});
+
 	it("shows the experience card before sending a confirmed publication", async () => {
 		const ui = page();
 		try {
@@ -59,6 +95,11 @@ describe("generic workbench", () => {
 			assert.match(button?.textContent || "", /确认并发布/);
 			button.click();
 			await settled();
+			assert.equal(ui.document.getElementById("confirmModal")!.hidden, false);
+			assert.equal(ui.requests.filter(request => request.options.method === "POST").length, 0);
+			ui.document.getElementById("confirmModalOkBtn")!.click();
+			await settled();
+			assert.equal(ui.document.getElementById("confirmModal")!.hidden, true);
 			const publish = ui.requests.find(request => request.url.endsWith(`/experience-cards/${draft.id}/publish`));
 			assert.deepEqual(JSON.parse(publish?.options.body), { approved: true, contentSha256: draft.contentSha256, datasetId: draft.datasetId });
 		} finally { ui.app.attachmentDraft.dispose(); }
@@ -153,10 +194,74 @@ describe("generic workbench", () => {
 		const ui = page();
 		assert.equal(Boolean(ui.document.querySelector("#confirmDock")), false, "Old modeling approvals must leave the default page");
 		assert.equal(Boolean(ui.document.querySelector("#stab-modeling")), false);
-		assert.equal(Boolean(ui.document.querySelector("#assetNavList")), false);
 		assert.deepEqual((Array.from(ui.document.querySelectorAll(".dtab")) as any[]).map(n => n.textContent?.trim().replace(/\s+0$/, "")), ["图表", "文件", "运行记录", "成果"]);
-		assert.equal((Array.from(ui.document.querySelectorAll("script[src]")) as any[]).some(n => /asset/.test(n.getAttribute("src") || "")), false);
 		ui.app.attachmentDraft.dispose();
+	});
+
+	it("opens asset sections in the workbench and restores the current draft", async () => {
+		const ui = page();
+		try {
+			ui.assetResponses.set("/api/v2/model-assets/algorithms", async () => json({ algorithms: [] }));
+			ui.app.bindStaticEvents();
+			await ui.app.selectCase("project-a");
+			ui.app.attachmentDraft.setText("继续编辑的草稿");
+			const nav = ui.document.querySelector("#modelAssetsGroup a[href$='#algorithms']");
+			const open = new ui.Event("click", { cancelable: true });
+			nav.dispatchEvent(open);
+			assert.equal(open.defaultPrevented, true, "asset links should be handled without a document navigation");
+			await settled();
+			assert.equal(ui.document.getElementById("workspaceBody").hidden, true);
+			assert.equal(ui.document.querySelector("#assetWorkspace h2")?.textContent, "算法库");
+			assert.equal(nav.getAttribute("aria-current"), "page");
+			ui.document.getElementById("backToChatBtn").click();
+			assert.equal(ui.document.getElementById("workspaceBody").hidden, false);
+			assert.equal(ui.app.attachmentDraft.getState().text, "继续编辑的草稿");
+			assert.deepEqual(ui.closedStreams, []);
+		} finally { ui.app.attachmentDraft.dispose(); }
+	});
+
+	it("shows the last asset content while refreshing a revisited section", async () => {
+		const ui = page();
+		let release!: (response: Response) => void;
+		try {
+			const url = "/api/v2/model-assets/algorithms";
+			ui.assetResponses.set(url, async () => json({ algorithms: [] }));
+			ui.assetResponses.set("/api/v2/model-assets/samples", async () => json({ catalog: [], projects: [], counts: {} }));
+			ui.app.bindStaticEvents();
+			const click = (key: string) => ui.document.querySelector(`#modelAssetsGroup a[href$="#${key}"]`).click();
+			click("algorithms");
+			await settled();
+			click("samples");
+			await settled();
+			assert.equal(ui.document.querySelector("#assetWorkspace h2")?.textContent, "样本库");
+			ui.assetResponses.set(url, () => new Promise(resolve => { release = resolve; }));
+			click("algorithms");
+			await settled();
+			assert.equal(ui.document.querySelector("#assetWorkspace h2")?.textContent, "算法库");
+			assert.equal(ui.document.querySelector("#assetWorkspace .asset-loading"), null);
+			assert.equal(ui.requests.filter(request => request.url === url).length, 2);
+			release(json({ algorithms: [] }));
+			await settled();
+		} finally { ui.app.attachmentDraft.dispose(); }
+	});
+
+	it("opens a writable draft for an asset citation when viewing a read-only project", async () => {
+		const ui = page();
+		try {
+			ui.detail.snapshot.readOnly = true;
+			ui.assetResponses.set("/api/v2/model-assets/algorithms", async () => json({
+				algorithms: [{ name: "WOE_LR", display_name: "WOE 评分卡", family: "scorecard" }], count: 1, families: [],
+			}));
+			ui.app.bindStaticEvents();
+			await ui.app.selectCase("project-a");
+			ui.document.querySelector("#modelAssetsGroup a[href$='#algorithms']").click();
+			await settled();
+			ui.document.getElementById("tryAlgoBtn").click();
+			await settled();
+			assert.equal(ui.document.getElementById("chatInput").disabled, false);
+			assert.match(ui.app.attachmentDraft.getState().text, /WOE 评分卡/);
+			assert.equal(ui.requests.some(request => request.options.method === "POST"), false);
+		} finally { ui.app.attachmentDraft.dispose(); }
 	});
 
 	for (const upload of [false, true]) {
@@ -173,6 +278,17 @@ describe("generic workbench", () => {
 			const request = ui.requests.find(r => r.url === "/api/v2/cases" && r.options.method === "POST")!;
 			assert.ok(request, ui.document.getElementById("createCaseError")!.textContent || "Creation did not reach the API");
 			assert.equal(upload ? request.options.body.has("capabilityIds") : "capabilityIds" in JSON.parse(request.options.body), false);
+			const folder = () => ui.document.querySelector('#caseList .project-item[data-case="project-a"]');
+			const chat = () => ui.document.querySelector('#caseList .branch-item[data-case="project-a"]');
+			assert.equal(folder().getAttribute("aria-expanded"), "true");
+			assert.ok(chat());
+			folder().click();
+			assert.equal(folder().getAttribute("aria-expanded"), "false");
+			assert.equal(chat(), null);
+			folder().click();
+			assert.equal(folder().getAttribute("aria-expanded"), "true");
+			assert.ok(chat());
+			assert.equal(ui.streams.length, 1);
 			if (upload) assert.equal(request.options.body.get("rawFiles").name, "data.csv");
 			ui.app.attachmentDraft.dispose();
 		});
@@ -216,13 +332,14 @@ describe("generic workbench", () => {
 		];
 		Object.assign(ui.conversation, { readOnly: true, sessionId: "new-history", messages: [{ entryId: "new", role: "user", text: "最新历史" }], sessionFiles: files });
 		ui.histories.set(files[1].path, { readOnly: true, sessionId: "old-history", messages: [{ entryId: "old", role: "user", text: "较早历史和真实回答" }], sessionFiles: files.map(file => ({ ...file, active: file.filename === "old.jsonl" })) });
+		ui.app.state.cases = [ui.detail.snapshot];
 		await ui.app.selectCase("project-a");
-		const older = ui.document.querySelectorAll("#branchList .branch-item")[1] as any;
+		const older = ui.document.querySelectorAll("#caseList .project-folder .branch-item")[1] as any;
 		assert.equal(Boolean(older.disabled), false);
 		older.dispatchEvent(new ui.Event("click"));
 		await settled();
 		assert.match(ui.document.getElementById("chatStream")!.textContent || "", /较早历史和真实回答/);
-		assert.equal(ui.document.querySelector("#branchList .active")!.getAttribute("data-path"), files[1].path);
+		assert.equal(ui.document.querySelector("#caseList .branch-item.active")!.getAttribute("data-path"), files[1].path);
 		await ui.app.reloadActiveCase();
 		assert.match(ui.document.getElementById("chatStream")!.textContent || "", /较早历史和真实回答/);
 		assert.equal(ui.document.getElementById("sendBtn")!.disabled, true);
@@ -239,9 +356,10 @@ describe("generic workbench", () => {
 		];
 		Object.assign(ui.conversation, { readOnly: false, sessionFiles: files });
 		ui.histories.set(files[1].path, { readOnly: true, sessionId: "old-history", messages: [{ entryId: "old", role: "user", text: "不兼容的历史内容" }], sessionFiles: files.map(file => ({ ...file, active: file.filename === "old.jsonl" })) });
+		ui.app.state.cases = [ui.detail.snapshot];
 		await ui.app.selectCase("project-a");
 		ui.app.attachmentDraft.setText("继续通用会话");
-		const older = ui.document.querySelectorAll("#branchList .branch-item")[1] as any;
+		const older = ui.document.querySelectorAll("#caseList .branch-item")[1] as any;
 		assert.equal(Boolean(older.disabled), false);
 		older.dispatchEvent(new ui.Event("click"));
 		await settled();
@@ -249,7 +367,7 @@ describe("generic workbench", () => {
 		assert.equal(ui.document.getElementById("sendBtn")!.disabled, true);
 		assert.equal(ui.closedStreams.length, 1);
 		assert.equal(ui.requests.some(request => request.options.method === "POST"), false);
-		const current = ui.document.querySelectorAll("#branchList .branch-item")[0] as any;
+		const current = ui.document.querySelectorAll("#caseList .branch-item")[0] as any;
 		current.dispatchEvent(new ui.Event("click"));
 		await settled();
 		assert.equal(ui.document.getElementById("sendBtn")!.disabled, false, JSON.stringify({ draft: ui.app.attachmentDraft.getState(), conversation: ui.app.state.conversation, viewed: ui.app.state.viewedSessionPath, errors: ui.errors, requests: ui.requests.map(request => ({ url: request.url, method: request.options.method })) }));
@@ -271,5 +389,128 @@ describe("generic workbench", () => {
 		assert.deepEqual(Object.keys(JSON.parse(request.options.body)), ["preferences"]);
 		assert.equal(JSON.parse(request.options.body).preferences.userName, "测试用户");
 		ui.app.attachmentDraft.dispose();
+	});
+
+	it("renders enhanced markdown safely, collapsible thinking/steps, file previews and telemetry", async () => {
+		const ui = page();
+		try {
+			ui.app.bindStaticEvents();
+			const mdHtml = ui.app.renderMarkdown("> 核心结论\n\n1. 条目一\n2. 条目二\n\n[安全链接](https://example.com) [危险](javascript:alert(1)) ~~旧指标~~");
+			assert.match(mdHtml, /<blockquote>\s*<p>核心结论<\/p>\s*<\/blockquote>/);
+			assert.match(mdHtml, /<ol>\s*<li>条目一<\/li>/);
+			assert.match(mdHtml, /href="https:\/\/example\.com"/);
+			assert.doesNotMatch(mdHtml, /href="javascript:/);
+			assert.match(mdHtml, /<del>旧指标<\/del>/);
+
+			ui.conversation.messages = [
+				{
+					role: "assistant",
+					thinking: "先检查输入变量。",
+					text: "分析完毕。",
+					toolCalls: [
+						{ id: "ok1", name: "python_exec", args: { code: "print(1)", label: "打印数字" } },
+						{ id: "err1", name: "dev_read", args: { path: "missing.txt" } },
+					],
+				},
+				{ role: "toolResult", toolResult: { toolCallId: "ok1", isError: false, text: "1" } },
+				{ role: "toolResult", toolResult: { toolCallId: "err1", isError: true, text: "文件不存在" } },
+			];
+			(ui.detail as any).artifacts = [
+				{ name: "report.md", path: "workspace/report.md", size: 64, url: "/api/v2/cases/project-a/files?path=workspace%2Freport.md" },
+				{ name: "metrics.csv", path: "workspace/metrics.csv", size: 48, url: "/api/v2/cases/project-a/files?path=workspace%2Fmetrics.csv" },
+			];
+			await ui.app.selectCase("project-a");
+			assert.match(ui.document.querySelector(".thinking-block .thinking-content")?.textContent || "", /先检查输入变量/);
+			const bodies = Array.from(ui.document.querySelectorAll(".step-card > .step-body")) as any[];
+			assert.equal(bodies.length, 2);
+			assert.equal(bodies[0].hasAttribute("hidden"), true);
+			assert.equal(bodies[1].hasAttribute("hidden"), false);
+			ui.document.querySelectorAll(".step-summary")[0].click();
+			assert.equal(bodies[0].hasAttribute("hidden"), false);
+
+			const links = Array.from(ui.document.querySelectorAll("#tab-delivery a")) as any[];
+			assert.deepEqual(links.map((n) => n.getAttribute("href")), ui.detail.artifacts.map((f: any) => f.url));
+			const previewBtns = Array.from(ui.document.querySelectorAll("#tab-delivery .preview-file-btn")) as any[];
+			assert.equal(previewBtns.length, 2);
+			previewBtns[0].click();
+			await settled();
+			assert.equal(ui.document.getElementById("artifactDrawer")!.hidden, false);
+			assert.equal(ui.document.getElementById("drawerPreviewPane")!.hidden, false);
+			assert.match(ui.document.getElementById("drawerPreviewBody")!.innerHTML, /<blockquote>/);
+			ui.document.getElementById("expandFilePreviewBtn")!.click();
+			assert.equal(ui.document.getElementById("filePreviewModal")!.hidden, false);
+			assert.match(ui.document.getElementById("filePreviewBody")!.innerHTML, /<blockquote>/);
+			previewBtns[1].click();
+			await settled();
+			assert.match(ui.document.getElementById("drawerPreviewBody")!.innerHTML, /<table>.*<td>0\.81<\/td>/s);
+			ui.app.closeFilePreview();
+			assert.equal(ui.document.getElementById("drawerPreviewPane")!.hidden, true);
+			assert.equal(ui.document.getElementById("filePreviewModal")!.hidden, true);
+
+			assert.match(ui.document.getElementById("tab-code")!.textContent || "", /运行 2 次.*工具调用 4 次/s);
+			await ui.app.openSettingsModal();
+			assert.match(ui.document.getElementById("settingsAboutBody")!.textContent || "", /表格风险建模/);
+		} finally {
+			ui.app.attachmentDraft.dispose();
+		}
+	});
+
+	it("highlights fenced code safely, groups steps with vKnow auto-expand, shows KPI chips and filters projects", async () => {
+		const ui = page();
+		try {
+			ui.app.bindStaticEvents();
+			const codeHtml = ui.app.renderMarkdown("```python\ndef score(x):\n    return '<script>alert(1)</script>'\n```");
+			assert.match(codeHtml, /class="code-block-head"/);
+			assert.match(codeHtml, /class="code-copy-btn"/);
+			assert.match(codeHtml, /class="tok-kw"/);
+			assert.doesNotMatch(codeHtml, /<script>alert/);
+
+			const vid = "vknow-abcdef01234567890123-1";
+			ui.conversation.messages = [
+				{
+					role: "assistant",
+					text: "",
+					toolCalls: [
+						{ id: "c1", name: "python_exec", args: { code: "print(1)", label: "步骤一" } },
+						{ id: "c2", name: "dev_glob", args: { pattern: "*.py" } },
+						{ id: "c3", name: "search_vknow", args: { query: "PSI" } },
+					],
+				},
+				{ role: "toolResult", toolResult: { toolCallId: "c1", isError: false, text: "1" } },
+				{ role: "toolResult", toolResult: { toolCallId: "c2", isError: false, text: "a.py" } },
+				{ role: "toolResult", toolResult: { toolCallId: "c3", isError: false, details: { vknowStatus: "found", vknowSources: [{ id: vid, title: "PSI 规范", excerpt: "PSI < 0.1" }] } } },
+				{ role: "assistant", text: `参考 [PSI 规范](#${vid})` },
+			];
+			(ui.detail as any).experienceCards = [
+				{ id: "exp-1", name: "评分卡", text: "OOT AUC: 0.812, OOT KS: 0.435, PSI: 0.031", status: "pending", contentSha256: "s", canPublish: true },
+			];
+			await ui.app.selectCase("project-a");
+			const group = ui.document.querySelector(".step-group")!;
+			assert.ok(group);
+			assert.equal(ui.document.querySelectorAll(".step-group .step-row").length, 3);
+			group.querySelector(".step-group-toggle")!.click();
+			assert.equal(group.classList.contains("is-collapsed"), true);
+			ui.document.querySelector(`a[href="#${vid}"]`)!.click();
+			assert.equal(group.classList.contains("is-collapsed"), false);
+			assert.equal(ui.document.getElementById(vid)!.hasAttribute("open"), true);
+
+			const pane = ui.document.getElementById("tab-delivery")!;
+			assert.match(pane.querySelector(".exp-kpi-strip")?.textContent || "", /0\.812.*0\.435.*0\.031/s);
+			assert.equal(pane.querySelector("b"), null);
+
+			ui.app.state.cases = [
+				{ caseId: "scorecard-q1", goal: "评分卡建模", createdAt: new Date().toISOString() },
+				{ caseId: "eda-check", goal: "宽表体检", createdAt: new Date().toISOString() },
+			];
+			ui.app.state.cases && (ui.document.getElementById("caseSearchInput") as any);
+			const search = ui.document.getElementById("caseSearchInput") as any;
+			search.value = "scorecard";
+			search.dispatchEvent(new ui.Event("input"));
+			const visible = Array.from(ui.document.querySelectorAll("#caseList .project-item")) as any[];
+			assert.equal(visible.length, 1);
+			assert.equal(visible[0].getAttribute("data-case"), "scorecard-q1");
+		} finally {
+			ui.app.attachmentDraft.dispose();
+		}
 	});
 });

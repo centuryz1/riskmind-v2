@@ -4,8 +4,10 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>RiskMind · 代码与分析助手</title>
+  <script>(function(){try{var t=localStorage.getItem("riskmind.theme")||"light";if(t==="system")t=window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";if(t==="dark")document.documentElement.dataset.theme="dark";}catch(e){}})();</script>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231f6b54'/%3E%3Ctext x='16' y='22' font-family='Arial' font-size='16' font-weight='bold' fill='white' text-anchor='middle'%3ER%3C/text%3E%3C/svg%3E" />
   <link rel="stylesheet" href="/styles.css" />
+  <link rel="stylesheet" href="/asset-results.css" />
   <link rel="stylesheet" href="/model-assets-shell.css" />
 </head>
 <body>
@@ -76,6 +78,121 @@
         <path d="M4 5.6A1.6 1.6 0 0 1 5.6 4h4.2A2.2 2.2 0 0 1 12 6.2 2.2 2.2 0 0 1 14.2 4h4.2A1.6 1.6 0 0 1 20 5.6v11.8A1.6 1.6 0 0 1 18.4 19h-4.6A1.8 1.8 0 0 0 12 20.4 1.8 1.8 0 0 0 10.2 19H5.6A1.6 1.6 0 0 1 4 17.4z" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round"/>
         <path d="M12 6.2v14.2" fill="none" stroke="currentColor" stroke-width="1.65"/>
       </symbol>
+      <symbol id="ic-brand" viewBox="0 0 24 24">
+        <rect x="4" y="10" width="2.4" height="6" rx="1.2" fill="currentColor" opacity="0.45"/>
+        <rect x="8" y="7" width="2.4" height="11" rx="1.2" fill="currentColor" opacity="0.72"/>
+        <rect x="12" y="4" width="2.6" height="15" rx="1.3" fill="currentColor"/>
+        <rect x="16.2" y="7" width="2.4" height="11" rx="1.2" fill="currentColor" opacity="0.72"/>
+        <rect x="20" y="10" width="2.2" height="6" rx="1.1" fill="currentColor" opacity="0.45"/>
+      </symbol>
+      <symbol id="ic-chevron" viewBox="0 0 24 24">
+        <polyline points="6 9 12 15 18 9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+      </symbol>
+      <symbol id="ic-project-folder" viewBox="0 0 24 24">
+        <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+      </symbol>
+      <symbol id="ic-project-chat" viewBox="0 0 24 24">
+        <path d="M5 4h14a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H9l-5 2v-3a2 2 0 0 1-1-2V6a2 2 0 0 1 2-2Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+      </symbol>
+      <symbol id="ic-check" viewBox="0 0 24 24">
+        <polyline points="5 12.5 9.5 17 19 7.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      </symbol>
+      <symbol id="ic-alert" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.7"/>
+        <line x1="12" y1="8" x2="12" y2="12.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+        <circle cx="12" cy="16" r="1" fill="currentColor"/>
+      </symbol>
+      <symbol id="ic-copy" viewBox="0 0 24 24">
+        <rect x="9" y="9" width="11" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="1.65"/>
+        <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"/>
+      </symbol>
+      <symbol id="ic-sparkle" viewBox="0 0 24 24">
+        <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round"/>
+        <path d="M18.5 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8.8-2.2z" fill="currentColor"/>
+      </symbol>
+      <symbol id="ic-eye" viewBox="0 0 24 24">
+        <path d="M2 12s3.8-6 10-6 10 6 10 6-3.8 6-10 6-10-6-10-6z" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round"/>
+        <circle cx="12" cy="12" r="2.8" fill="none" stroke="currentColor" stroke-width="1.65"/>
+      </symbol>
+      <symbol id="ic-pause" viewBox="0 0 24 24">
+        <rect x="6" y="4" width="4" height="16" rx="1.5" fill="currentColor"/>
+        <rect x="14" y="4" width="4" height="16" rx="1.5" fill="currentColor"/>
+      </symbol>
+      <symbol id="ic-more" viewBox="0 0 24 24">
+        <circle cx="5.5" cy="12" r="1.6" fill="currentColor"/>
+        <circle cx="12" cy="12" r="1.6" fill="currentColor"/>
+        <circle cx="18.5" cy="12" r="1.6" fill="currentColor"/>
+      </symbol>
+      <symbol id="ic-play" viewBox="0 0 24 24">
+        <polygon points="7 5 19 12 7 19" fill="currentColor"/>
+      </symbol>
+      <symbol id="ic-arrow-down" viewBox="0 0 24 24">
+        <line x1="12" y1="5" x2="12" y2="19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+        <polyline points="6 13 12 19 18 13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      </symbol>
+      <symbol id="ic-search" viewBox="0 0 24 24">
+        <circle cx="11" cy="11" r="6.8" fill="none" stroke="currentColor" stroke-width="1.7"/>
+        <line x1="16.2" y1="16.2" x2="20.5" y2="20.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+      </symbol>
+      <symbol id="ic-sun" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="1.7"/>
+        <path d="M12 2.5v2M12 19.5v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2.5 12h2M19.5 12h2M6.3 17.7l-1.4 1.4M19.1 4.9l-1.4 1.4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+      </symbol>
+      <symbol id="ic-moon" viewBox="0 0 24 24">
+        <path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+      </symbol>
+      <symbol id="ic-monitor" viewBox="0 0 24 24">
+        <rect x="3" y="4" width="18" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.65"/>
+        <path d="M8 20h8M12 16v4" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"/>
+      </symbol>
+      <symbol id="ic-back" viewBox="0 0 24 24">
+        <line x1="19" y1="12" x2="5" y2="12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+        <polyline points="11 6 5 12 11 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+      </symbol>
+      <symbol id="ic-expand" viewBox="0 0 24 24">
+        <polyline points="15 4 20 4 20 9" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+        <polyline points="9 20 4 20 4 15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+        <line x1="20" y1="4" x2="14" y2="10" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/>
+        <line x1="4" y1="20" x2="10" y2="14" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/>
+      </symbol>
+      <symbol id="ic-close" viewBox="0 0 24 24">
+        <line x1="6" y1="6" x2="18" y2="18" stroke="currentColor" stroke-width="1.85" stroke-linecap="round"/>
+        <line x1="18" y1="6" x2="6" y2="18" stroke="currentColor" stroke-width="1.85" stroke-linecap="round"/>
+      </symbol>
+      <symbol id="ic-chart" viewBox="0 0 24 24">
+        <path d="M4 19V5M4 19h16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"/>
+        <polyline points="7 15 11.5 10.5 15 13 19.5 7.5" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+      </symbol>
+      <symbol id="ic-shield" viewBox="0 0 24 24">
+        <path d="M12 3l7.5 3v5.5c0 4.6-3.2 8.4-7.5 9.5-4.3-1.1-7.5-4.9-7.5-9.5V6L12 3z" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round"/>
+        <polyline points="9 12 11 14 15.5 9.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+      </symbol>
+      <symbol id="ic-book" viewBox="0 0 24 24">
+        <path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H19v15H5.5A1.5 1.5 0 0 0 4 20.5z" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round"/>
+        <path d="M4 17.5h15" fill="none" stroke="currentColor" stroke-width="1.65"/>
+      </symbol>
+      <symbol id="ic-file-code" viewBox="0 0 24 24">
+        <path d="M14 3.5H7A1.8 1.8 0 0 0 5.2 5.3v13.4A1.8 1.8 0 0 0 7 20.5h10a1.8 1.8 0 0 0 1.8-1.8V8.3z" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round"/>
+        <polyline points="10.2 12.5 8.2 14.5 10.2 16.5" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/>
+        <polyline points="13.8 12.5 15.8 14.5 13.8 16.5" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/>
+      </symbol>
+      <symbol id="ic-file-table" viewBox="0 0 24 24">
+        <rect x="4" y="4.5" width="16" height="15" rx="2" fill="none" stroke="currentColor" stroke-width="1.65"/>
+        <line x1="4" y1="9.5" x2="20" y2="9.5" stroke="currentColor" stroke-width="1.65"/>
+        <line x1="10" y1="9.5" x2="10" y2="19.5" stroke="currentColor" stroke-width="1.65"/>
+      </symbol>
+      <symbol id="ic-file-doc" viewBox="0 0 24 24">
+        <path d="M14 3.5H7A1.8 1.8 0 0 0 5.2 5.3v13.4A1.8 1.8 0 0 0 7 20.5h10a1.8 1.8 0 0 0 1.8-1.8V8.3z" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round"/>
+        <path d="M14 3.5v4.8h4.8M8.8 12.6h6.4M8.8 16h4.2" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"/>
+      </symbol>
+      <symbol id="ic-file-json" viewBox="0 0 24 24">
+        <path d="M9 5c-1.8 0-2.5.9-2.5 2.4v2.3c0 1.1-.6 1.8-1.5 2.3.9.5 1.5 1.2 1.5 2.3v2.3C6.5 18.1 7.2 19 9 19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M15 5c1.8 0 2.5.9 2.5 2.4v2.3c0 1.1.6 1.8 1.5 2.3-.9.5-1.5 1.2-1.5 2.3v2.3c0 1.5-.7 2.4-2.5 2.4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+      </symbol>
+      <symbol id="ic-file-box" viewBox="0 0 24 24">
+        <path d="M12 3l8 4.2v9.6L12 21l-8-4.2V7.2z" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round"/>
+        <path d="M4 7.2l8 4.3 8-4.3M12 11.5V21" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round"/>
+      </symbol>
     </defs>
   </svg>
 
@@ -93,10 +210,24 @@
           <svg width="15" height="15" viewBox="0 0 24 24"><use href="#ic-plus"/></svg>
           <span>新建项目</span>
         </button>
+        <div class="sidebar-search">
+          <svg class="search-ico" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-search"/></svg>
+          <input id="caseSearchInput" type="search" placeholder="搜索项目…" aria-label="搜索项目" autocomplete="off" />
+          <kbd class="search-kbd">Ctrl K</kbd>
+        </div>
       </div>
 
       <div class="sidebar-scroll">
-        <a class="asset-nav-item model-assets-entry" href="/model-assets.html"><svg class="nav-ico" width="15" height="15" aria-hidden="true"><use href="#ic-pool"/></svg><span class="nav-lbl">模型资产</span><span aria-hidden="true">↗</span></a>
+        <details class="model-assets-group" id="modelAssetsGroup">
+          <summary class="asset-nav-item model-assets-entry"><svg class="nav-ico" width="15" height="15" aria-hidden="true"><use href="#ic-pool"/></svg><span class="nav-lbl">模型资产</span><svg class="assets-chev" width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-chevron"/></svg></summary>
+          <div class="model-assets-sublist">
+            <a class="asset-sub-item" href="/#samples" data-asset="samples"><svg class="nav-ico" width="14" height="14" aria-hidden="true"><use href="#ic-sample"/></svg><span>样本库</span></a>
+            <a class="asset-sub-item" href="/#indicators" data-asset="indicators"><svg class="nav-ico" width="14" height="14" aria-hidden="true"><use href="#ic-pool"/></svg><span>指标池</span></a>
+            <a class="asset-sub-item" href="/#algorithms" data-asset="algorithms"><svg class="nav-ico" width="14" height="14" aria-hidden="true"><use href="#ic-algo"/></svg><span>算法库</span></a>
+            <a class="asset-sub-item" href="/#results" data-asset="results"><svg class="nav-ico" width="14" height="14" aria-hidden="true"><use href="#ic-ref"/></svg><span>模型结果</span></a>
+            <a class="asset-sub-item" href="/#knowledge" data-asset="knowledge"><svg class="nav-ico" width="14" height="14" aria-hidden="true"><use href="#ic-know"/></svg><span>知识与经验库</span></a>
+          </div>
+        </details>
 
 
         <div class="rail-label">
@@ -104,11 +235,6 @@
           <span id="projectCount" class="rail-count">0</span>
         </div>
         <div id="caseList" class="project-list"></div>
-
-        <div id="branchSection" class="branch-wrap" hidden>
-          <div class="rail-label"><span>对话分支</span></div>
-          <div id="branchList" class="branch-list"></div>
-        </div>
       </div>
 
       <div class="sidebar-foot">
@@ -121,9 +247,14 @@
             <small>VZOOM CREDITTECH</small>
           </div>
         </div>
-        <button id="settingsBtn" class="settings-btn" type="button" title="设置" aria-label="打开设置">
-          <svg width="17" height="17" viewBox="0 0 24 24"><use href="#ic-settings"/></svg>
-        </button>
+        <div class="sidebar-foot-actions">
+          <button id="themeToggleBtn" class="settings-btn" type="button" title="切换主题" aria-label="切换主题">
+            <svg width="16" height="16" viewBox="0 0 24 24"><use href="#ic-sun"/></svg>
+          </button>
+          <button id="settingsBtn" class="settings-btn" type="button" title="设置" aria-label="打开设置">
+            <svg width="17" height="17" viewBox="0 0 24 24"><use href="#ic-settings"/></svg>
+          </button>
+        </div>
       </div>
     </aside>
 
@@ -134,31 +265,37 @@
           <button id="sidebarToggleBtn" class="icon-btn" type="button" title="收起或展开侧栏 (Ctrl+B)" aria-label="切换侧栏">
             <svg width="18" height="18" viewBox="0 0 24 24"><use href="#ic-sidebar"/></svg>
           </button>
-          <div class="crumbs">
+          <div id="caseCrumbs" class="crumbs">
             <span class="crumb-root">RiskMind</span>
             <span class="crumb-sep">/</span>
             <strong id="activeCaseTitle" class="crumb-current">新对话</strong>
           </div>
-          <span id="phasePill" class="status-pill" hidden></span>
+          <span id="caseStatus"><span id="phasePill" class="status-pill" hidden></span></span>
+          <div id="assetCrumbs" class="crumbs" hidden>
+            <span class="crumb-root">模型资产</span>
+            <span class="crumb-sep">/</span>
+            <strong id="activeAssetTitle" class="crumb-current"></strong>
+          </div>
         </div>
 
         <div class="context-right">
-
-
-          <button id="caseDataBtn" class="ghost-btn" type="button" hidden title="查看和管理项目文件">
-            <svg width="14" height="14" viewBox="0 0 24 24"><use href="#ic-database"/></svg>
-            <span>项目文件</span>
-            <span id="caseDataBadge" class="count-dot" hidden></span>
-          </button>
-          <button id="exportNbBtn" class="ghost-btn" type="button" hidden title="导出可复现的 Jupyter Notebook">
-            <svg width="14" height="14" viewBox="0 0 24 24"><use href="#ic-download"/></svg>
-            <span>导出代码</span>
-          </button>
-          <button id="drawerToggleBtn" class="ghost-btn" type="button" title="展开或收起右侧成果画布">
-            <svg width="15" height="15" viewBox="0 0 24 24"><use href="#ic-panel"/></svg>
-            <span>成果画布</span>
-            <span id="artifactTotalBadge" class="count-dot" hidden>0</span>
-          </button>
+          <div id="caseContextActions" class="case-context-actions">
+            <button id="caseDataBtn" class="ghost-btn" type="button" hidden title="查看和管理项目文件">
+              <svg width="14" height="14" viewBox="0 0 24 24"><use href="#ic-database"/></svg>
+              <span>项目文件</span>
+              <span id="caseDataBadge" class="count-dot" hidden></span>
+            </button>
+            <button id="exportNbBtn" class="ghost-btn" type="button" hidden title="导出可复现的 Jupyter Notebook">
+              <svg width="14" height="14" viewBox="0 0 24 24"><use href="#ic-download"/></svg>
+              <span>导出代码</span>
+            </button>
+            <button id="drawerToggleBtn" class="ghost-btn" type="button" title="展开或收起右侧成果画布">
+              <svg width="15" height="15" viewBox="0 0 24 24"><use href="#ic-panel"/></svg>
+              <span>成果画布</span>
+              <span id="artifactTotalBadge" class="count-dot" hidden>0</span>
+            </button>
+          </div>
+          <button id="backToChatBtn" class="ghost-btn" type="button" hidden>返回对话</button>
         </div>
       </header>
 
@@ -172,11 +309,13 @@
             <!-- Welcome view rendered dynamically when no messages -->
           </div>
 
-
-
           <!-- Floating Claude/ChatGPT-style Composer -->
           <div class="composer-dock">
             <div class="composer-inner">
+              <button id="scrollBottomBtn" class="scroll-bottom-btn" type="button" hidden aria-label="回到底部">
+                <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-arrow-down"/></svg>
+                <span>回到底部</span>
+              </button>
               <div class="ask-dock" id="askDock" hidden></div>
               <div class="composer-box">
                 <div id="chatAttachmentDrafts" class="attachment-drafts" aria-label="待发送附件" hidden></div>
@@ -200,15 +339,37 @@
                         <button id="manageProjectDataBtn" type="button" role="menuitem"><svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-database"/></svg>项目文件</button>
                       </div>
                     </div>
-                    <select id="modelSelect" class="model-select" title="切换模型"></select>
-                    <span id="streamStatus" class="stream-status" hidden><i class="pulse-dot"></i>正在思考与分析…</span>
+                    <select id="modelSelect" class="sr-only-select" title="切换模型" tabindex="-1" aria-hidden="true"></select>
+                    <div id="modelPickerWrap" class="picker-wrap">
+                      <button id="modelPickerBtn" class="picker-pill" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="modelPickerMenu" title="切换对话模型">
+                        <span class="picker-lbl">选择模型</span>
+                        <span class="picker-caps" aria-hidden="true"></span>
+                        <svg class="picker-chev" width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-chevron"/></svg>
+                      </button>
+                      <div id="modelPickerMenu" class="picker-menu" role="listbox" aria-label="选择模型" hidden></div>
+                    </div>
+                    <select id="thinkingSelect" class="sr-only-select" title="思考深度" tabindex="-1" aria-hidden="true" hidden>
+                      <option value="off">思考: 关</option>
+                      <option value="low">思考: 低</option>
+                      <option value="medium">思考: 中</option>
+                      <option value="high">思考: 高</option>
+                    </select>
+                    <div id="thinkingPickerWrap" class="picker-wrap" hidden>
+                      <button id="thinkingPickerBtn" class="picker-pill thinking-pill" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="thinkingPickerMenu" title="调整思考深度">
+                        <svg width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-sparkle"/></svg>
+                        <span class="picker-lbl">思考: 关</span>
+                        <svg class="picker-chev" width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-chevron"/></svg>
+                      </button>
+                      <div id="thinkingPickerMenu" class="picker-menu picker-menu-sm" role="listbox" aria-label="思考深度" hidden></div>
+                    </div>
+                    <span id="streamStatus" class="stream-status" hidden></span>
                   </div>
                   <div class="composer-bar-right">
                     <span class="enter-hint">Enter 发送 · Shift+Enter 换行</span>
-                    <button id="abortBtn" class="stop-btn" type="button" hidden title="暂停" aria-label="暂停当前任务">■</button>
-                    <button id="resumeAgentBtn" class="ghost-btn sm" type="button" hidden>继续</button>
+                    <button id="abortBtn" class="pause-btn" type="button" hidden title="暂停" aria-label="暂停当前任务"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-pause"/></svg></button>
+                    <button id="resumeAgentBtn" class="ghost-btn sm" type="button" hidden><svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-play"/></svg><span>继续</span></button>
                     <details id="agentControlMenu" class="agent-control-menu" hidden>
-                      <summary class="icon-btn" aria-label="更多任务操作" title="更多任务操作">⋯</summary>
+                      <summary class="icon-btn" aria-label="更多任务操作" title="更多任务操作"><svg width="16" height="16" viewBox="0 0 24 24"><use href="#ic-more"/></svg></summary>
                       <div><button id="cancelAgentBtn" type="button">取消任务</button></div>
                     </details>
                     <button id="sendBtn" class="send-btn" type="button" title="发送消息" aria-label="发送消息">
@@ -223,6 +384,7 @@
 
         <!-- Slide-over Right Artifact Canvas (Closed by default until opened or artifacts arrive) -->
         <aside class="artifact-drawer" id="artifactDrawer" hidden>
+          <div id="drawerResizer" class="drawer-resizer" role="separator" aria-orientation="vertical" aria-label="调整成果画布宽度"></div>
           <div class="drawer-head">
             <div class="drawer-tabs" role="tablist">
               <button class="dtab active" data-tab="charts" type="button">图表 <span id="tabCountCharts" class="dtab-n">0</span></button>
@@ -230,9 +392,8 @@
               <button class="dtab" data-tab="code" type="button">运行记录 <span id="tabCountCells" class="dtab-n">0</span></button>
               <button class="dtab" data-tab="delivery" type="button">成果</button>
             </div>
-            <button id="drawerCloseBtn" class="icon-btn" type="button" title="收起画布">✕</button>
+            <button id="drawerCloseBtn" class="icon-btn" type="button" title="收起画布" aria-label="收起画布"><svg width="15" height="15" viewBox="0 0 24 24"><use href="#ic-close"/></svg></button>
           </div>
-
 
           <div class="drawer-body">
             <div id="tab-charts" class="dpanel active"></div>
@@ -240,8 +401,25 @@
             <div id="tab-code" class="dpanel"></div>
             <div id="tab-delivery" class="dpanel"></div>
           </div>
+
+          <div id="drawerPreviewPane" class="drawer-preview-pane" hidden>
+            <div class="drawer-preview-head">
+              <button id="closeDrawerPreviewBtn" class="icon-btn sm" type="button" title="返回列表" aria-label="返回列表"><svg width="15" height="15" viewBox="0 0 24 24"><use href="#ic-back"/></svg></button>
+              <div class="drawer-preview-title-wrap">
+                <strong id="drawerPreviewTitle">文件预览</strong>
+                <small id="drawerPreviewMeta"></small>
+              </div>
+              <div class="drawer-preview-actions">
+                <button id="copyDrawerPreviewBtn" class="icon-btn sm" type="button" title="复制内容" aria-label="复制内容" hidden><svg width="14" height="14" viewBox="0 0 24 24"><use href="#ic-copy"/></svg></button>
+                <button id="expandFilePreviewBtn" class="icon-btn sm" type="button" title="全屏放大" aria-label="全屏放大"><svg width="14" height="14" viewBox="0 0 24 24"><use href="#ic-expand"/></svg></button>
+                <a id="drawerPreviewDownload" class="icon-btn sm" href="#" download title="下载文件" aria-label="下载文件"><svg width="14" height="14" viewBox="0 0 24 24"><use href="#ic-download"/></svg></a>
+              </div>
+            </div>
+            <div id="drawerPreviewBody" class="drawer-preview-body"></div>
+          </div>
         </aside>
       </div>
+      <main id="assetWorkspace" class="asset-workspace" aria-label="资产内容" hidden></main>
 
 
 
@@ -251,7 +429,7 @@
   <!-- New Project Modal -->
   <div id="newCaseModal" class="modal-backdrop" hidden>
     <div class="modal-card">
-      <div class="modal-head"><h3>新建项目</h3><button id="closeModalBtn" class="icon-btn" type="button" aria-label="关闭新建项目">✕</button></div>
+      <div class="modal-head"><h3>新建项目</h3><button id="closeModalBtn" class="icon-btn" type="button" aria-label="关闭新建项目"><svg width="15" height="15" viewBox="0 0 24 24"><use href="#ic-close"/></svg></button></div>
       <div class="seg-tabs cols-2"><button class="stab new-tab active" data-mtab="blank" type="button">空白项目</button><button class="stab new-tab" data-mtab="upload" type="button">添加文件</button></div>
       <form id="newCaseForm" class="modal-form">
         <div id="mtab-blank" class="mpanel new-panel active"></div>
@@ -271,7 +449,7 @@
   <!-- Project Files Modal -->
   <div id="caseDataModal" class="modal-backdrop" hidden>
     <div class="modal-card is-wide">
-      <div class="modal-head"><div><h3>项目文件</h3><p class="modal-sub">查看输入、上传文件或更新数据字典</p></div><button id="closeDataModalBtn" class="icon-btn" type="button" aria-label="关闭项目文件">✕</button></div>
+      <div class="modal-head"><div><h3>项目文件</h3><p class="modal-sub">查看输入、上传文件或更新数据字典</p></div><button id="closeDataModalBtn" class="icon-btn" type="button" aria-label="关闭项目文件"><svg width="15" height="15" viewBox="0 0 24 24"><use href="#ic-close"/></svg></button></div>
       <div id="caseDataStatus" class="data-status-bar"></div>
       <div class="seg-tabs cols-3"><button class="stab data-tab active" data-dtab="dataset" type="button">输入表格</button><button class="stab data-tab" data-dtab="dictionary" type="button">数据字典</button><button class="stab data-tab" data-dtab="raw" type="button">其他文件</button></div>
       <div class="modal-form">
@@ -303,12 +481,21 @@
   <!-- Settings Modal -->
   <div id="settingsModal" class="modal-backdrop" hidden>
     <div class="modal-card is-wide">
-      <div class="modal-head"><div><h3>设置</h3><p class="modal-sub">对话偏好与运行环境</p></div><button id="closeSettingsBtn" class="icon-btn" type="button" aria-label="关闭设置">✕</button></div>
+      <div class="modal-head"><div><h3>设置</h3><p class="modal-sub">对话偏好与运行环境</p></div><button id="closeSettingsBtn" class="icon-btn" type="button" aria-label="关闭设置"><svg width="15" height="15" viewBox="0 0 24 24"><use href="#ic-close"/></svg></button></div>
       <div class="seg-tabs cols-2"><button class="stab set-tab active" data-stab="general" type="button">对话偏好</button><button class="stab set-tab" data-stab="about" type="button">运行环境</button></div>
       <form id="settingsForm" class="modal-form">
         <div id="stab-general" class="mpanel set-panel active">
+          <div class="field">
+            <span>界面主题</span>
+            <div class="theme-seg" role="group" aria-label="界面主题">
+              <button type="button" class="theme-opt" data-theme-choice="light"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-sun"/></svg><span>浅色</span></button>
+              <button type="button" class="theme-opt" data-theme-choice="dark"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-moon"/></svg><span>深色</span></button>
+              <button type="button" class="theme-opt" data-theme-choice="system"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-monitor"/></svg><span>跟随系统</span></button>
+            </div>
+          </div>
           <label class="field"><span>你的称呼</span><input type="text" id="setUserName" maxlength="24" /></label>
           <div class="set-grid-2"><label class="field"><span>默认对话模型</span><select id="setDefaultModel"></select></label><label class="field"><span>回复风格</span><select id="setReportStyle"><option value="concise">简洁</option><option value="detailed">详细</option></select></label></div>
+          <label class="field"><span>默认思考深度</span><select id="setThinkingLevel"><option value="off">关闭</option><option value="low">低</option><option value="medium">中</option><option value="high">高</option></select></label>
           <label class="toggle-row"><div><strong>自动展开成果画布</strong><small>生成图表或文件时展开右侧画布</small></div><input type="checkbox" id="setAutoOpenDrawer" class="toggle-input" checked /></label>
         </div>
         <div id="stab-about" class="mpanel set-panel"><div id="settingsAboutBody" class="about-list"></div></div>
@@ -323,7 +510,7 @@
     <div class="lightbox-card">
       <div class="lightbox-head">
         <span id="lightboxTitle"></span>
-        <button id="closeLightboxBtn" class="icon-btn" type="button">✕</button>
+        <button id="closeLightboxBtn" class="icon-btn" type="button" aria-label="关闭图片预览"><svg width="15" height="15" viewBox="0 0 24 24"><use href="#ic-close"/></svg></button>
       </div>
       <div class="lightbox-body">
         <img id="lightboxImg" alt="图片放大预览" />
@@ -331,8 +518,66 @@
     </div>
   </div>
 
+  <!-- File Preview Modal -->
+  <div id="filePreviewModal" class="modal-backdrop" hidden>
+    <div class="modal-card is-wide file-preview-card">
+      <div class="modal-head">
+        <div>
+          <h3 id="filePreviewTitle">文件预览</h3>
+          <p id="filePreviewMeta" class="modal-sub"></p>
+        </div>
+        <div class="file-preview-head-actions">
+          <a id="filePreviewDownload" class="ghost-btn sm" href="#" download>下载</a>
+          <button id="closeFilePreviewBtn" class="icon-btn" type="button" aria-label="关闭文件预览"><svg width="15" height="15" viewBox="0 0 24 24"><use href="#ic-close"/></svg></button>
+        </div>
+      </div>
+      <div id="filePreviewBody" class="file-preview-body"></div>
+    </div>
+  </div>
+
+  <!-- Confirmation Dialog -->
+  <div id="confirmModal" class="modal-backdrop" hidden>
+    <div class="modal-card confirm-modal-card" role="dialog" aria-modal="true" aria-labelledby="confirmModalTitle">
+      <div class="modal-head">
+        <h3 id="confirmModalTitle">确认操作</h3>
+        <button id="closeConfirmModalBtn" class="icon-btn" type="button" aria-label="关闭确认"><svg width="15" height="15" viewBox="0 0 24 24"><use href="#ic-close"/></svg></button>
+      </div>
+      <div class="confirm-modal-body">
+        <p id="confirmModalMessage"></p>
+      </div>
+      <div class="modal-foot confirm-modal-foot">
+        <button type="button" id="confirmModalCancelBtn" class="ghost-btn">取消</button>
+        <button type="button" id="confirmModalOkBtn" class="pri-btn">确认</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toastStack" class="toast-stack" aria-live="polite" aria-atomic="true"></div>
+
+  <div id="assetDetailModal" class="modal-backdrop" hidden>
+    <div class="modal-card asset-modal" role="dialog" aria-modal="true" aria-labelledby="assetDetailTitle">
+      <div class="modal-head">
+        <div><h3 id="assetDetailTitle"></h3><p id="assetDetailSub" class="modal-sub" hidden></p></div>
+        <button id="closeAssetDetailBtn" class="icon-btn" type="button" aria-label="关闭详情"><svg width="15" height="15" aria-hidden="true"><use href="#ic-close"/></svg></button>
+      </div>
+      <div id="assetDetailBody" class="modal-body"></div>
+      <div class="modal-foot is-split">
+        <span id="assetDetailMeta" class="modal-meta" hidden></span>
+        <div class="modal-foot-right">
+          <button id="assetDetailCiteBtn" class="ghost-btn" type="button" hidden>引用到对话</button>
+          <button id="closeAssetDetailFootBtn" class="ghost-btn" type="button">关闭</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <script src="/chat-attachments.js"></script>
   <script src="/agent-interactions.js"></script>
+  <script src="/asset-markdown.js"></script>
+  <script src="/asset-result-charts.js"></script>
+  <script src="/asset-results.js"></script>
+  <script src="/asset-projects.js"></script>
+  <script src="/assets.js"></script>
   <script src="/app.js"></script>
 </body>
 </html>

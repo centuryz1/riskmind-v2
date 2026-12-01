@@ -8,6 +8,74 @@ import { KernelManager } from "./python-kernel-client.ts";
 
 export const CAPABILITY_LOADED_ENTRY = "riskmind_capability_loaded";
 
+const RUN_PROJECT_SCRIPT = "import runpy; runpy.run_path(str(CASE_ROOT / 'workspace/prep.py'), run_name='__main__')";
+
+function escapeRegExp(text: string): string {
+	return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function globToRegExp(rawPattern: string): RegExp {
+	const normalized = rawPattern.replace(/\\/g, "/").replace(/^\.\//, "");
+	let regex = "^";
+	for (let i = 0; i < normalized.length; i++) {
+		const ch = normalized[i];
+		if (ch === "*") {
+			if (normalized[i + 1] === "*") {
+				if (normalized[i + 2] === "/") {
+					regex += "(?:.*/)?";
+					i += 2;
+				} else {
+					regex += ".*";
+					i += 1;
+				}
+			} else {
+				regex += "[^/]*";
+			}
+		} else if (ch === "?") {
+			regex += "[^/]";
+		} else {
+			regex += escapeRegExp(ch);
+		}
+	}
+	regex += "$";
+	return new RegExp(regex);
+}
+
+function collectAllowedFiles(startPath: string, caseRoot: string, guards: { caseRoot: string; resourceRoots: string[] }): string[] {
+	const results: string[] = [];
+	const rootStat = fs.lstatSync(startPath, { throwIfNoEntry: false });
+	if (!rootStat || rootStat.isSymbolicLink()) return results;
+	if (rootStat.isFile()) {
+		if (assertWorkspaceReadAllowed(guards, startPath).allowed) results.push(startPath);
+		return results;
+	}
+	if (!rootStat.isDirectory()) return results;
+
+	const queue = [startPath];
+	while (queue.length > 0 && results.length < 4000) {
+		const current = queue.shift()!;
+		let entries: fs.Dirent[];
+		try {
+			entries = fs.readdirSync(current, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name));
+		} catch {
+			continue;
+		}
+		for (const entry of entries) {
+			if (entry.isSymbolicLink()) continue;
+			const full = path.join(current, entry.name);
+			const check = assertWorkspaceReadAllowed(guards, full);
+			if (!check.allowed || !check.resolvedPath) continue;
+			const relToCase = path.relative(caseRoot, check.resolvedPath).replace(/\\/g, "/").toLowerCase();
+			if (relToCase === "inputs/versions" || relToCase.startsWith("inputs/versions/") || relToCase.startsWith("runtime/telemetry.db")) {
+				continue;
+			}
+			if (entry.isDirectory()) queue.push(check.resolvedPath);
+			else if (entry.isFile()) results.push(check.resolvedPath);
+		}
+	}
+	return results;
+}
+
 export interface AgentWorkspaceOptions {
 	workbenchRoot: string;
 	caseId: string;
@@ -32,16 +100,45 @@ export function createAgentWorkspaceExtension(options: AgentWorkspaceOptions): E
 			// This host uses a scoped reader; expose the actual loaded Skills here.
 			const skills = formatSkillsForPrompt(event.systemPromptOptions.skills, "indirect");
 			if (skills) event.systemPromptOptions.sections.skills = `按当前任务选择 Skill，先使用 dev_read 读取其完整说明。读取能力包的 Skill 会加载关联的只读资源与工具。\n${skills}`;
+
+			const memCheck = assertWorkspaceReadAllowed(guards, "workspace/project-memory.md");
+			if (memCheck.allowed && memCheck.resolvedPath && fs.existsSync(memCheck.resolvedPath)) {
+				try {
+					const lst = fs.lstatSync(memCheck.resolvedPath);
+					if (!lst.isSymbolicLink() && lst.isFile() && lst.size > 0 && lst.size <= 64 * 1024) {
+						const rawMem = fs.readFileSync(memCheck.resolvedPath, "utf8").trim().slice(0, 6000);
+						if (rawMem) {
+							const cleanMem = sanitizeToolOutput(rawMem, caseRoot, "project_memory", 6500, 120);
+							event.systemPromptOptions.sections["project-memory"] = `以下为本项目记录的工作记忆（workspace/project-memory.md），继续执行前请先核对：\n${cleanMem.text}`;
+						}
+					}
+				} catch {
+					// Ignore unreadable memory file
+				}
+			}
 		});
 		pi.registerTool({
 			name: "python_exec", label: "Python 执行",
-			description: "在当前项目的持久 Python 内核执行代码。使用 load_table(path) 读取表格，load_dictionary() 读取字典，list_raw_files()/load_raw_df(name) 读取输入。save_chart(name,title) 或 plt.show() 自动记录图表。load_resource_script(path) 加载已启用能力的只读脚本。代码和结果写入 workspace/，临时文件写入 scratch/；输入和宿主记录只读。",
+			description: [
+				"在当前项目的持久 Python 内核执行代码。load_table(path)、load_dictionary()、list_raw_files()、load_raw_df(name)、save_chart(name, title) 与 load_resource_script(path) 都是内核预置的全局函数，直接调用，无需 import。",
+				"例如 df = load_table('inputs/dataset.csv')；使用 load_resource_script(path) 加载已启用能力的只读 Python 脚本。",
+				`项目脚本在当前内核中执行，例如 ${RUN_PROJECT_SCRIPT}。内核禁止启动外部子进程或运行 shell 命令。`,
+				"save_chart(name, title) 或 plt.show() 自动记录图表。代码和结果写入 workspace/，临时文件写入 scratch/。输入和宿主记录只读。",
+			].join("\n"),
 			promptSnippet: "Execute stateful project Python code, tables, charts and enabled resource scripts",
 			parameters: Type.Object({ code: Type.String(), label: Type.Optional(Type.String()), timeout_seconds: Type.Optional(Type.Number()) }),
-			async execute(_id, params, signal) {
+			async execute(_id, params, signal, onUpdate) {
 				const timeout = Math.min(Math.max((params.timeout_seconds ?? 120) * 1000, 1000), 300000);
-				const result = await manager.get(caseRoot, options.resourceRoots).exec(params.code, params.label ?? "", timeout, signal, options.resourceRoots);
-				const raw = [`[Cell #${result.cell_index} | ${result.ok ? "OK" : "ERROR"} | ${result.duration_ms}ms]`, result.stdout, result.result, result.stderr, result.error,
+				const result = await manager.get(caseRoot, options.resourceRoots).exec(params.code, params.label ?? "", timeout, signal, options.resourceRoots,
+					(chart) => onUpdate?.({ content: [], details: { chart } }));
+				const missingHelper = result.error?.match(/^ModuleNotFoundError: No module named '(load_table|load_dictionary|list_raw_files|load_raw_df|save_chart|load_resource_script)'$/)?.[1];
+				let recoveryHint: string | undefined;
+				if (missingHelper) {
+					recoveryHint = `执行提示：${missingHelper} 是 Python 内核预置的全局函数。删除对应 import，直接调用 ${missingHelper}(...)。`;
+				} else if (result.error?.startsWith("PermissionError: WORKSPACE_PROCESS_DENIED:")) {
+					recoveryHint = `执行提示：项目内的 Python 脚本应在当前内核运行。例如 ${RUN_PROJECT_SCRIPT}，将示例路径换成目标脚本。外部命令仍不可运行。`;
+				}
+				const raw = [`[Cell #${result.cell_index} | ${result.ok ? "OK" : "ERROR"} | ${result.duration_ms}ms]`, recoveryHint, result.stdout, result.result, result.stderr, result.error,
 					...result.charts.map(c => `${c.title}: ${c.rel_path}`)].filter(Boolean).join("\n\n");
 				const clean = sanitizeToolOutput(raw, caseRoot, "python_exec");
 				const content: (TextContent | ImageContent)[] = [{ type: "text", text: clean.text }];
@@ -122,6 +219,85 @@ export function createAgentWorkspaceExtension(options: AgentWorkspaceOptions): E
 				options.onCaseUpdate?.(options.caseId);
 				return { content: [{ type: "text", text: `已编辑 ${params.path}` }], details: { path: params.path } };
 			}
+		});
+		pi.registerTool({
+			name: "dev_glob", label: "按模式检索文件",
+			description: "在当前项目或已启用只读资源中按 glob 模式检索文件路径，遵守项目读取与脱敏边界。",
+			promptSnippet: "Find project or enabled capability files matching a glob pattern",
+			parameters: Type.Object({
+				pattern: Type.String({ minLength: 1, description: "glob 模式，例如 workspace/**/*.py 或 **/*.md" }),
+				path: Type.Optional(Type.String({ description: "起始目录，默认当前项目根目录" })),
+				max_results: Type.Optional(Type.Number()),
+			}),
+			async execute(_id, params) {
+				const base = params.path?.trim() || ".";
+				const check = assertWorkspaceReadAllowed(guards, base);
+				if (!check.allowed || !check.resolvedPath) return blocked(check.reason!);
+				if (!fs.existsSync(check.resolvedPath)) return blocked(`目录不存在: ${base}`);
+				const files = collectAllowedFiles(check.resolvedPath, caseRoot, guards);
+				const matcher = globToRegExp(params.pattern);
+				const maxResults = Math.min(Math.max(Math.trunc(params.max_results ?? 80), 1), 200);
+				const baseRelFromCase = isWithin(check.resolvedPath, caseRoot);
+				const matches: string[] = [];
+				for (const file of files) {
+					const relFromBase = path.relative(check.resolvedPath, file).replace(/\\/g, "/");
+					const relFromCase = path.relative(caseRoot, file).replace(/\\/g, "/");
+					if (matcher.test(relFromBase) || (baseRelFromCase && matcher.test(relFromCase))) {
+						matches.push(baseRelFromCase ? relFromCase : relFromBase);
+						if (matches.length >= maxResults) break;
+					}
+				}
+				const output = matches.length ? matches.join("\n") : "未找到匹配文件。";
+				const clean = sanitizeToolOutput(output, caseRoot, "dev_glob");
+				return { content: [{ type: "text", text: clean.text }], details: { count: matches.length, ...clean } };
+			},
+		});
+		pi.registerTool({
+			name: "dev_grep", label: "检索文件内容",
+			description: "在当前项目或已启用只读资源的文本文件中检索关键字或正则，自动跳过二进制文件并脱敏。",
+			promptSnippet: "Search text content across allowed project or capability files",
+			parameters: Type.Object({
+				pattern: Type.String({ minLength: 1, description: "要检索的文本或正则表达式" }),
+				path: Type.Optional(Type.String({ description: "起始文件或目录，默认当前项目根目录" })),
+				glob: Type.Optional(Type.String({ description: "可选文件名/路径过滤，如 *.py" })),
+				ignore_case: Type.Optional(Type.Boolean()),
+				max_matches: Type.Optional(Type.Number()),
+			}),
+			async execute(_id, params) {
+				const base = params.path?.trim() || ".";
+				const check = assertWorkspaceReadAllowed(guards, base);
+				if (!check.allowed || !check.resolvedPath) return blocked(check.reason!);
+				if (!fs.existsSync(check.resolvedPath)) return blocked(`路径不存在: ${base}`);
+				const flags = params.ignore_case ? "i" : "";
+				let matcher: RegExp;
+				try { matcher = new RegExp(params.pattern, flags); }
+				catch { matcher = new RegExp(escapeRegExp(params.pattern), flags); }
+				const globMatcher = params.glob?.trim() ? globToRegExp(params.glob.trim()) : null;
+				const maxMatches = Math.min(Math.max(Math.trunc(params.max_matches ?? 50), 1), 100);
+				const files = collectAllowedFiles(check.resolvedPath, caseRoot, guards);
+				const matches: string[] = [];
+				for (const file of files) {
+					if (matches.length >= maxMatches) break;
+					const displayPath = isWithin(file, caseRoot) ? path.relative(caseRoot, file).replace(/\\/g, "/") : path.relative(check.resolvedPath, file).replace(/\\/g, "/") || path.basename(file);
+					if (globMatcher && !globMatcher.test(displayPath) && !globMatcher.test(path.basename(file))) continue;
+					let stat: fs.Stats;
+					try { stat = fs.statSync(file); } catch { continue; }
+					if (!stat.isFile() || stat.size > 2 * 1024 * 1024) continue;
+					let buf: Buffer;
+					try { buf = fs.readFileSync(file); } catch { continue; }
+					if (buf.subarray(0, 4096).includes(0)) continue;
+					const lines = buf.toString("utf8").split(/\r?\n/);
+					for (let idx = 0; idx < lines.length; idx++) {
+						if (matcher.test(lines[idx])) {
+							matches.push(`${displayPath}:${idx + 1}: ${lines[idx].slice(0, 300)}`);
+							if (matches.length >= maxMatches) break;
+						}
+					}
+				}
+				const output = matches.length ? matches.join("\n") : "未找到匹配内容。";
+				const clean = sanitizeToolOutput(output, caseRoot, "dev_grep");
+				return { content: [{ type: "text", text: clean.text }], details: { count: matches.length, ...clean } };
+			},
 		});
 		pi.on("tool_call", event => {
 			if (["bash", "read", "write", "edit"].includes(event.toolName)) return { block: true, reason: "请使用当前项目的 Python 和文件工具" };

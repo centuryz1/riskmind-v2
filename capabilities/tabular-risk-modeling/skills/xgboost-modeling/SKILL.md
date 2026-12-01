@@ -11,6 +11,16 @@ XGBoost 可以学习非线性与变量交互。根据样本量、类别比例、
 
 使用配套脚本或准备最终评估时，阅读[数据与模型契约](../../references/modeling-contract.md)。脚本仅在训练集拟合缺失填充与分类映射，训练真实 Booster 并保存 JSON；不使用最终测试进行训练或参数选择。交叉验证中的预处理同样必须在每个训练折内拟合。
 
+## 项目化交付与评分卡对照
+
+需要可恢复的基线交付、经验卡生成或与评分卡同口径对比时，加载 `<能力目录>/scripts/xgboost_project.py` 到 `xgb_proj`：
+1. 调用 `xgb_proj["record_scope"](CASE_ROOT, terms)` 记录口径拿到 `revision` 并准备 `workspace/` 下的开发训练/验证切分。
+2. 单独调用 **`deliver_xgboost_baseline`**，传入 `fit: {revision, trainPath, validationPath, features}` 完成训练、冻结、核验并交付经验卡；若已通过 `xgb_proj["baseline"]` 冻结则直接调用。
+3. 需要对比同验证集上的评分卡基线时，调用 `xgb_proj["compare_with_scorecard"](CASE_ROOT)` 生成 `workspace/xgboost/scorecard-comparison.json` 与 `.md`。
+4. 需要评估独立 OOT 与 PSI 稳定性时，调用 `xgb_proj["evaluate_oot"](CASE_ROOT, revision, oot_path)`。
+
+## 独立训练脚本
+
 使用 `dev_read` 读取只读能力资源。本文件所在目录向上两级是能力根目录，根据 Skill 的绝对路径定位脚本。在 `python_exec` 中运行：
 
 ```python
@@ -27,7 +37,7 @@ result = recipe["train"](
 )
 ```
 
-用核实后的路径和字段替换示例。当前脚本是轻量基线：数值用训练中位数填充，分类用训练映射编码，缺失与未知分类分别回退到 1 和 0。序号编码会引入分类顺序；需要原生分类、独热编码、早停或不平衡处理时，把适配代码保存到项目 `workspace/` 并验证，不修改通用 Agent 核心。
+用核实后的路径和字段替换示例。`params` 支持可选 `scale_pos_weight`（正样本加权）与 `early_stopping_rounds`（显式早停），训练后额外保存特征重要度到 `xgboost_details.json`。当前脚本是轻量基线：数值用训练中位数填充，分类用训练映射编码，缺失与未知分类分别回退到 1 和 0。序号编码会引入分类顺序；需要原生分类、独热编码或不平衡深度调优时，把适配代码保存到项目 `workspace/` 并验证，不修改通用 Agent 核心。
 
 使用开发验证判断是否值得增加实验，对比评分卡时保持相同样本和指标口径。新实验保存到新目录，避免覆盖冻结模型。保存模型、预处理和清单及其 SHA256 后，通过 `shared.evaluate` 对独立测试数据评估。
 

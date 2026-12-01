@@ -2,8 +2,10 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 
 export type ReportStyle = "concise" | "detailed";
-export interface UserPreferences { userName: string; defaultModel: string; reportStyle: ReportStyle; autoOpenDrawer: boolean }
-export const DEFAULT_PREFERENCES: UserPreferences = { userName: "", defaultModel: "", reportStyle: "concise", autoOpenDrawer: true };
+export type ThinkingLevelPref = "off" | "low" | "medium" | "high";
+const THINKING_LEVELS = new Set<ThinkingLevelPref>(["off", "low", "medium", "high"]);
+export interface UserPreferences { userName: string; defaultModel: string; reportStyle: ReportStyle; autoOpenDrawer: boolean; thinkingLevel: ThinkingLevelPref }
+export const DEFAULT_PREFERENCES: UserPreferences = { userName: "", defaultModel: "", reportStyle: "concise", autoOpenDrawer: true, thinkingLevel: "off" };
 export interface PersistedSettings { preferences: UserPreferences }
 export class SettingsService {
     readonly settingsFilePath: string;
@@ -19,7 +21,8 @@ export class SettingsService {
         return { userName: typeof raw?.userName === "string" ? raw.userName.trim().slice(0, 24) : base.userName,
             defaultModel: typeof raw?.defaultModel === "string" ? raw.defaultModel.trim().slice(0, 120) : base.defaultModel,
             reportStyle: raw?.reportStyle === "concise" || raw?.reportStyle === "detailed" ? raw.reportStyle : base.reportStyle,
-            autoOpenDrawer: typeof raw?.autoOpenDrawer === "boolean" ? raw.autoOpenDrawer : base.autoOpenDrawer };
+            autoOpenDrawer: typeof raw?.autoOpenDrawer === "boolean" ? raw.autoOpenDrawer : base.autoOpenDrawer,
+            thinkingLevel: THINKING_LEVELS.has(raw?.thinkingLevel as ThinkingLevelPref) ? (raw!.thinkingLevel as ThinkingLevelPref) : base.thinkingLevel };
     }
     getSettings(): PersistedSettings { return { preferences: { ...this.preferences } }; }
     updateSettings(patch: { preferences?: Partial<UserPreferences> }): PersistedSettings {

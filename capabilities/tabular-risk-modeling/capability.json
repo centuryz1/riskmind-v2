@@ -5,5 +5,12 @@
   "skills": [
     "skills/scorecard-modeling/SKILL.md",
     "skills/xgboost-modeling/SKILL.md"
+  ],
+  "extensions": [
+    {
+      "entry": "delivery-extension.ts",
+      "exportName": "createCapabilityExtension",
+      "tools": ["deliver_scorecard_baseline", "deliver_xgboost_baseline"]
+    }
   ]
 }

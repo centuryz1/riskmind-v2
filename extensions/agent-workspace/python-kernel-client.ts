@@ -28,6 +28,7 @@ interface PendingReq {
 	resolve: (value: any) => void;
 	reject: (err: Error) => void;
 	timer?: NodeJS.Timeout;
+	onChart?: (chart: KernelChartEntry) => void;
 }
 
 class CaseKernelProcess {
@@ -90,6 +91,10 @@ class CaseKernelProcess {
 				}
 				if (msg.id && this.pending.has(msg.id)) {
 					const req = this.pending.get(msg.id)!;
+					if (msg.type === "chart_saved") {
+						req.onChart?.(msg.chart);
+						return;
+					}
 					this.pending.delete(msg.id);
 					if (req.timer) clearTimeout(req.timer);
 					if (msg.data !== undefined) {
@@ -142,7 +147,7 @@ class CaseKernelProcess {
 		}
 	}
 
-	private sendRequest<T>(payload: Record<string, unknown>, timeoutMs: number, signal?: AbortSignal): Promise<T> {
+	private sendRequest<T>(payload: Record<string, unknown>, timeoutMs: number, signal?: AbortSignal, onChart?: PendingReq["onChart"]): Promise<T> {
 		const task = this.queue.then(async () => {
 			if (signal?.aborted) throw new Error("Operation aborted");
 			const id = crypto.randomUUID();
@@ -169,6 +174,7 @@ class CaseKernelProcess {
 						reject(err);
 					},
 					timer,
+					onChart,
 				});
 				signal?.addEventListener("abort", onAbort, { once: true });
 				// The deadline and cancellation cover bootstrap as well as execution.
@@ -195,8 +201,8 @@ class CaseKernelProcess {
 		return Boolean(this.proc && !this.proc.killed);
 	}
 
-	async exec(code: string, label = "", timeoutMs = 120_000, signal?: AbortSignal, resourceRoots = this.resourceRoots): Promise<KernelExecResult> {
-		return this.sendRequest<KernelExecResult>({ op: "exec", code, label, resource_roots: [...resourceRoots] }, timeoutMs, signal);
+	async exec(code: string, label = "", timeoutMs = 120_000, signal?: AbortSignal, resourceRoots = this.resourceRoots, onChart?: PendingReq["onChart"]): Promise<KernelExecResult> {
+		return this.sendRequest<KernelExecResult>({ op: "exec", code, label, resource_roots: [...resourceRoots], stream_charts: Boolean(onChart) }, timeoutMs, signal, onChart);
 	}
 
 	async state(): Promise<Record<string, unknown>> {

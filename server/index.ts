@@ -13,7 +13,7 @@ import { DEFAULT_PREFERENCES, SettingsService } from "./settings-service.ts";
 import { discoverCapabilities, resolveCapabilities } from "./capabilities.ts";
 import { ProjectStorageError, projectPath } from "./project-storage.ts";
 import { initializePiHttpTransport } from "./http-runtime.ts";
-import { listExperienceCards, publishExperienceCard } from "../extensions/vknow/experience-cards.ts";
+import { listExperienceCards, publishExperienceCard, updateExperienceDraft } from "../extensions/vknow/experience-cards.ts";
 
 const MIME_TYPES: Record<string, string> = {
 	".html": "text/html; charset=utf-8",
@@ -147,11 +147,11 @@ export function createRiskMindServer(config: AppConfig) {
 	const caseService = new CaseService(effectiveConfig);
 	const attachmentService = new ChatAttachmentService(caseService);
 	const assetsService = new AssetsService(effectiveConfig, caseService);
-	const sessionHost = new SessionHost(effectiveConfig, caseService, () => settingsService.getSettings().preferences, attachmentService);
 	let modelAssetsLoading: Promise<import("../extensions/model-assets/index.ts").ModelAssetsReader> | null = null;
 	const getModelAssets = () => modelAssetsLoading ||= import("../extensions/model-assets/index.ts")
 		.then(({ createModelAssets }) => createModelAssets(effectiveConfig, caseService))
 		.catch((error) => { modelAssetsLoading = null; throw error; });
+	const sessionHost = new SessionHost(effectiveConfig, caseService, () => settingsService.getSettings().preferences, attachmentService, getModelAssets);
 
 	const server = http.createServer(async (req, res) => {
 		try {
@@ -324,6 +324,14 @@ export function createRiskMindServer(config: AppConfig) {
 					sendJson(res, 200, receipt);
 					return;
 				}
+				const editCardMatch = rest.match(/^experience-cards\/([^/]+)$/);
+				if (editCardMatch && method === "PUT") {
+					if (req.headers.origin !== url.origin) throw new CaseServiceError(403, "请在当前工作台审核并修改经验卡");
+					const caseRoot = caseService.assertMutable(caseId);
+					const body = await readJsonBody(req);
+					sendJson(res, 200, updateExperienceDraft(caseRoot, editCardMatch[1], body?.text));
+					return;
+				}
 
 				if (rest === "events" && method === "GET") {
 					await sessionHost.subscribeSse(caseId, res);
@@ -332,6 +340,68 @@ export function createRiskMindServer(config: AppConfig) {
 
 				if (rest === "interactions" && method === "GET") {
 					sendJson(res, 200, await sessionHost.getInteractionView(caseId));
+					return;
+				}
+				if (rest === "telemetry" && method === "GET") {
+					const dbPath = projectPath(caseService.caseRoot(caseId), "runtime/telemetry.db");
+					if (!fs.existsSync(dbPath)) {
+						sendJson(res, 200, { available: false, summary: null, toolBreakdown: [], recentRuns: [] });
+						return;
+					}
+					const { DatabaseSync } = await import("node:sqlite");
+					let db: InstanceType<typeof DatabaseSync> | null = null;
+					try {
+						db = new DatabaseSync(dbPath, { readOnly: true });
+						const runAgg = db.prepare(`
+							SELECT COUNT(*) AS totalRuns,
+								COALESCE(SUM(CASE WHEN success = 1 THEN 1 ELSE 0 END), 0) AS succeededRuns,
+								COALESCE(SUM(CASE WHEN success = 0 THEN 1 ELSE 0 END), 0) AS failedRuns,
+								AVG(CASE WHEN ended_at IS NOT NULL THEN ended_at - started_at END) AS avgRunMs
+							FROM runs
+						`).get() as any;
+						const turnAgg = db.prepare("SELECT COUNT(*) AS totalTurns FROM turns").get() as any;
+						const toolAgg = db.prepare(`
+							SELECT COUNT(*) AS totalToolCalls,
+								COALESCE(SUM(CASE WHEN is_error = 1 THEN 1 ELSE 0 END), 0) AS errorToolCalls
+							FROM tool_calls
+						`).get() as any;
+						const toolBreakdown = db.prepare(`
+							SELECT tool_name AS toolName,
+								COUNT(*) AS count,
+								COALESCE(SUM(CASE WHEN is_error = 1 THEN 1 ELSE 0 END), 0) AS errors,
+								AVG(CASE WHEN ended_at IS NOT NULL THEN ended_at - started_at END) AS avgMs
+							FROM tool_calls
+							GROUP BY tool_name
+							ORDER BY count DESC, tool_name ASC
+							LIMIT 20
+						`).all();
+						const recentRuns = db.prepare(`
+							SELECT id, started_at AS startedAt, ended_at AS endedAt,
+								model_provider AS provider, model_id AS modelId,
+								success, error_message AS errorMessage
+							FROM runs
+							ORDER BY started_at DESC
+							LIMIT 10
+						`).all();
+						sendJson(res, 200, {
+							available: true,
+							summary: {
+								totalRuns: Number(runAgg?.totalRuns || 0),
+								succeededRuns: Number(runAgg?.succeededRuns || 0),
+								failedRuns: Number(runAgg?.failedRuns || 0),
+								avgRunMs: runAgg?.avgRunMs != null ? Math.round(Number(runAgg.avgRunMs)) : null,
+								totalTurns: Number(turnAgg?.totalTurns || 0),
+								totalToolCalls: Number(toolAgg?.totalToolCalls || 0),
+								errorToolCalls: Number(toolAgg?.errorToolCalls || 0),
+							},
+							toolBreakdown,
+							recentRuns,
+						});
+					} catch {
+						sendJson(res, 200, { available: false, summary: null, toolBreakdown: [], recentRuns: [] });
+					} finally {
+						try { db?.close(); } catch { /* ignore */ }
+					}
 					return;
 				}
 				const answerMatch = rest.match(/^interactions\/([^/]+)\/answer$/);
@@ -381,6 +451,7 @@ export function createRiskMindServer(config: AppConfig) {
 						streamingBehavior: body.streamingBehavior,
 						provider: body.provider,
 						modelId: body.modelId,
+						thinkingLevel: body.thinkingLevel,
 						attachmentIds: body.attachmentIds,
 					});
 					sendJson(res, 200, r);

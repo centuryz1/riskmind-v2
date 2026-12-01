@@ -336,5 +336,15 @@ describe("Pi plugins in the RiskMind web runtime", { concurrency: false }, () =>
 			assert.ok(rows.every((row) => row.cwd === fixture.app.caseService.caseRoot(otherId)));
 			assert.equal(otherDb.prepare("SELECT count(*) AS n FROM tool_calls WHERE tool_name = 'telemetry'").get()!.n, 0);
 		} finally { otherDb.close(); }
+
+		const emptyId = await fixture.createCase();
+		const emptyTel = await (await fixture.json(emptyId, "telemetry")).json();
+		assert.equal(emptyTel.available, false);
+
+		const telRes = await (await fixture.json(caseId, "telemetry")).json();
+		assert.equal(telRes.available, true);
+		assert.ok(telRes.summary.totalRuns >= 1);
+		assert.ok(telRes.summary.totalToolCalls >= 1);
+		assert.ok(telRes.toolBreakdown.some((item: any) => item.toolName === "telemetry"));
 	});
 });

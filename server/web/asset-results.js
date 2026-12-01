@@ -2,7 +2,7 @@
   let host;
   let request = 0;
   let opening = 0;
-  const state = { data: { v1: [], v2: [] }, source: "v2", project: "", query: "", filter: "all",
+  const state = { data: { v1: [], v2: [] }, hasData: false, source: "v2", project: "", query: "", filter: "all",
     selected: null, detail: null, loading: false, error: "", tab: "overview", feature: "", featureQuery: "", featureMetric: "iv", split: "" };
   const $ = (id) => document.getElementById(id);
   const finite = (v) => typeof v === "number" && Number.isFinite(v);
@@ -65,17 +65,21 @@
   async function show() {
     const ticket = ++request;
     ++opening;
-    state.selected = null; state.detail = null; state.loading = true; state.error = "";
+    if (!state.detail) state.selected = null;
+    const initial = !state.hasData;
+    state.loading = initial;
+    state.error = "";
     render();
     try {
       const data = await host.api("/api/v2/assets/results");
       if (ticket !== request || !host.isActive()) return;
       state.data = data;
+      state.hasData = true;
       if (!(data.v2 || []).length && (data.v1 || []).length) state.source = "v1";
-      state.loading = false;
+      if (initial) state.loading = false;
       render();
     } catch (error) {
-      if (ticket !== request || !host.isActive()) return;
+      if (ticket !== request || !host.isActive() || !initial) return;
       state.loading = false; state.error = error.message; render();
     }
   }

@@ -14,26 +14,28 @@ import {
 	SettingsManager,
 } from "@earendil-works/pi-coding-agent";
 import { CAPABILITY_LOADED_ENTRY, createAgentWorkspaceExtension } from "../extensions/agent-workspace/index.ts";
-import { SCORECARD_DELIVERY_TOOL, createScorecardDeliveryExtension } from "../capabilities/tabular-risk-modeling/delivery-extension.ts";
 import { assertMutableProject, isLegacyProject, GENERIC_RUNTIME_PROFILE, readProjectMetadata, projectPath } from "./project-storage.ts";
-import { discoverCapabilities, resolveCapabilities } from "./capabilities.ts";
+import { discoverCapabilities, loadCapabilityExtensions, resolveCapabilities } from "./capabilities.ts";
 import { realPath, isWithin } from "../extensions/agent-workspace/guardrails.ts";
 import { createAgentInteractionsExtension } from "../extensions/agent-interactions/index.ts";
 import { createPiPluginsExtension } from "../extensions/pi-plugins/index.ts";
 import { createVKnowExtension } from "../extensions/vknow/index.ts";
 import { saveExperienceDraft } from "../extensions/vknow/experience-cards.ts";
+import { hasModelAssetsConfig, type ModelAssetsReader } from "../extensions/model-assets/index.ts";
+import { createModelAssetsToolExtension } from "../extensions/model-assets/tool-extension.ts";
 import { KernelManager } from "../extensions/agent-workspace/python-kernel-client.ts";
 import type { AppConfig } from "./config.ts";
 import type { CaseService } from "./case-service.ts";
 import { CaseServiceError } from "./case-service.ts";
 import { ChatAttachmentService, type ChatAttachment } from "./chat-attachments.ts";
-import type { UserPreferences } from "./settings-service.ts";
+import type { UserPreferences, ThinkingLevelPref } from "./settings-service.ts";
 import { AgentInteractionStore, type InteractionView } from "./agent-interactions.ts";
 
 const RISKMIND_V2_SYSTEM_PROMPT = `你是 RiskMind v2，一个通用代码与分析 Agent。
 根据用户目标组织代码、文件处理、数据分析、研究与报告任务，按实际需要选择方法和已启用的 Skill。
 使用项目工具读取输入，代码和结果保存到 workspace/，临时文件保存到 scratch/。如实区分已执行结果、推测、合成示例与真实业务结论。
 核对文件时，用具体文件与章节支撑关键结论。字段可用时点只用于判断能否在当时使用，字段与结果的关系要有实测证据。涉及数值推导、规则适用或完成状态时，先核对必要前提，缺少证据就写明条件或待确认事项。用户要求一页中文说明且未指定字数时，以约 500 到 700 字为目标，从短清单或对照表中选一种，最多列五条，不重复汇总。交付前核对出处与篇幅。
+跨多轮分析或长任务时，可将已核实的业务口径、数据排雷结论与未决事项记录到 workspace/project-memory.md，便于压缩和重启后延续。
 先用上下文和工具解决技术细节。只有缺失信息影响结果且无法自行核实时才调用 ask_user；收到 WAITING_USER 后停止执行，等待用户真实回答。
 尊重暂停、取消和会话归属；恢复时读取适用的 Skill、已保存的决定和任务产物，核对进度后继续原任务，不代用户回答。用清晰简洁的中文交流。`;
 
@@ -67,13 +69,21 @@ export class SessionHost {
 	private disposal: Promise<void> | null = null;
 	private modelRuntimePromise: Promise<ModelRuntime> | null = null;
 	private readonly attachmentService: ChatAttachmentService;
+	private readonly getModelAssets?: () => Promise<ModelAssetsReader>;
 
-	constructor(config: AppConfig, caseService: CaseService, getPreferences?: () => UserPreferences, attachmentService?: ChatAttachmentService) {
+	constructor(
+		config: AppConfig,
+		caseService: CaseService,
+		getPreferences?: () => UserPreferences,
+		attachmentService?: ChatAttachmentService,
+		getModelAssets?: () => Promise<ModelAssetsReader>,
+	) {
 		this.config = config;
 		this.caseService = caseService;
 		this.getPreferences = getPreferences;
 		this.kernelManager = new KernelManager(config.pythonExe, config.workerScriptPath);
 		this.attachmentService = attachmentService || new ChatAttachmentService(caseService);
+		this.getModelAssets = getModelAssets;
 	}
 
 	private getModelRuntime(): Promise<ModelRuntime> {
@@ -120,7 +130,7 @@ export class SessionHost {
 	async listAvailableModels() {
 		const mr = await this.getModelRuntime();
 		const pref = this.readPreferredModelSpec();
-		const configuredModels: Array<{ provider: string; id: string; name: string; isDefault: boolean; input: string[]; supportsImages: boolean }> = [];
+		const configuredModels: Array<{ provider: string; id: string; name: string; isDefault: boolean; input: string[]; supportsImages: boolean; reasoning: boolean; thinkingLevels: string[] }> = [];
 
 		// Prefer providers defined explicitly in ~/.pi/agent/models.json first
 		const modelsJsonPath = path.join(this.config.agentDir, "models.json");
@@ -149,6 +159,8 @@ export class SessionHost {
 				isDefault: m.provider === pref.provider && m.id === pref.modelId,
 				input: m.input,
 				supportsImages: m.input.includes("image"),
+				reasoning: Boolean(m.reasoning),
+				thinkingLevels: m.reasoning ? ["off", "low", "medium", "high"] : ["off"],
 			});
 		}
 
@@ -161,6 +173,8 @@ export class SessionHost {
 					isDefault: m.provider === pref.provider && m.id === pref.modelId,
 					input: m.input,
 					supportsImages: m.input.includes("image"),
+					reasoning: Boolean(m.reasoning),
+					thinkingLevels: m.reasoning ? ["off", "low", "medium", "high"] : ["off"],
 				});
 			}
 		}
@@ -250,6 +264,15 @@ export class SessionHost {
 				});
 				return;
 			}
+			if (event.type === "tool_execution_update") {
+				if (event.toolName === "python_exec" || event.toolName === "deliver_scorecard_baseline") {
+					const chart = event.partialResult?.details?.chart;
+					if (typeof chart?.filename === "string" && typeof chart.title === "string") {
+						this.broadcast(managed.caseId, "chart_saved", { id: chart.id, filename: chart.filename, title: chart.title });
+					}
+				}
+				return;
+			}
 			if (event.type === "tool_execution_end") {
 				this.broadcast(managed.caseId, "tool_end", {
 					toolCallId: event.toolCallId,
@@ -337,11 +360,13 @@ export class SessionHost {
 		const catalog = discoverCapabilities(this.config.capabilityDir);
 		const pinned = resolveCapabilities(catalog, meta.capability_ids);
 		const extraRoots = this.config.additionalSkillPaths.map(p => realPath(fs.statSync(p).isFile() ? path.dirname(p) : p));
-		const modeling = catalog.find((item) => item.id === "tabular-risk-modeling");
-		const capabilities = catalog.map((item) => ({
-			...item,
-			tools: item === modeling ? [SCORECARD_DELIVERY_TOOL] : undefined,
-		}));
+		const capabilities = catalog.map((item) => {
+			const tools = item.extensions.flatMap((ext) => ext.tools);
+			return {
+				...item,
+				tools: tools.length ? tools : undefined,
+			};
+		});
 		if (!fs.existsSync(path.join(caseRoot, "case.json"))) {
 			throw new Error(`案件不存在: ${caseId}`);
 		}
@@ -396,6 +421,15 @@ export class SessionHost {
 			const model = savedModel && this.modelUsesConfiguredAuthEndpoint(savedModel) && await modelRuntime.checkAuth(savedModel.provider)
 				? savedModel
 				: await this.resolveModel();
+			const capabilityExtensions = await loadCapabilityExtensions(catalog, (capability) => ({
+				caseRoot,
+				caseId,
+				capabilityRoot: capability.root,
+				resourceRoots,
+				kernelManager: this.kernelManager,
+				defaultActive: resourceRoots.includes(capability.root),
+				onExperience: (evidence) => saveExperienceDraft(caseRoot, caseId, evidence),
+			}));
 			const services = await createAgentSessionServices({
 				cwd,
 				agentDir,
@@ -413,21 +447,25 @@ export class SessionHost {
 						{ name: "agent-interactions", factory: createAgentInteractionsExtension(interactions, (sessionId) => this.broadcast(caseId, "interaction_updated", interactions.view(sessionId))) },
 						{ name: "pi-plugins", factory: createPiPluginsExtension(caseRoot, resourceRoots) },
 						...(this.config.vknow ? [{ name: "vknow", factory: createVKnowExtension(this.config.vknow) }] : []),
-						...(modeling ? [{
-							name: "scorecard-delivery",
-							factory: createScorecardDeliveryExtension(caseRoot, modeling.root, resourceRoots, this.kernelManager,
-								resourceRoots.includes(modeling.root), evidence => saveExperienceDraft(caseRoot, caseId, evidence)),
-						}] : []),
+						...(this.getModelAssets && hasModelAssetsConfig(this.config.repoRoot)
+							? [{ name: "model-assets-tool", factory: createModelAssetsToolExtension(this.getModelAssets, caseRoot) }]
+							: []),
+						...capabilityExtensions,
 					],
 					systemPrompt: `${RISKMIND_V2_SYSTEM_PROMPT}${styleAddendum}\nCase ID: ${caseId}\n项目目标: ${meta.goal}`,
 				},
 			});
+			const thinkingEntry = branch.findLast((entry) => entry.type === "thinking_level_change");
+			const requestedThinking = (thinkingEntry?.thinkingLevel as ThinkingLevelPref | undefined) ?? prefs?.thinkingLevel ?? "off";
+			const initialThinking: ThinkingLevelPref = model?.reasoning && (["off", "low", "medium", "high"] as const).includes(requestedThinking)
+				? requestedThinking
+				: "off";
 			const created = await createAgentSessionFromServices({
 				services,
 				sessionManager,
 				sessionStartEvent,
 				model,
-				thinkingLevel: "off",
+				thinkingLevel: initialThinking,
 				noTools: "builtin",
 				excludeTools: ["mcp__*", "codemode", "tool_search"],
 			});
@@ -516,7 +554,7 @@ export class SessionHost {
 	async sendChat(
 		caseId: string,
 		message: string,
-		opts?: { streamingBehavior?: "steer" | "followUp"; provider?: string; modelId?: string; attachmentIds?: unknown },
+		opts?: { streamingBehavior?: "steer" | "followUp"; provider?: string; modelId?: string; thinkingLevel?: ThinkingLevelPref; attachmentIds?: unknown },
 	): Promise<{ accepted: boolean; streaming: boolean }> {
 		const managed = await this.ensureSession(caseId);
 		const session = managed.runtime.session;
@@ -534,7 +572,7 @@ export class SessionHost {
 	private async promptSession(
 		caseId: string,
 		message: string,
-		opts?: { streamingBehavior?: "steer" | "followUp"; provider?: string; modelId?: string; attachmentIds?: unknown },
+		opts?: { streamingBehavior?: "steer" | "followUp"; provider?: string; modelId?: string; thinkingLevel?: ThinkingLevelPref; attachmentIds?: unknown },
 		binding?: { session: AgentSession; valid: () => boolean },
 	): Promise<{ accepted: boolean; streaming: boolean }> {
 		const prepared = this.attachmentService.preparePrompt(caseId, message, opts?.attachmentIds);
@@ -550,6 +588,13 @@ export class SessionHost {
 			if (target && (!session.model || session.model.provider !== target.provider || session.model.id !== target.id)) {
 				if (session.isStreaming) throw new CaseServiceError(409, "当前响应尚未结束，请等待完成后再切换模型并重试。");
 				await session.setModel(target);
+			}
+		}
+		if (opts?.thinkingLevel && (["off", "low", "medium", "high"] as const).includes(opts.thinkingLevel)) {
+			const availableLevels = session.getAvailableThinkingLevels();
+			const effective = availableLevels.includes(opts.thinkingLevel) ? opts.thinkingLevel : "off";
+			if (effective !== session.thinkingLevel && !session.isStreaming) {
+				session.setThinkingLevel(effective);
 			}
 		}
 
@@ -722,7 +767,15 @@ export class SessionHost {
 		const session = managed.runtime.session;
 		const sm = session.sessionManager;
 		const activeModel = session.model
-			? { provider: session.model.provider, id: session.model.id, name: session.model.name, input: session.model.input, supportsImages: session.model.input.includes("image") }
+			? {
+				provider: session.model.provider,
+				id: session.model.id,
+				name: session.model.name,
+				input: session.model.input,
+				supportsImages: session.model.input.includes("image"),
+				reasoning: Boolean(session.model.reasoning),
+				thinkingLevels: session.model.reasoning ? ["off", "low", "medium", "high"] : ["off"],
+			}
 			: null;
 		const interaction = managed.interactions.view(session.sessionId);
 		return {
@@ -732,6 +785,8 @@ export class SessionHost {
 			isStreaming: session.isStreaming,
 			isCompacting: session.isCompacting,
 			activeModel,
+			thinkingLevel: session.thinkingLevel,
+			availableThinkingLevels: session.getAvailableThinkingLevels(),
 			activeTools: session.getActiveToolNames(),
 			messages: this.conversationMessages(caseId, sm.getBranch(), session.isStreaming || ["pausing", "paused", "cancelling", "cancelled"].includes(interaction.status)),
 			sessionFiles: this.listSessionFiles(caseId).map(file => ({ ...file, active: Boolean(session.sessionFile && path.resolve(session.sessionFile) === file.path) })),
@@ -865,7 +920,7 @@ export class SessionHost {
         const sessionId = records.find(entry => entry.type === "session")?.id || "";
         const store = this.sessions.get(caseId)?.interactions ?? new AgentInteractionStore(this.caseService.caseRoot(caseId));
         const suppressPendingFailures = ["pausing", "paused", "cancelling", "cancelled"].includes(store.view(sessionId).status);
-        return { readOnly: true, sessionId, isStreaming: false, isCompacting: false, activeModel: null, activeTools: [] as string[], messages: this.conversationMessages(caseId, branch, suppressPendingFailures), sessionFiles: files.map(file => ({ ...file, active: file.path === selected })), interaction: null };
+        return { readOnly: true, sessionId, isStreaming: false, isCompacting: false, activeModel: null, thinkingLevel: "off", availableThinkingLevels: ["off"], activeTools: [] as string[], messages: this.conversationMessages(caseId, branch, suppressPendingFailures), sessionFiles: files.map(file => ({ ...file, active: file.path === selected })), interaction: null };
     }
 
 	async switchSession(caseId: string, sessionPath: string) {

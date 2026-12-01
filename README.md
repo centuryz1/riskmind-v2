@@ -11,12 +11,35 @@
 - **对话与附件**：支持文件拖入、文件选择和截图粘贴。失败保留草稿，模型请求失败可以恢复原消息重试；附件按项目与会话保存并核对原文件内容。
 - **用户交互**：Agent 使用 `ask_user` 提问，支持选项和自由输入；真实回答后续接同一任务。支持暂停、继续、取消、服务重启恢复及对话分支。
 - **通用插件**：接入 Pi 网页检索、公共网页与 PDF 读取、文档读取和本地执行遥测；用法、固定版本及读取范围见 [插件说明](docs/pi-plugins.md)。
-- **按任务加载能力**：Agent 根据任务选择评分卡或 XGBoost Skill，读取后获得对应的只读脚本和工具。
+- **按任务加载能力**：Agent 根据任务选择已安装的能力包（表格风险建模、数据体检与 EDA、贷中贷后监控与策略分析），读取 Skill 后加载对应的只读脚本和声明的工具。
+- **推理、检索与记忆**：支持按模型能力切换思考深度（`off`/`low`/`medium`/`high`）并折叠展示；支持项目内安全检索（`dev_glob`/`dev_grep`）以及通过 `workspace/project-memory.md` 自动延续跨轮关键口径；支持接入本地模型资产库只读查询工具（`search_model_assets`）。
+- **成果预览与运行追踪**：右侧画布支持 Markdown、CSV/TSV、JSON、代码和图片的在线预览；提供本地 SQLite 运行追踪汇总与经验卡正文审核编辑。
 - **历史查看**：旧项目和不兼容会话只读，可切换查看同项目的历史和下载成果；通用项目可返回兼容会话继续工作。
 
 当前代码执行范围是持久 Python 和项目文件操作，尚未提供任意 Shell 执行。文件和 Python 具有应用层路径检查、宿主状态保护、脱敏与长输出截断；这些检查不等同于操作系统沙箱。
 
-## 安装与启动
+## 快速开始（拿到仓库后三步）
+
+仓库已自带演示数据（`workbench/`：4 个示例项目及其完整聊天记录、输入数据、产出物），clone 下来即可复现演示，不用自己造数据。
+
+前置：**Node.js ≥ 24.15.0**、**Python ≥ 3.10**（安装 Python 时勾选 “Add to PATH”）。
+
+```bash
+git clone https://github.com/centuryz1/riskmind-v2.git
+cd riskmind-v2
+```
+
+1. **双击 `setup_v2.cmd`** — 自动装 Node 依赖、建 `.venv`、装 Python 依赖、编译 Pi。
+2. **双击 `start_v2.cmd`** — 启动并打开 `http://127.0.0.1:8820/`。
+3. **看演示**：左侧项目列表里已经能看到 `DS1浏览器评分卡`、`建模`、`111`、`project-1795656998396`，点进去即可查看历史对话与成果。
+
+> 不配模型也能打开界面和浏览全部历史聊天记录；要让 Agent 真正回答问题，需要第 4 步。
+
+4. **配置模型（可选）**：复制 `config/models.example.json` 到 `%USERPROFILE%\.pi\agent\models.json`，把 `baseUrl`、`apiKey` 和 `models[0].id` 换成你自己的 OpenAI 兼容服务。改了 model id 的话，同步改 `%USERPROFILE%\.pi\agent\settings.json` 里的 `defaultModel`，或在界面里重新选一次模型。
+
+`setup_v2.cmd` 只读地检查环境、失败会停在窗口里并提示原因，不会改动系统设置。
+
+## 安装与启动（手动步骤）
 
 需要 Node.js ≥ 24.15.0 和 Python ≥ 3.10。固定版本的遥测插件使用 Node.js 内置 SQLite，最低版本与其运行要求一致。
 
@@ -146,8 +169,10 @@ Agent 读取相关 Skill 后，可在 `python_exec` 中通过 `load_resource_scr
 
 ```powershell
 npm run typecheck
+npm run check:pi
 npm run test:ts
 & $riskmindPython -X utf8 -m pytest tests/py -q
+npm run eval:smoke
 ```
 
-集成测试使用真实 Pi 工具循环、HTTP、Python、文件与会话，只替换远程模型传输为本地脚本化提供方。建模演示使用合成数据；这些验证不等同于真实 LLM 或业务数据验收。
+真实模型端到端风控评测可使用 `npm run eval:live`（在隔离临时目录运行，报告输出至 `evals/reports/`）。集成测试使用真实 Pi 工具循环、HTTP、Python、文件与会话，只替换远程模型传输为本地脚本化提供方。建模演示使用合成数据；这些验证不等同于真实 LLM 或业务数据验收。

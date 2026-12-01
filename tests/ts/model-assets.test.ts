@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { after, before, test } from "node:test";
-import { createInteractionFixture, type InteractionFixture } from "./helpers/interaction-fixture.ts";
+import { createInteractionFixture, runAndSettle, type InteractionFixture } from "./helpers/interaction-fixture.ts";
 
 let fixture: InteractionFixture;
 before(async () => {
@@ -19,6 +19,9 @@ test("model assets report an unconfigured source while generic project assets re
   const current = await fetch(`${fixture.url}/api/v2/assets/results`);
   assert.equal(current.status, 200);
   assert.deepEqual((await current.json()).items, []);
+  const caseId = await fixture.createCase();
+  const managed = await fixture.app.sessionHost.ensureSession(caseId);
+  assert.equal(managed.runtime.session.getActiveToolNames().includes("search_model_assets"), false);
   assert.equal(fixture.requests.length, 0);
 });
 
@@ -56,4 +59,12 @@ test("configured model assets retain a historical project's experiments and nest
   const missing = await fetch(`${fixture.url}/api/v2/model-assets/projects/detail?caseId=missing`);
   assert.equal(missing.status, 404);
   assert.equal(fixture.requests.length, 0);
+
+  const readerId = await fixture.createCase((body, step) => step === 0
+    ? { tools: [{ name: "search_model_assets", args: { action: "project_detail", caseId: "legacy-model" } }] }
+    : { text: `已查到模型: ${JSON.stringify(body.messages.findLast((m: any) => m.role === "tool")?.content).includes("model-one")}` });
+  const managed = await fixture.app.sessionHost.ensureSession(readerId);
+  assert.equal(managed.runtime.session.getActiveToolNames().includes("search_model_assets"), true);
+  const done = await runAndSettle(fixture, readerId, () => fixture.json(readerId, "chat", { message: "查看 legacy-model 的模型资产" }));
+  assert.equal(done.conversation.messages.at(-1).text, "已查到模型: true");
 });

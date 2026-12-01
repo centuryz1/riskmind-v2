@@ -6,6 +6,7 @@
     results: "模型结果",
     knowledge: "知识与经验库",
   };
+  const isAssetKey = (key) => Object.hasOwn(ASSET_TITLES, key);
 
   const ALGO_FAMILY_LABELS = {
     scorecard: "评分卡 / 线性",
@@ -29,6 +30,8 @@
   };
 
   let host = null;
+  let viewRequest = 0;
+  let renderRevision = 0;
   const astate = {
     activeAsset: null,
     requests: { indicators: 0, algorithms: 0, samples: 0, results: 0, knowledge: 0 },
@@ -44,6 +47,7 @@
     indOffset: 0,
     indLimit: 30,
     indData: null,
+    indDataUrl: "",
     // 2. Algorithms
     algoData: null,
     algoFamily: "",
@@ -72,6 +76,7 @@
     kbCardStatus: "ALL",
     kbCardQuery: "",
     kbCardsData: null,
+    kbDataUrls: {},
     // Detail modal citation buffer
     detailCiteText: "",
   };
@@ -102,6 +107,7 @@
   }
 
   function renderWorkspace(html) {
+    ++renderRevision;
     const workspace = $("assetWorkspace");
     const active = document.activeElement;
     const focusId = active?.id && workspace.contains?.(active) ? active.id : "";
@@ -180,8 +186,11 @@
   }
 
   function setActiveNav(assetKey) {
-    document.querySelectorAll(".asset-nav-item").forEach((btn) => {
-      btn.classList.toggle("active", btn.dataset.asset === assetKey);
+    document.querySelectorAll("[data-asset]").forEach((link) => {
+      const active = link.dataset.asset === assetKey;
+      link.classList.toggle("active", active);
+      if (active) link.setAttribute("aria-current", "page");
+      else link.removeAttribute("aria-current");
     });
   }
 
@@ -214,32 +223,40 @@
   }
 
   async function openAsset(assetKey) {
-    if (!ASSET_TITLES[assetKey] || !host) return;
+    if (!isAssetKey(assetKey) || !host) return;
+    const ticket = ++viewRequest;
     astate.activeAsset = assetKey;
     closeDetailModal();
     setActiveNav(assetKey);
     host.onEnterAssetView(assetKey, ASSET_TITLES[assetKey]);
     const container = $("assetWorkspace");
-    container.innerHTML = `<div class="asset-loading">正在加载 ${host.esc(ASSET_TITLES[assetKey])}…</div>`;
+    const previousRender = renderRevision;
     try {
-      if (assetKey === "indicators") await loadAndRenderIndicators();
-      else if (assetKey === "algorithms") await loadAndRenderAlgorithms();
-      else if (assetKey === "samples") await loadAndRenderSamples();
-      else if (assetKey === "results") await loadAndRenderResults();
-      else if (assetKey === "knowledge") await loadAndRenderKnowledge();
+      const loaders = { indicators: loadAndRenderIndicators, algorithms: loadAndRenderAlgorithms,
+        samples: loadAndRenderSamples, results: loadAndRenderResults, knowledge: loadAndRenderKnowledge };
+      if (assetKey === "knowledge" && !astate.summary) void refreshSummary();
+      const loading = loaders[assetKey](true);
+      if (renderRevision === previousRender) {
+        container.innerHTML = `<div class="asset-inner">${pageHead(ASSET_TITLES[assetKey])}<div class="asset-loading" role="status">正在加载…</div></div>`;
+      }
+      await loading;
     } catch (err) {
-      if (astate.activeAsset === assetKey) container.innerHTML = `<div class="asset-inner"><div class="error-banner">加载失败：${host.esc(err.message)}</div></div>`;
+      if (ticket === viewRequest && renderRevision === previousRender) {
+        container.innerHTML = `<div class="asset-inner">${pageHead(ASSET_TITLES[assetKey])}<div class="error-banner">加载失败：${host.esc(err.message)}</div></div>`;
+      }
     }
   }
 
   function clearActiveAsset() {
+    ++viewRequest;
     astate.activeAsset = null;
     for (const key of Object.keys(astate.requests)) ++astate.requests[key];
+    closeDetailModal();
     setActiveNav(null);
   }
 
   // ==================== 1. 指标池 (Indicators) ====================
-  async function loadAndRenderIndicators() {
+  async function loadAndRenderIndicators(showCached = false) {
     if (astate.indScope === "project" && window.RiskMindAssetProjects) return window.RiskMindAssetProjects.show("indicators");
     const request = ++astate.requests.indicators;
     const qs = new URLSearchParams({
@@ -253,9 +270,12 @@
     if (astate.indScope === "global" && astate.indDomain) qs.set("domain", astate.indDomain);
     if (astate.indScope === "project" && astate.indCaseId) qs.set("caseId", astate.indCaseId);
 
-    const data = await host.api(`/api/v2/assets/indicators?${qs.toString()}`);
+    const url = `/api/v2/assets/indicators?${qs}`;
+    if (showCached && astate.indDataUrl === url) renderIndicatorsView();
+    const data = await host.api(url);
     if (!currentRequest("indicators", request)) return;
     astate.indData = data;
+    astate.indDataUrl = url;
     renderIndicatorsView();
   }
 
@@ -563,8 +583,9 @@
   }
 
   // ==================== 2. 算法库 (Algorithms) ====================
-  async function loadAndRenderAlgorithms() {
+  async function loadAndRenderAlgorithms(showCached = false) {
     const request = ++astate.requests.algorithms;
+    if (showCached && astate.algoData) renderAlgorithmsView();
     const data = await host.api("/api/v2/assets/algorithms");
     if (!currentRequest("algorithms", request)) return;
     astate.algoData = data;
@@ -760,8 +781,10 @@
   }
 
   // ==================== 3. 样本库 (Samples) ====================
-  async function loadAndRenderSamples() {
+  async function loadAndRenderSamples(showCached = false) {
+    if (astate.sampleTab === "projects" && window.RiskMindAssetProjects) return window.RiskMindAssetProjects.show("samples");
     const request = ++astate.requests.samples;
+    if (showCached && astate.sampleData) renderSamplesView();
     const data = await host.api("/api/v2/assets/samples");
     if (!currentRequest("samples", request)) return;
     astate.sampleData = data;
@@ -902,7 +925,8 @@
         btn.disabled = true;
         btn.textContent = "创建中…";
         try {
-          await host.onCreateCaseFromSample(btn.dataset.presetId, btn.dataset.goal);
+          const sample = (astate.sampleData?.catalog || []).find((item) => item.id === btn.dataset.presetId);
+          await host.onCreateCaseFromSample(sample, btn.dataset.goal);
         } catch (err) {
           alert(`创建项目失败：${err.message}`);
           btn.disabled = false;
@@ -955,13 +979,15 @@
   }
 
   // ==================== 5. 知识与经验库 (Knowledge & Experience) ====================
-  async function loadAndRenderKnowledge() {
+  async function loadAndRenderKnowledge(showCached = false) {
     const request = ++astate.requests.knowledge;
     if (!astate.kbTaxonomy) {
       const taxonomy = await host.api("/api/v2/assets/kb/taxonomy");
       if (!currentRequest("knowledge", request)) return;
       astate.kbTaxonomy = taxonomy;
     }
+    let url;
+    let dataKey;
     if (astate.kbTab === "packages") {
       const qs = new URLSearchParams({
         limit: String(astate.kbLimit),
@@ -972,24 +998,26 @@
       if (astate.kbNature) qs.set("nature", astate.kbNature);
       if (astate.kbDomain) qs.set("domain", astate.kbDomain);
       if (astate.kbQuery) qs.set("q", astate.kbQuery);
-      const data = await host.api(`/api/v2/assets/kb/packages?${qs.toString()}`);
-      if (!currentRequest("knowledge", request)) return;
-      astate.kbPackagesData = data;
+      url = `/api/v2/assets/kb/packages?${qs}`;
+      dataKey = "kbPackagesData";
     } else if (astate.kbTab === "docs") {
       const qs = new URLSearchParams();
       if (astate.kbDocCategory) qs.set("category", astate.kbDocCategory);
       if (astate.kbDocQuery) qs.set("q", astate.kbDocQuery);
-      const data = await host.api(`/api/v2/assets/kb/docs?${qs.toString()}`);
-      if (!currentRequest("knowledge", request)) return;
-      astate.kbDocsData = data;
+      url = `/api/v2/assets/kb/docs?${qs}`;
+      dataKey = "kbDocsData";
     } else {
       const qs = new URLSearchParams();
       if (astate.kbCardStatus && astate.kbCardStatus !== "ALL") qs.set("status", astate.kbCardStatus);
       if (astate.kbCardQuery) qs.set("q", astate.kbCardQuery);
-      const data = await host.api(`/api/v2/assets/kb/experience-cards?${qs.toString()}`);
-      if (!currentRequest("knowledge", request)) return;
-      astate.kbCardsData = data;
+      url = `/api/v2/assets/kb/experience-cards?${qs}`;
+      dataKey = "kbCardsData";
     }
+    if (showCached && astate.kbDataUrls[dataKey] === url) renderKnowledgeView();
+    const data = await host.api(url);
+    if (!currentRequest("knowledge", request)) return;
+    astate[dataKey] = data;
+    astate.kbDataUrls[dataKey] = url;
     renderKnowledgeView();
   }
 
@@ -1472,9 +1500,6 @@
         else { astate.sampleTab = destination; renderSamplesView(); }
       },
     });
-    document.querySelectorAll(".asset-nav-item").forEach((btn) => {
-      btn.addEventListener("click", () => openAsset(btn.dataset.asset));
-    });
     $("closeAssetDetailBtn")?.addEventListener("click", closeDetailModal);
     $("closeAssetDetailFootBtn")?.addEventListener("click", closeDetailModal);
     $("assetDetailModal")?.addEventListener("click", (e) => {
@@ -1485,11 +1510,11 @@
       closeDetailModal();
       if (txt) host.onCiteToChat(txt);
     });
-    refreshSummary();
   }
 
   window.RiskMindAssets = {
     init,
+    isAssetKey,
     openAsset,
     clearActiveAsset,
     refreshSummary,

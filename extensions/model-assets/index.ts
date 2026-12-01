@@ -13,6 +13,17 @@ export interface ModelAssetsReader {
   dispose(): void;
 }
 
+export function hasModelAssetsConfig(repoRoot: string): boolean {
+  const configFile = path.join(repoRoot, "config/model-assets.local.json");
+  if (!fs.existsSync(configFile)) return false;
+  try {
+    const local = JSON.parse(fs.readFileSync(configFile, "utf8")) as { sourceRoot?: string; pythonExe?: string };
+    return Boolean(typeof local?.sourceRoot === "string" && local.sourceRoot.trim() && typeof local?.pythonExe === "string" && local.pythonExe.trim());
+  } catch {
+    return false;
+  }
+}
+
 export function createModelAssets(config: AppConfig, projects: CaseService): ModelAssetsReader {
   const configFile = path.join(config.repoRoot, "config/model-assets.local.json");
   if (!fs.existsSync(configFile)) throw new ProjectStorageError(503, "尚未配置模型资产来源");

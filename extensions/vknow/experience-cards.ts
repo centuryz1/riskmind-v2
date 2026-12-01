@@ -2,13 +2,20 @@ import { createHash, randomUUID } from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { ProjectStorageError, projectPath, readJson } from "../../server/project-storage.ts";
+import { sanitizeToolOutput } from "../agent-workspace/guardrails.ts";
 import { requestVKnow, type VKnowConfig } from "./index.ts";
 
 export interface ExperienceEvidence {
 	modelSha256: string;
+	modelType?: "woe_lr" | "xgboost";
 	featureCount: number;
+	features?: string[];
+	topFeatures?: Array<{ name: string; iv?: number; coef?: number; importance?: number }>;
 	train: { rows: number; window: string };
 	validation: { rows: number; window: string; auc: number; ks: number };
+	oot?: { rows: number; window?: string; auc: number; ks: number; psi?: number | null };
+	comparisons?: Array<{ question: string; aucDelta?: number; ksDelta?: number }>;
+	notes?: string;
 }
 
 interface Draft {
@@ -42,7 +49,7 @@ function insert(file: string, record: Draft | Publication): boolean {
 	}
 }
 
-function replace(file: string, state: Publication) {
+function replace(file: string, state: Draft | Publication) {
 	const temp = `${file}.${randomUUID()}.tmp`;
 	try {
 		fs.writeFileSync(temp, JSON.stringify(state, null, 2), { flag: "wx" });
@@ -52,21 +59,70 @@ function replace(file: string, state: Publication) {
 
 export function saveExperienceDraft(root: string, caseId: string, evidence: ExperienceEvidence) {
 	const { modelSha256, featureCount, train, validation } = evidence;
+	const isXgb = evidence.modelType === "xgboost";
 	const id = `rmv2-${digest(`${caseId}\n${modelSha256}`).slice(0, 32)}`;
-	const name = `RiskMind v2 WOE-LR 经验卡 ${id}`;
+	const name = isXgb ? `RiskMind v2 XGBoost 经验卡 ${id}` : `RiskMind v2 WOE-LR 经验卡 ${id}`;
 	const time = (window: string) => window ? `，${window}` : "";
-	const text = [
-		"# WOE-LR 评分卡建模经验", "",
-		"- 方法：训练样本分箱和 WOE 编码，拟合逻辑回归，并冻结模型。",
+	const lines = [
+		isXgb ? "# XGBoost 建模经验" : "# WOE-LR 评分卡建模经验", "",
+		isXgb
+			? "- 方法：训练集拟合数值中位数与分类映射，训练 XGBoost 二分类 Booster 并冻结模型。"
+			: "- 方法：训练样本分箱和 WOE 编码，拟合逻辑回归，并冻结模型。",
 		`- 开发训练样本：${train.rows} 笔${time(train.window)}。`,
 		`- 开发验证样本：${validation.rows} 笔${time(validation.window)}。`,
-		`- 入模特征：${featureCount} 个。`,
+		`- 入模特征：${featureCount} 个${evidence.features?.length ? `（${evidence.features.slice(0, 8).join("、")}${evidence.features.length > 8 ? " 等" : ""}）` : ""}。`,
 		`- 开发验证 AUC：${validation.auc.toFixed(4)}。`,
 		`- 开发验证 KS：${validation.ks.toFixed(4)}。`,
-		"- 适用范围：二分类评分卡基线，指标来自本版开发验证。复用前应核对样本口径、变量可用时点及独立时间外表现。",
-	].join("\n");
+	];
+	if (evidence.topFeatures?.length) {
+		const topText = evidence.topFeatures.slice(0, 5).map(item => {
+			if (typeof item.iv === "number" && typeof item.coef === "number") {
+				return `${item.name}(IV=${item.iv.toFixed(3)}, coef=${item.coef.toFixed(3)})`;
+			}
+			if (typeof item.importance === "number") {
+				return `${item.name}(gain=${item.importance.toFixed(2)})`;
+			}
+			return item.name;
+		}).join("；");
+		lines.push(`- 核心特征表现：${topText}。`);
+	}
+	if (evidence.oot) {
+		const psiStr = typeof evidence.oot.psi === "number" ? `，PSI ${evidence.oot.psi.toFixed(4)}` : "";
+		lines.push(`- 独立 OOT 验证：${evidence.oot.rows} 笔${time(evidence.oot.window || "")}，AUC ${evidence.oot.auc.toFixed(4)}，KS ${evidence.oot.ks.toFixed(4)}${psiStr}。`);
+	}
+	if (evidence.comparisons?.length) {
+		for (const comp of evidence.comparisons.slice(0, 3)) {
+			const delta = typeof comp.aucDelta === "number" && typeof comp.ksDelta === "number"
+				? `（AUC ${comp.aucDelta >= 0 ? "+" : ""}${comp.aucDelta.toFixed(4)}，KS ${comp.ksDelta >= 0 ? "+" : ""}${comp.ksDelta.toFixed(4)}）`
+				: "";
+			lines.push(`- 对照实验：${comp.question}${delta}。`);
+		}
+	}
+	if (evidence.notes?.trim()) {
+		lines.push(`- 适用与排雷备注：${evidence.notes.trim()}`);
+	}
+	lines.push(isXgb
+		? "- 适用范围：二分类 XGBoost 基线，指标来自本版验证。复用前应核对样本口径、变量可用时点及独立时间外表现。"
+		: "- 适用范围：二分类评分卡基线，指标来自本版开发验证。复用前应核对样本口径、变量可用时点及独立时间外表现。");
+	const text = sanitizeToolOutput(lines.join("\n"), root, "experience_card", Infinity, Infinity).text;
 	fs.mkdirSync(directory(root), { recursive: true });
 	insert(projectPath(root, `runtime/vknow-experience-cards/${id}.json`), { id, name, text, modelSha256, contentSha256: digest(text) });
+}
+
+export function updateExperienceDraft(root: string, id: string, rawText: string) {
+	if (!cardId.test(id)) throw new ProjectStorageError(404, "经验卡不存在");
+	const draftPath = projectPath(root, `runtime/vknow-experience-cards/${id}.json`);
+	const draft = readJson(draftPath) as Draft | null;
+	if (!draft) throw new ProjectStorageError(404, "经验卡不存在");
+	const pubPath = projectPath(root, `runtime/vknow-experience-cards/${id}.publication.json`);
+	if (fs.existsSync(pubPath)) throw new ProjectStorageError(409, "经验卡已有发布记录，不能再修改正文");
+	if (typeof rawText !== "string") throw new ProjectStorageError(400, "经验卡正文必须为文本");
+	const trimmed = rawText.trim();
+	if (!trimmed || trimmed.length > 8000) throw new ProjectStorageError(400, "经验卡正文长度须在 1 到 8000 字之间");
+	const clean = sanitizeToolOutput(trimmed, root, "experience_card_edit", Infinity, Infinity).text;
+	const updated: Draft = { ...draft, text: clean, contentSha256: digest(clean) };
+	replace(draftPath, updated);
+	return { ...updated, status: "pending" as const };
 }
 
 export function listExperienceCards(root: string, config?: VKnowConfig) {
@@ -103,7 +159,8 @@ export async function publishExperienceCard(root: string, id: string, approval: 
 	try {
 		const response = await requestVKnow(config.baseUrl, "/api/core/dataset/collection/create/text", config.writeKey, {
 			datasetId, name: draft.name, text: draft.text, metadata: { card_id: id, content_sha256: draft.contentSha256,
-				model_sha256: draft.modelSha256, record_type: "modeling_experiment", evidence_scope: "development_only",
+				model_sha256: draft.modelSha256, record_type: "modeling_experiment",
+				evidence_scope: draft.text.includes("独立 OOT 验证") ? "development_and_oot" : "development_only",
 				review_status: "approved", approved_at: attempt.approvedAt },
 		}, AbortSignal.timeout(30_000));
 		const collectionId = response?.data?.collectionId;

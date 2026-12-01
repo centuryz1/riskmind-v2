@@ -30,7 +30,9 @@
     "dev": "node scripts/dev.ts",
     "typecheck": "tsc --noEmit",
     "test:ts": "node --import tsx --test tests/ts/*.test.ts",
-    "test:py": "python -m pytest tests/py -q"
+    "test:py": "python -m pytest tests/py -q",
+    "eval:smoke": "node --import tsx evals/runner.ts --mode=mock",
+    "eval:live": "node --import tsx evals/runner.ts --mode=live"
   },
   "dependencies": {
     "@earendil-works/pi-agent-core": "1.6.0",

@@ -240,6 +240,26 @@ def test_scorecard_project_recovers_verified_baseline_without_fitting_again(modu
     assert not project.verify_baseline(tmp_path, rev)["reused"]
 
 
+def test_scorecard_publishes_development_and_oot_charts_at_their_checkpoints(modules, tmp_path, inputs, project_scope, monkeypatch):
+    import matplotlib.pyplot as plt
+
+    project = modules["scorecard_project"]
+    charts = {}
+    def save_chart(name, title, *, fig, key):
+        charts.setdefault(key, title)
+        plt.close(fig)
+        return name
+
+    monkeypatch.setattr(project, "_chart_saver", save_chart, raising=False)
+    rev = project.record_scope(tmp_path, project_scope)["revision"]
+    project.baseline(tmp_path, rev, inputs["train"], inputs["validation"], ["amount", "utilization"])
+    project.verify_baseline(tmp_path, rev)
+    assert list(charts.values()) == ["开发验证 · ROC 与 KS", "开发验证 · 分档坏率与分数分布"]
+    project.evaluate_oot(tmp_path, rev, inputs["test"])
+    assert list(charts.values())[2:] == ["独立 OOT · ROC 与 KS", "独立 OOT · 分档坏率与分数分布", "跨期稳定性 · 分布与 PSI"]
+    assert len(charts) == 5
+
+
 def test_project_comparison_requires_question_and_reuses_budget(modules, tmp_path, inputs, project_scope):
     project = modules["scorecard_project"]
     rev = project.record_scope(tmp_path, project_scope, comparison_budget=1)["revision"]

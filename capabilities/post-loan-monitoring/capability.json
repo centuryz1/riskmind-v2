@@ -1,0 +1,9 @@
+{
+  "id": "post-loan-monitoring",
+  "name": "贷中贷后监控与策略分析",
+  "description": "模型上线后的 PSI/CSI 稳定性监控、月度效果衰减、Vintage 账龄表及审批阈值 Cutoff/Swap-set 策略评估。",
+  "skills": [
+    "skills/model-monitoring/SKILL.md",
+    "skills/strategy-cutoff/SKILL.md"
+  ]
+}

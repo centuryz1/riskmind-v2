@@ -18,6 +18,7 @@ import traceback
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 sys.dont_write_bytecode = True
 os.environ.setdefault("MPLBACKEND", "Agg")
@@ -132,6 +133,7 @@ class ProjectKernel:
         self.cell_seq = len(self.cells_log.read_text(encoding="utf8").splitlines()) if self.cells_log.exists() else 0
         self.chart_seq = len(json.loads(self.charts_index.read_text(encoding="utf8"))) if self.charts_index.exists() else 0
         self.turn_charts: list[dict] = []
+        self.on_chart = None
         self.install_wrappers()
         self.init_namespace()
         sys.addaudithook(self.guard.audit)
@@ -194,27 +196,50 @@ class ProjectKernel:
         previous = list(sys.path)
         try:
             sys.path.insert(0, str(p.parent))
-            return runpy.run_path(str(p), run_name="_capability_resource")
+            return runpy.run_path(str(p), init_globals={"save_chart": self.save_chart}, run_name="_capability_resource")
         finally:
             sys.path[:] = previous
 
-    def save_chart(self, name="chart", title="", fig=None, dpi=140) -> str:
+    def save_chart(self, name="chart", title="", fig=None, dpi=140, *, key=None) -> str:
         previous = self.guard.active
         self.guard.active = False
+        figure = fig
         try:
-            self.chart_seq += 1
-            slug = re.sub(r"[^\w-]", "_", str(name))[:60] or "chart"
-            file = self.charts_dir / f"{self.chart_seq:03d}_{slug}.png"
-            figure = fig if fig is not None else plt.gcf()
-            figure.savefig(file, dpi=dpi, bbox_inches="tight", facecolor="white")
-            plt.close(figure)
-            entry = {"id": f"chart-{self.chart_seq:03d}", "filename": file.name, "path": str(file), "rel_path": file.relative_to(self.root).as_posix(), "title": title or name, "created_at": now(), "size": file.stat().st_size}
+            if figure is None:
+                figure = plt.gcf()
             items = json.loads(self.charts_index.read_text(encoding="utf8")) if self.charts_index.exists() else []
-            items.append(entry)
-            self.charts_index.write_text(json.dumps(items, ensure_ascii=False, indent=2), encoding="utf8")
+            existing = next((item for item in items if item.get("key") == key), None) if key is not None else None
+            if existing is not None:
+                file = self.charts_dir / existing["filename"]
+                if file.is_file():
+                    return str(file)
+                chart_id = existing["id"]
+            else:
+                self.chart_seq = max(self.chart_seq, len(items)) + 1
+                slug = re.sub(r"[^\w-]", "_", str(name))[:60] or "chart"
+                file = self.charts_dir / f"{self.chart_seq:03d}_{slug}.png"
+                chart_id = f"chart-{self.chart_seq:03d}"
+            figure.savefig(file, dpi=dpi, bbox_inches="tight", facecolor=figure.get_facecolor())
+            entry = {"id": chart_id, "filename": file.name, "path": str(file), "rel_path": file.relative_to(self.root).as_posix(), "title": title or name, "created_at": now(), "size": file.stat().st_size}
+            if key is not None:
+                entry["key"] = key
+            if existing is None:
+                items.append(entry)
+            else:
+                items[items.index(existing)] = entry
+            temp = self.charts_dir / f".index-{uuid4().hex}.tmp"
+            try:
+                temp.write_text(json.dumps(items, ensure_ascii=False, indent=2), encoding="utf8")
+                temp.replace(self.charts_index)
+            finally:
+                temp.unlink(missing_ok=True)
             self.turn_charts.append(entry)
+            if self.on_chart:
+                self.on_chart(entry)
             return str(file)
         finally:
+            if figure is not None:
+                plt.close(figure)
             self.guard.active = previous
 
     def flush_charts(self, *args, **kwargs):
@@ -230,9 +255,10 @@ class ProjectKernel:
         self.ns = {"__builtins__": builtins, "pd": pd, "np": np, "plt": plt, "json": json, "math": math, "Path": Path, "CASE_ROOT": self.root, "SCRATCH_DIR": self.scratch, "CHARTS_DIR": self.charts_dir, "load_table": self.load_table, "load_dictionary": self.load_dictionary, "list_raw_files": self.list_raw_files, "load_raw_df": lambda name: self.load_table(self.root / "inputs/raw" / Path(name).name), "save_chart": self.save_chart, "load_resource_script": self.load_resource_script}
         self.builtin_keys = set(self.ns)
 
-    def execute(self, code: str, label="") -> dict:
+    def execute(self, code: str, label="", on_chart=None) -> dict:
         start = time.perf_counter()
         self.turn_charts = []
+        self.on_chart = on_chart
         stdout, stderr = io.StringIO(), io.StringIO()
         old_out, old_err = sys.stdout, sys.stderr
         result, error = None, None
@@ -253,6 +279,7 @@ class ProjectKernel:
             stderr.write("\n".join(traceback.format_exc().splitlines()[-12:]))
         finally:
             self.guard.active = False
+            self.on_chart = None
             sys.stdout, sys.stderr = old_out, old_err
             plt.close("all")
         self.cell_seq += 1
@@ -288,7 +315,8 @@ def main():
             if op == "exec":
                 if "resource_roots" in request:
                     kernel.guard.resources = [Path(root).resolve() for root in request["resource_roots"]]
-                data = kernel.execute(request.get("code", ""), request.get("label", ""))
+                on_chart = (lambda chart: send({"type": "chart_saved", "id": identifier, "chart": chart})) if request.get("stream_charts") else None
+                data = kernel.execute(request.get("code", ""), request.get("label", ""), on_chart)
             elif op == "state":
                 data = kernel.state()
             elif op == "reset":

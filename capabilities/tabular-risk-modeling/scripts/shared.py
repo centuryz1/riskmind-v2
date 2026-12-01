@@ -151,6 +151,88 @@ def metrics(labels, probability):
     return {"auc": float(roc_auc_score(labels, probability)), "ks": float(np.max(tpr - fpr)), "rows": len(labels), "bad_rate": float(np.mean(labels))}
 
 
+def compute_psi(expected, actual, *, bins: int = 10, eps: float = 1e-6) -> dict:
+    if int(bins) != bins or bins < 1:
+        raise ValueError("PSI bins must be a positive integer")
+    exp_arr = np.asarray(expected, dtype=np.float64)
+    act_arr = np.asarray(actual, dtype=np.float64)
+    exp_arr = exp_arr[np.isfinite(exp_arr)]
+    act_arr = act_arr[np.isfinite(act_arr)]
+    if len(exp_arr) == 0 or len(act_arr) == 0:
+        raise ValueError("PSI requires nonempty finite expected and actual arrays")
+    edges = np.unique(np.quantile(exp_arr, np.linspace(0, 1, int(bins) + 1)))
+    inner = edges[1:-1]
+    exp_idx = np.searchsorted(inner, exp_arr, side="right")
+    act_idx = np.searchsorted(inner, act_arr, side="right")
+    n_bins = len(inner) + 1
+    min_val = float(min(exp_arr.min(), act_arr.min()))
+    max_val = float(max(exp_arr.max(), act_arr.max()))
+    rows = []
+    total_psi = 0.0
+    for i in range(n_bins):
+        low = min_val if i == 0 else float(inner[i - 1])
+        high = max_val if i == n_bins - 1 else float(inner[i])
+        exp_c = int(np.sum(exp_idx == i))
+        act_c = int(np.sum(act_idx == i))
+        exp_r = exp_c / len(exp_arr)
+        act_r = act_c / len(act_arr)
+        exp_p = max(exp_r, eps)
+        act_p = max(act_r, eps)
+        bin_psi = float((act_p - exp_p) * np.log(act_p / exp_p))
+        total_psi += bin_psi
+        rows.append({
+            "label": f"[{low:.4g}, {high:.4g}{']' if i == n_bins - 1 else ')'}",
+            "low": low,
+            "high": high,
+            "expected_count": exp_c,
+            "actual_count": act_c,
+            "expected_rate": float(exp_r),
+            "actual_rate": float(act_r),
+            "psi": bin_psi,
+        })
+    return {"psi": float(total_psi), "expected_rows": int(len(exp_arr)), "actual_rows": int(len(act_arr)), "bins": rows}
+
+
+def score_bands(labels, probabilities, scores=None, *, bins: int = 10) -> list[dict]:
+    if int(bins) != bins or bins < 1:
+        raise ValueError("score_bands bins must be a positive integer")
+    y = np.asarray(labels, dtype=np.int32)
+    probs = np.asarray(probabilities, dtype=np.float64)
+    axis = np.asarray(scores if scores is not None else probs, dtype=np.float64)
+    if len(y) == 0 or len(probs) != len(y) or len(axis) != len(y) or not np.isfinite(axis).all():
+        raise ValueError("score_bands inputs must be nonempty, matching length, and finite")
+    edges = np.unique(np.quantile(axis, np.linspace(0, 1, int(bins) + 1)))
+    inner = edges[1:-1]
+    idx = np.searchsorted(inner, axis, side="right")
+    n_bins = len(inner) + 1
+    overall_bad = float(np.mean(y))
+    cum_count = 0
+    cum_bad = 0
+    bands = []
+    for i in range(n_bins):
+        mask = idx == i
+        count = int(np.sum(mask))
+        if count == 0:
+            continue
+        low = float(edges[0] if i == 0 else inner[i - 1])
+        high = float(edges[-1] if i == n_bins - 1 else inner[i])
+        bad_count = int(np.sum(y[mask] == 1))
+        bad_rate = float(bad_count / count)
+        cum_count += count
+        cum_bad += bad_count
+        bands.append({
+            "band": f"[{low:.2f}, {high:.2f}{']' if i == n_bins - 1 else ')'}",
+            "low": low,
+            "high": high,
+            "count": count,
+            "bad_count": bad_count,
+            "bad_rate": bad_rate,
+            "cumulative_bad_rate": float(cum_bad / cum_count),
+            "lift": float(bad_rate / overall_bad) if overall_bad > 0 else 0.0,
+        })
+    return bands
+
+
 def empty_output(output_dir):
     output = Path(output_dir).resolve()
     if output.exists() and (not output.is_dir() or any(output.iterdir())):
@@ -248,6 +330,20 @@ def evaluate(model_dir: str | Path, test_path: str | Path, target: str) -> dict:
                "receipt_path": str(receipt_path), "prediction_path": str(prediction_path)}
     write_json(receipt_path, receipt)
     return {**receipt, "reused": False}
+
+
+def evaluate_with_stability(model_dir: str | Path, test_path: str | Path, target: str, reference_probabilities=None) -> dict:
+    result = evaluate(model_dir, test_path, target)
+    preds = pd.read_csv(result["prediction_path"])
+    bands = score_bands(
+        preds["actual_label"].to_numpy(),
+        preds["bad_probability"].to_numpy(),
+        preds["score"].to_numpy() if "score" in preds.columns else None,
+    )
+    extra = {"score_bands": bands}
+    if reference_probabilities is not None:
+        extra["psi"] = compute_psi(reference_probabilities, preds["bad_probability"].to_numpy())
+    return {**result, **extra}
 
 
 def train_cli(train):

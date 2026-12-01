@@ -1,27 +1,37 @@
-.model-assets-entry { margin: 0 0 18px; text-decoration: none; }
-.model-assets-entry > span:last-child { flex: none; color: #9aada1; }
-.model-assets-page .brand a { color: var(--ink); text-decoration: none; font-size: 23px; font-weight: 700; }
-.model-assets-page .sidebar-head { padding: 26px 20px 24px; margin: 0; }
-.model-assets-page .sidebar-scroll { padding: 0 14px; }
-.model-assets-page .asset-nav-list { margin: 0; }
-.model-assets-page .asset-nav-item { padding: 13px 14px; font-size: 15px; }
-.model-assets-page .sidebar-foot a { color: var(--mute); text-decoration: none; padding: 8px; }
-.model-assets-page .sidebar-foot a:hover { color: var(--teal); }
-.model-assets-page .workspace-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-.model-assets-page .pri-btn { background: #eaf3ee; color: #32624b; border: 1px solid #cddfd3; box-shadow: none; }
-.model-assets-page .pri-btn:hover { background: #e0eee6; border-color: #b6cdbf; }
-.model-assets-page .asset-modal { width: min(900px, calc(100vw - 40px)); max-height: calc(100dvh - 48px); }
-.model-assets-page .asset-modal .modal-body { overflow: auto; min-height: 0; padding: 22px 28px; }
-.model-assets-page .modal-head h3 { font-size: 21px; }
-.model-assets-page .modal-sub { overflow-wrap: anywhere; }
-.model-assets-page .sidebar-shade { display: none; }
+.model-assets-group { margin: 0 0 10px; }
+.model-assets-entry { margin: 0; list-style: none; cursor: pointer; user-select: none; }
+.model-assets-entry::-webkit-details-marker { display: none; }
+.model-assets-entry .assets-chev { flex: none; color: var(--mute); transition: transform 0.16s ease; }
+.model-assets-group[open] .model-assets-entry .assets-chev { transform: rotate(180deg); }
+.model-assets-sublist {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 4px 0 4px 16px;
+  padding-left: 10px;
+  border-left: 1.5px solid var(--line);
+}
+.asset-sub-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 9px;
+  border-radius: 8px;
+  font-size: 13px;
+  color: var(--ink2);
+  text-decoration: none;
+  transition: background 0.12s, color 0.12s;
+}
+.asset-sub-item .nav-ico { flex: none; color: var(--mute); }
+.asset-sub-item:hover, .asset-sub-item.active { background: var(--hover); color: var(--teal-ink); }
+.asset-sub-item:hover .nav-ico, .asset-sub-item.active .nav-ico { color: var(--teal); }
+.asset-sub-item.active { background: var(--tint-select); font-weight: 600; }
+.case-context-actions, #caseStatus { display: contents; }
+#backToChatBtn { flex-shrink: 0; white-space: nowrap; }
+.asset-modal { width: min(900px, calc(100vw - 40px)); max-height: calc(100dvh - 48px); }
+.asset-modal .modal-body { overflow: auto; min-height: 0; padding: 22px 28px; }
+.asset-modal .modal-sub { overflow-wrap: anywhere; }
 @media (max-width: 760px) {
-  .model-assets-page .app-shell { grid-template-columns: minmax(0, 1fr); }
-  .model-assets-page .app-shell .workspace-main { grid-column: 1; }
-  .model-assets-page .sidebar { position: fixed; inset: 0 auto 0 0; width: 248px; z-index: 61; box-shadow: 8px 0 30px #19372414; }
-  .model-assets-page .app-shell.sidebar-collapsed .sidebar { visibility: hidden; }
-  .model-assets-page .app-shell:not(.sidebar-collapsed) .sidebar-shade { display: block; position: fixed; inset: 0; background: #23382c24; z-index: 60; border: 0; }
-  .model-assets-page .asset-workspace { padding: 20px 16px 32px; }
-  .model-assets-page .asset-modal { width: calc(100vw - 24px); max-height: calc(100dvh - 24px); }
-  .model-assets-page .asset-modal .modal-body { padding: 18px 16px; }
+  .asset-modal { width: calc(100vw - 24px); max-height: calc(100dvh - 24px); }
+  .asset-modal .modal-body { padding: 18px 16px; }
 }

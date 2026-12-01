@@ -17,14 +17,17 @@
   async function show(mode) {
     state.mode = mode;
     const request = ++requestId;
-    state.loading = true;
+    if (!state.detail) state.selected = null;
+    const initial = state.projects === null;
+    state.loading = initial;
+    state.error = "";
     render();
     try {
       const data = await host.api("/api/v2/assets/projects");
       if (request !== requestId) return;
       state.projects = data.items || [];
       state.error = "";
-    } catch (err) { if (request === requestId) state.error = err.message; }
+    } catch (err) { if (request === requestId && initial) state.error = err.message; }
     if (request === requestId) { state.loading = false; render(); }
   }
 

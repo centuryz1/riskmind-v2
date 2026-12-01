@@ -62,7 +62,12 @@ print(rev)
 
 如确认旧评分卡的标签定义和划分仍适用，向 `baseline` 传入 `existing_model=原模型目录`。脚本核对输入哈希、字段、有效参数与模型类型后复用，无需拟合。一个具体的对照可写成 `project["compare"](CASE_ROOT, rev, "加入发票利用率是否改善同一批企业的区分度？", ["income", "utilization", "invoice_ratio"])`。按返回的基线哈希和同一验证集比较结果。
 
-将示例路径、字段和参数替换为已核实的项目口径。数值分箱端点与分类映射保存在训练期预处理里；未知分类使用中性 WOE 0。检查稀疏分箱、缺失分组和系数方向是否支持解释；需要监督分箱、单调约束或特征选择时，在项目中适配代码并重新验证。
+将示例路径、字段和参数替换为已核实的项目口径。数值分箱端点与分类映射保存在训练期预处理里；未知分类使用中性 WOE 0。训练支持可选参数 `binning="tree"`（决策树分箱）与 `monotonic=True`（训练集单调合并），训练期产出 `scorecard_details.json`（含每特征 IV、VIF、完整分箱与评分卡刻度分数）。检查稀疏分箱、缺失分组和系数方向是否支持解释；需要自定义分箱或特征选择时，在项目中适配代码并重新验证。
+
+项目脚本还提供：
+- `project["evaluate_oot"](CASE_ROOT, rev, oot_path)`：对冻结基线执行独立 OOT 验证，同时计算相对开发验证集的分布稳定性（PSI）和分数分档坏率。
+- `project["export_report"](CASE_ROOT, rev)`：生成包含口径、分档坏率、IV/VIF/刻度、OOT（若有）与对照实验的 Markdown 报告 `workspace/scorecard/report_<rev>.md`。
+- 右侧成果画布会在开发验证核验后显示 ROC、KS、分档坏率与分数分布。独立 OOT 完成后追加同类图表与跨期 PSI。已完成的项目可调用 `project["publish_charts"](CASE_ROOT)`，用当前已核验的预测结果补图。
 
 开发验证可以支持选择新版本，每个版本使用新的输出目录。模型文件、预处理与清单保存并生成 SHA256 后，再对独立测试数据调用 `shared.py` 中的 `evaluate`。测试结果用于最终报告，不能反馈到本轮调参。
 

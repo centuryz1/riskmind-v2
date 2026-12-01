@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { type AppConfig, loadAppConfig } from "../../../server/config.ts";
 import { createRiskMindServer } from "../../../server/index.ts";
 
-export type FixtureReply = { text?: string; tools?: Array<{ name: string; args: unknown }>; error?: { status: number; message: string } };
+export type FixtureReply = { text?: string; thinking?: string; tools?: Array<{ name: string; args: unknown }>; error?: { status: number; message: string } };
 export type FixtureScript = (body: any, step: number) => FixtureReply | Promise<FixtureReply>;
 
 // Only the remote model transport is replaced. The HTTP app, Pi tool loop,
@@ -33,6 +33,9 @@ export async function createInteractionFixture(overrides: Partial<AppConfig> = {
 		}
 		res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache" });
 		const common = { id: `fixture-${requests.length}`, object: "chat.completion.chunk", created: 1, model: "interaction-fixture" };
+		if (reply.thinking) {
+			res.write(`data: ${JSON.stringify({ ...common, choices: [{ index: 0, delta: { role: "assistant", reasoning_content: reply.thinking }, finish_reason: null }] })}\n\n`);
+		}
 		const delta = reply.tools?.length
 			? { role: "assistant", tool_calls: reply.tools.map((tool, index) => ({ index, id: `call-${requests.length}-${index}`, type: "function", function: { name: tool.name, arguments: JSON.stringify(tool.args) } })) }
 			: { role: "assistant", content: reply.text || "已完成。" };
@@ -49,6 +52,7 @@ export async function createInteractionFixture(overrides: Partial<AppConfig> = {
 		"interaction-fixture": { baseUrl: `http://127.0.0.1:${providerAddress.port}/v1`, api: "openai-completions", apiKey: "local-fixture-key", models: [
 			{ id: "interaction-fixture", name: "本地交互测试", reasoning: false, input: ["text"], contextWindow: 32768, maxTokens: 2048, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } },
 			{ id: "interaction-alternate", name: "本地备用模型", reasoning: false, input: ["text"], contextWindow: 32768, maxTokens: 2048, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } },
+			{ id: "interaction-reasoning", name: "本地推理模型", reasoning: true, input: ["text"], contextWindow: 32768, maxTokens: 2048, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } },
 		] },
 	} }));
 	fs.writeFileSync(path.join(agentDir, "settings.json"), JSON.stringify({ defaultProvider: "interaction-fixture", defaultModel: "interaction-fixture" }));

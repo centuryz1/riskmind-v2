@@ -1,0 +1,8 @@
+{
+  "id": "data-quality-eda",
+  "name": "数据体检与探索性分析",
+  "description": "面向风控宽表的数据质量体检、月度趋势稳定性、单变量 IV 筛选与时点泄漏排查。",
+  "skills": [
+    "skills/risk-eda/SKILL.md"
+  ]
+}

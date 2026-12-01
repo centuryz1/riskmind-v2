@@ -82,3 +82,38 @@ test("preference changes preserve unapplied legacy fields and create no modeling
 	assert.equal(saved.preferences.userName, "新用户");
 	assert.equal(fs.existsSync(path.join(directory, "_effective_modeling.yaml")), false);
 });
+
+test("capability extensions can be declared, loaded, and validated against escapes or duplicate tools", async () => {
+	const g = await api();
+	const extRoot = path.join(root, "ext-catalog");
+	const p1 = pack(extRoot, "alpha");
+	fs.writeFileSync(path.join(p1, "ext.ts"), "export function createCapabilityExtension(ctx: any) { return (pi: any) => { pi.registerTool({ name: 'alpha_tool', label: 'Alpha', description: 'Alpha', parameters: { type: 'object', properties: {} }, defaultActive: ctx.defaultActive, async execute() { return { content: [{ type: 'text', text: ctx.caseId }], details: {} }; } }); }; }\n");
+	fs.writeFileSync(path.join(p1, "capability.json"), JSON.stringify({
+		id: "alpha", name: "Alpha", description: "with ext", skills: ["skills/demo/SKILL.md"],
+		extensions: [{ entry: "ext.ts", tools: ["alpha_tool"] }],
+	}));
+	const p2 = pack(extRoot, "beta");
+	const catalog = g.discoverCapabilities(extRoot);
+	assert.deepEqual(catalog.find((c: any) => c.id === "alpha")?.extensions[0]?.tools, ["alpha_tool"]);
+	assert.deepEqual(catalog.find((c: any) => c.id === "beta")?.extensions, []);
+	const loaded = await g.loadCapabilityExtensions(catalog, (cap: any) => ({
+		caseRoot: root, caseId: "case-1", capabilityRoot: cap.root, resourceRoots: [], kernelManager: {} as any, defaultActive: false, onExperience: () => {},
+	}));
+	assert.equal(loaded.length, 1);
+	assert.equal(loaded[0].name, "alpha");
+	assert.equal(typeof loaded[0].factory, "function");
+
+	const dupToolRoot = path.join(root, "dup-tool-catalog");
+	const d1 = pack(dupToolRoot, "one");
+	fs.writeFileSync(path.join(d1, "ext.ts"), "export function createCapabilityExtension() { return () => {}; }");
+	fs.writeFileSync(path.join(d1, "capability.json"), JSON.stringify({ id: "one", name: "One", description: "1", skills: ["skills/demo/SKILL.md"], extensions: [{ entry: "ext.ts", tools: ["shared_tool"] }] }));
+	const d2 = pack(dupToolRoot, "two");
+	fs.writeFileSync(path.join(d2, "ext.ts"), "export function createCapabilityExtension() { return () => {}; }");
+	fs.writeFileSync(path.join(d2, "capability.json"), JSON.stringify({ id: "two", name: "Two", description: "2", skills: ["skills/demo/SKILL.md"], extensions: [{ entry: "ext.ts", tools: ["shared_tool"] }] }));
+	assert.throws(() => g.discoverCapabilities(dupToolRoot), /CAPABILITY_INVALID/);
+
+	const escExtRoot = path.join(root, "esc-ext-catalog");
+	const e1 = pack(escExtRoot, "escape-ext");
+	fs.writeFileSync(path.join(e1, "capability.json"), JSON.stringify({ id: "escape-ext", name: "Esc", description: "esc", skills: ["skills/demo/SKILL.md"], extensions: [{ entry: "../outside.js", tools: ["esc_tool"] }] }));
+	assert.throws(() => g.discoverCapabilities(escExtRoot), /CAPABILITY_INVALID/);
+});
