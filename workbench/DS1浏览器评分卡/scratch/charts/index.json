@@ -1,0 +1,52 @@
+[
+  {
+    "id": "chart-001",
+    "filename": "001_scorecard-dev-roc-ks.png",
+    "path": "D:\\DesktopFiles\\abwang\\riskmind_v2\\workbench\\DS1浏览器评分卡\\scratch\\charts\\001_scorecard-dev-roc-ks.png",
+    "rel_path": "scratch/charts/001_scorecard-dev-roc-ks.png",
+    "title": "开发验证 · ROC 与 KS",
+    "created_at": "2026-12-01T06:22:54+00:00",
+    "size": 97122,
+    "key": "scorecard:d083da21bbe8497094e5521335bce67f:3eeb1bf4caec7d158d8d237d261e113297c08087b66366883785cc008d4500f6:dev:roc-ks:f76e222c540562baff6e936bb351047a9a08dd20662e3daef4a2fe48011471c8"
+  },
+  {
+    "id": "chart-002",
+    "filename": "002_scorecard-dev-score-profile.png",
+    "path": "D:\\DesktopFiles\\abwang\\riskmind_v2\\workbench\\DS1浏览器评分卡\\scratch\\charts\\002_scorecard-dev-score-profile.png",
+    "rel_path": "scratch/charts/002_scorecard-dev-score-profile.png",
+    "title": "开发验证 · 分档坏率与分数分布",
+    "created_at": "2026-12-01T06:22:55+00:00",
+    "size": 86909,
+    "key": "scorecard:d083da21bbe8497094e5521335bce67f:3eeb1bf4caec7d158d8d237d261e113297c08087b66366883785cc008d4500f6:dev:score-profile:f76e222c540562baff6e936bb351047a9a08dd20662e3daef4a2fe48011471c8"
+  },
+  {
+    "id": "chart-003",
+    "filename": "003_scorecard-oot-roc-ks.png",
+    "path": "D:\\DesktopFiles\\abwang\\riskmind_v2\\workbench\\DS1浏览器评分卡\\scratch\\charts\\003_scorecard-oot-roc-ks.png",
+    "rel_path": "scratch/charts/003_scorecard-oot-roc-ks.png",
+    "title": "独立 OOT · ROC 与 KS",
+    "created_at": "2026-12-01T06:22:55+00:00",
+    "size": 100234,
+    "key": "scorecard:d083da21bbe8497094e5521335bce67f:3eeb1bf4caec7d158d8d237d261e113297c08087b66366883785cc008d4500f6:oot:roc-ks:16110abd0d54dd458e14f11c090de8e7a851c1c097967959fd9002b7569a14a3"
+  },
+  {
+    "id": "chart-004",
+    "filename": "004_scorecard-oot-score-profile.png",
+    "path": "D:\\DesktopFiles\\abwang\\riskmind_v2\\workbench\\DS1浏览器评分卡\\scratch\\charts\\004_scorecard-oot-score-profile.png",
+    "rel_path": "scratch/charts/004_scorecard-oot-score-profile.png",
+    "title": "独立 OOT · 分档坏率与分数分布",
+    "created_at": "2026-12-01T06:22:55+00:00",
+    "size": 88143,
+    "key": "scorecard:d083da21bbe8497094e5521335bce67f:3eeb1bf4caec7d158d8d237d261e113297c08087b66366883785cc008d4500f6:oot:score-profile:16110abd0d54dd458e14f11c090de8e7a851c1c097967959fd9002b7569a14a3"
+  },
+  {
+    "id": "chart-005",
+    "filename": "005_scorecard-oot-stability.png",
+    "path": "D:\\DesktopFiles\\abwang\\riskmind_v2\\workbench\\DS1浏览器评分卡\\scratch\\charts\\005_scorecard-oot-stability.png",
+    "rel_path": "scratch/charts/005_scorecard-oot-stability.png",
+    "title": "跨期稳定性 · 分布与 PSI",
+    "created_at": "2026-12-01T06:22:55+00:00",
+    "size": 77819,
+    "key": "scorecard:d083da21bbe8497094e5521335bce67f:3eeb1bf4caec7d158d8d237d261e113297c08087b66366883785cc008d4500f6:oot:stability:f76e222c540562baff6e936bb351047a9a08dd20662e3daef4a2fe48011471c8:16110abd0d54dd458e14f11c090de8e7a851c1c097967959fd9002b7569a14a3"
+  }
+]

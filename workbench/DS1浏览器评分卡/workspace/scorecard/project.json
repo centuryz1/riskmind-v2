@@ -1,0 +1,322 @@
+{
+  "active": "d083da21bbe8497094e5521335bce67f",
+  "schema": 1,
+  "versions": {
+    "d083da21bbe8497094e5521335bce67f": {
+      "baseline": {
+        "attempts": 1,
+        "baseline_sha256": null,
+        "features": [
+          "overdue_cnt_24m",
+          "credit_score",
+          "credit_query_cnt_3m",
+          "blacklist_flag",
+          "tax_arrears_flag",
+          "tax_rating",
+          "zero_declare_months",
+          "salary_pay_months"
+        ],
+        "model_sha256": "3eeb1bf4caec7d158d8d237d261e113297c08087b66366883785cc008d4500f6",
+        "params": {
+          "C": 1.0,
+          "base_score": 600,
+          "bins": 5,
+          "good_bad_odds": 20,
+          "max_iter": 1000,
+          "pdo": 20,
+          "smoothing": 0.5
+        },
+        "path": "workspace/scorecard/models/d083da21bbe8497094e5521335bce67f/ca31f90cdae40c6ef8ae3e29dbf0cd50c56a40e0fb190b22b081ee08e9632206",
+        "question": null
+      },
+      "budget": 1,
+      "changed_fields": [],
+      "comparisons": [],
+      "inputs": {
+        "inputs/dataset.csv": "0918d8a7575bf0e58e5afe80bdd31c7e068ad36ebe1c99841ecd0ae510f06c13",
+        "inputs/dictionary.xlsx": "187a5010f95e8ae65e46a13eebb1e6be09a490f0e4a7b91e5a5d8080e9e147fc",
+        "inputs/raw/DS1_贷前准入_数据说明.xlsx": "b1952826e3ef82bf7acf0e304bcfd5dcb49f0ecfe65a4ad1124e41f656290a30"
+      },
+      "oot_evaluation": {
+        "evaluated_at": "2026-12-01T06:13:16.747440+00:00",
+        "input_sha256": "8f9fb9065549781e460c1d26a5ff657b00d53212b6fc81e054a07677b2acc949",
+        "metrics": {
+          "auc": 0.7920847268673356,
+          "bad_rate": 0.033925686591276254,
+          "ks": 0.49442586399108135,
+          "rows": 619
+        },
+        "model_sha256": "3eeb1bf4caec7d158d8d237d261e113297c08087b66366883785cc008d4500f6",
+        "oot_path": "workspace/ds1_clean/oot.csv",
+        "prediction_path": "D:\\DesktopFiles\\abwang\\riskmind_v2\\workbench\\DS1浏览器评分卡\\workspace\\scorecard\\models\\d083da21bbe8497094e5521335bce67f\\ca31f90cdae40c6ef8ae3e29dbf0cd50c56a40e0fb190b22b081ee08e9632206\\evaluations\\8f9fb9065549781e460c1d26a5ff657b00d53212b6fc81e054a07677b2acc949\\predictions.csv",
+        "prediction_sha256": "16110abd0d54dd458e14f11c090de8e7a851c1c097967959fd9002b7569a14a3",
+        "psi": {
+          "actual_rows": 619,
+          "bins": [
+            {
+              "actual_count": 64,
+              "actual_rate": 0.10339256865912763,
+              "expected_count": 59,
+              "expected_rate": 0.1013745704467354,
+              "high": 0.0015046699643435,
+              "label": "[0.0001908, 0.001505)",
+              "low": 0.0001907576158879,
+              "psi": 3.9776388427397465e-05
+            },
+            {
+              "actual_count": 59,
+              "actual_rate": 0.09531502423263329,
+              "expected_count": 58,
+              "expected_rate": 0.09965635738831616,
+              "high": 0.0029661748300332203,
+              "label": "[0.001505, 0.002966)",
+              "low": 0.0015046699643435,
+              "psi": 0.00019336467879351536
+            },
+            {
+              "actual_count": 71,
+              "actual_rate": 0.1147011308562197,
+              "expected_count": 58,
+              "expected_rate": 0.09965635738831616,
+              "high": 0.004861634998040493,
+              "label": "[0.002966, 0.004862)",
+              "low": 0.0029661748300332203,
+              "psi": 0.002115325864120208
+            },
+            {
+              "actual_count": 76,
+              "actual_rate": 0.12277867528271405,
+              "expected_count": 58,
+              "expected_rate": 0.09965635738831616,
+              "high": 0.00832204952812768,
+              "label": "[0.004862, 0.008322)",
+              "low": 0.004861634998040493,
+              "psi": 0.0048245989120953734
+            },
+            {
+              "actual_count": 56,
+              "actual_rate": 0.09046849757673667,
+              "expected_count": 58,
+              "expected_rate": 0.09965635738831616,
+              "high": 0.011826359327190849,
+              "label": "[0.008322, 0.01183)",
+              "low": 0.00832204952812768,
+              "psi": 0.0008887062582101125
+            },
+            {
+              "actual_count": 72,
+              "actual_rate": 0.11631663974151858,
+              "expected_count": 58,
+              "expected_rate": 0.09965635738831616,
+              "high": 0.01721299297423838,
+              "label": "[0.01183, 0.01721)",
+              "low": 0.011826359327190849,
+              "psi": 0.0025754844518814262
+            },
+            {
+              "actual_count": 40,
+              "actual_rate": 0.06462035541195477,
+              "expected_count": 58,
+              "expected_rate": 0.09965635738831616,
+              "high": 0.025328713082699118,
+              "label": "[0.01721, 0.02533)",
+              "low": 0.01721299297423838,
+              "psi": 0.015177539346383889
+            },
+            {
+              "actual_count": 63,
+              "actual_rate": 0.10177705977382875,
+              "expected_count": 58,
+              "expected_rate": 0.09965635738831616,
+              "high": 0.04289827936820527,
+              "label": "[0.02533, 0.0429)",
+              "low": 0.025328713082699118,
+              "psi": 4.465539874604729e-05
+            },
+            {
+              "actual_count": 71,
+              "actual_rate": 0.1147011308562197,
+              "expected_count": 58,
+              "expected_rate": 0.09965635738831616,
+              "high": 0.10426713032379623,
+              "label": "[0.0429, 0.1043)",
+              "low": 0.04289827936820527,
+              "psi": 0.002115325864120208
+            },
+            {
+              "actual_count": 47,
+              "actual_rate": 0.07592891760904685,
+              "expected_count": 59,
+              "expected_rate": 0.1013745704467354,
+              "high": 0.4858546776320313,
+              "label": "[0.1043, 0.4859]",
+              "low": 0.10426713032379623,
+              "psi": 0.007354421341797335
+            }
+          ],
+          "expected_rows": 582,
+          "psi": 0.03532919850457551
+        },
+        "receipt_path": "D:\\DesktopFiles\\abwang\\riskmind_v2\\workbench\\DS1浏览器评分卡\\workspace\\scorecard\\models\\d083da21bbe8497094e5521335bce67f\\ca31f90cdae40c6ef8ae3e29dbf0cd50c56a40e0fb190b22b081ee08e9632206\\evaluations\\8f9fb9065549781e460c1d26a5ff657b00d53212b6fc81e054a07677b2acc949\\receipt.json",
+        "reused": false,
+        "score_bands": [
+          {
+            "bad_count": 11,
+            "bad_rate": 0.1774193548387097,
+            "band": "[528.06, 584.95)",
+            "count": 62,
+            "cumulative_bad_rate": 0.1774193548387097,
+            "high": 584.9508647329097,
+            "lift": 5.229646697388633,
+            "low": 528.0642947655932
+          },
+          {
+            "bad_count": 3,
+            "bad_rate": 0.04838709677419355,
+            "band": "[584.95, 604.51)",
+            "count": 62,
+            "cumulative_bad_rate": 0.11290322580645161,
+            "high": 604.5074722407365,
+            "lift": 1.4262672811059907,
+            "low": 584.9508647329097
+          },
+          {
+            "bad_count": 1,
+            "bad_rate": 0.016129032258064516,
+            "band": "[604.51, 621.12)",
+            "count": 62,
+            "cumulative_bad_rate": 0.08064516129032258,
+            "high": 621.1195025977835,
+            "lift": 0.4754224270353302,
+            "low": 604.5074722407365
+          },
+          {
+            "bad_count": 1,
+            "bad_rate": 0.016129032258064516,
+            "band": "[621.12, 635.45)",
+            "count": 62,
+            "cumulative_bad_rate": 0.06451612903225806,
+            "high": 635.4541279193696,
+            "lift": 0.4754224270353302,
+            "low": 621.1195025977835
+          },
+          {
+            "bad_count": 2,
+            "bad_rate": 0.03278688524590164,
+            "band": "[635.45, 644.84)",
+            "count": 61,
+            "cumulative_bad_rate": 0.05825242718446602,
+            "high": 644.8401070519748,
+            "lift": 0.9664324746291959,
+            "low": 635.4541279193696
+          },
+          {
+            "bad_count": 1,
+            "bad_rate": 0.016129032258064516,
+            "band": "[644.84, 655.61)",
+            "count": 62,
+            "cumulative_bad_rate": 0.05121293800539083,
+            "high": 655.6126551861936,
+            "lift": 0.4754224270353302,
+            "low": 644.8401070519748
+          },
+          {
+            "bad_count": 1,
+            "bad_rate": 0.016129032258064516,
+            "band": "[655.61, 668.69)",
+            "count": 62,
+            "cumulative_bad_rate": 0.046189376443418015,
+            "high": 668.6946718609651,
+            "lift": 0.4754224270353302,
+            "low": 655.6126551861936
+          },
+          {
+            "bad_count": 0,
+            "bad_rate": 0.0,
+            "band": "[668.69, 680.92)",
+            "count": 62,
+            "cumulative_bad_rate": 0.04040404040404041,
+            "high": 680.9172996580186,
+            "lift": 0.0,
+            "low": 668.6946718609651
+          },
+          {
+            "bad_count": 0,
+            "bad_rate": 0.0,
+            "band": "[680.92, 702.47)",
+            "count": 62,
+            "cumulative_bad_rate": 0.03590664272890485,
+            "high": 702.4689722765426,
+            "lift": 0.0,
+            "low": 680.9172996580186
+          },
+          {
+            "bad_count": 1,
+            "bad_rate": 0.016129032258064516,
+            "band": "[702.47, 760.68]",
+            "count": 62,
+            "cumulative_bad_rate": 0.033925686591276254,
+            "high": 760.6753679273102,
+            "lift": 0.4754224270353302,
+            "low": 702.4689722765426
+          }
+        ],
+        "target": "flag",
+        "window": "2025-10-01 至 2025-12-28"
+      },
+      "previous_revision": null,
+      "splits": {
+        "train": {
+          "path": "workspace/ds1_clean/train.csv",
+          "sha256": "fc14b15c8d3ff2bf49fa5e539bc8e9003e0638e3ee0a8fe6be47ec98b6f3faee"
+        },
+        "validation": {
+          "path": "workspace/ds1_clean/dev.csv",
+          "sha256": "b770185aa4c9fd535dae9443c40857dd37388ff609d8bb6ad587cf5e2649633a"
+        }
+      },
+      "terms": {
+        "excluded_features": [
+          "obs_date",
+          "overdue_days_obs",
+          "ent_name",
+          "legal_id_no",
+          "legal_name",
+          "establish_date",
+          "apply_amt",
+          "apply_term_m",
+          "product_type",
+          "channel",
+          "loan_purpose",
+          "guarantee_type",
+          "interest_rate"
+        ],
+        "id_column": "cust_id",
+        "label_definition": "1=放款后12个月内发生30天及以上逾期；0=未发生（生成器模拟标签）",
+        "performance_window": "放款后12个月（表现观察至2025-12-31，注意：观察截止日不能证明12个月成熟度，仅用于流程验收）",
+        "prediction_time": "申请日（apply_date）",
+        "sample_unit": "一笔贷前申请（apply_id 去重后）",
+        "sources": {
+          "label": "DS1_贷前准入_数据说明.xlsx 字段说明 flag/overdue_days_obs 行；用户确认：放款后12个月30+天逾期，生成器模拟标签",
+          "split": "用户任务确认口径；DS1 数据说明建议按 apply_date 做时间外验证"
+        },
+        "split_rule": "按 apply_date 时间切分：2025-01~06 训练、07~09 开发验证、10~12 独立OOT；跨期重复企业仅保留最早出现的那一段",
+        "target": "flag",
+        "time_column": "apply_date"
+      },
+      "verification": {
+        "metrics": {
+          "auc": 0.7409743076409743,
+          "bad_rate": 0.04639175257731959,
+          "ks": 0.41361361361361365,
+          "rows": 582
+        },
+        "model_sha256": "3eeb1bf4caec7d158d8d237d261e113297c08087b66366883785cc008d4500f6",
+        "predictions": "workspace/scorecard/models/d083da21bbe8497094e5521335bce67f/ca31f90cdae40c6ef8ae3e29dbf0cd50c56a40e0fb190b22b081ee08e9632206/development-predictions.csv",
+        "predictions_sha256": "f76e222c540562baff6e936bb351047a9a08dd20662e3daef4a2fe48011471c8",
+        "revision": "d083da21bbe8497094e5521335bce67f",
+        "validation_sha256": "b770185aa4c9fd535dae9443c40857dd37388ff609d8bb6ad587cf5e2649633a"
+      }
+    }
+  }
+}

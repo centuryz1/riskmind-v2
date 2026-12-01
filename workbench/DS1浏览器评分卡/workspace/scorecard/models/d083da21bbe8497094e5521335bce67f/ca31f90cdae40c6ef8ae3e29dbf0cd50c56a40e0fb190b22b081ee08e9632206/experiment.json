@@ -1,0 +1,27 @@
+{
+  "attempts": 1,
+  "baseline_sha256": null,
+  "features": [
+    "overdue_cnt_24m",
+    "credit_score",
+    "credit_query_cnt_3m",
+    "blacklist_flag",
+    "tax_arrears_flag",
+    "tax_rating",
+    "zero_declare_months",
+    "salary_pay_months"
+  ],
+  "model_sha256": "3eeb1bf4caec7d158d8d237d261e113297c08087b66366883785cc008d4500f6",
+  "params": {
+    "C": 1.0,
+    "base_score": 600,
+    "bins": 5,
+    "good_bad_odds": 20,
+    "max_iter": 1000,
+    "pdo": 20,
+    "smoothing": 0.5
+  },
+  "path": "workspace/scorecard/models/d083da21bbe8497094e5521335bce67f/ca31f90cdae40c6ef8ae3e29dbf0cd50c56a40e0fb190b22b081ee08e9632206",
+  "question": null,
+  "revision": "d083da21bbe8497094e5521335bce67f"
+}

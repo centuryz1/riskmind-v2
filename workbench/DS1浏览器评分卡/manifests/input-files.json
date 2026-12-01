@@ -1,0 +1,78 @@
+{
+  "files": [
+    {
+      "role": "dataset",
+      "name": "DS1_贷前准入_数据宽表.csv",
+      "path": "inputs/dataset.csv",
+      "relPath": "inputs/dataset.csv",
+      "sourceName": "DS1_贷前准入_数据宽表.csv",
+      "sourceSha256": "0918d8a7575bf0e58e5afe80bdd31c7e068ad36ebe1c99841ecd0ae510f06c13",
+      "sha256": "0918d8a7575bf0e58e5afe80bdd31c7e068ad36ebe1c99841ecd0ae510f06c13",
+      "versionPath": "inputs/versions/0918d8a7575bf0e58e5afe80bdd31c7e068ad36ebe1c99841ecd0ae510f06c13/DS1_贷前准入_数据宽表.csv",
+      "size": 1541343,
+      "createdAt": "2026-12-01T06:06:32.053Z"
+    },
+    {
+      "role": "dictionary",
+      "name": "DS1_贷前准入_数据字典.xlsx",
+      "path": "inputs/dictionary.xlsx",
+      "relPath": "inputs/dictionary.xlsx",
+      "sourceName": "DS1_贷前准入_数据字典.xlsx",
+      "sourceSha256": "187a5010f95e8ae65e46a13eebb1e6be09a490f0e4a7b91e5a5d8080e9e147fc",
+      "sha256": "187a5010f95e8ae65e46a13eebb1e6be09a490f0e4a7b91e5a5d8080e9e147fc",
+      "versionPath": "inputs/versions/187a5010f95e8ae65e46a13eebb1e6be09a490f0e4a7b91e5a5d8080e9e147fc/DS1_贷前准入_数据字典.xlsx",
+      "size": 7827,
+      "createdAt": "2026-12-01T06:06:32.055Z"
+    },
+    {
+      "role": "raw",
+      "name": "DS1_贷前准入_数据说明.xlsx",
+      "path": "inputs/raw/DS1_贷前准入_数据说明.xlsx",
+      "relPath": "inputs/raw/DS1_贷前准入_数据说明.xlsx",
+      "sourceName": "DS1_贷前准入_数据说明.xlsx",
+      "sourceSha256": "b1952826e3ef82bf7acf0e304bcfd5dcb49f0ecfe65a4ad1124e41f656290a30",
+      "sha256": "b1952826e3ef82bf7acf0e304bcfd5dcb49f0ecfe65a4ad1124e41f656290a30",
+      "versionPath": "inputs/versions/b1952826e3ef82bf7acf0e304bcfd5dcb49f0ecfe65a4ad1124e41f656290a30/DS1_贷前准入_数据说明.xlsx",
+      "size": 32603,
+      "createdAt": "2026-12-01T06:06:32.060Z"
+    }
+  ],
+  "versions": [
+    {
+      "role": "dataset",
+      "name": "DS1_贷前准入_数据宽表.csv",
+      "path": "inputs/dataset.csv",
+      "relPath": "inputs/dataset.csv",
+      "sourceName": "DS1_贷前准入_数据宽表.csv",
+      "sourceSha256": "0918d8a7575bf0e58e5afe80bdd31c7e068ad36ebe1c99841ecd0ae510f06c13",
+      "sha256": "0918d8a7575bf0e58e5afe80bdd31c7e068ad36ebe1c99841ecd0ae510f06c13",
+      "versionPath": "inputs/versions/0918d8a7575bf0e58e5afe80bdd31c7e068ad36ebe1c99841ecd0ae510f06c13/DS1_贷前准入_数据宽表.csv",
+      "size": 1541343,
+      "createdAt": "2026-12-01T06:06:32.053Z"
+    },
+    {
+      "role": "dictionary",
+      "name": "DS1_贷前准入_数据字典.xlsx",
+      "path": "inputs/dictionary.xlsx",
+      "relPath": "inputs/dictionary.xlsx",
+      "sourceName": "DS1_贷前准入_数据字典.xlsx",
+      "sourceSha256": "187a5010f95e8ae65e46a13eebb1e6be09a490f0e4a7b91e5a5d8080e9e147fc",
+      "sha256": "187a5010f95e8ae65e46a13eebb1e6be09a490f0e4a7b91e5a5d8080e9e147fc",
+      "versionPath": "inputs/versions/187a5010f95e8ae65e46a13eebb1e6be09a490f0e4a7b91e5a5d8080e9e147fc/DS1_贷前准入_数据字典.xlsx",
+      "size": 7827,
+      "createdAt": "2026-12-01T06:06:32.055Z"
+    },
+    {
+      "role": "raw",
+      "name": "DS1_贷前准入_数据说明.xlsx",
+      "path": "inputs/raw/DS1_贷前准入_数据说明.xlsx",
+      "relPath": "inputs/raw/DS1_贷前准入_数据说明.xlsx",
+      "sourceName": "DS1_贷前准入_数据说明.xlsx",
+      "sourceSha256": "b1952826e3ef82bf7acf0e304bcfd5dcb49f0ecfe65a4ad1124e41f656290a30",
+      "sha256": "b1952826e3ef82bf7acf0e304bcfd5dcb49f0ecfe65a4ad1124e41f656290a30",
+      "versionPath": "inputs/versions/b1952826e3ef82bf7acf0e304bcfd5dcb49f0ecfe65a4ad1124e41f656290a30/DS1_贷前准入_数据说明.xlsx",
+      "size": 32603,
+      "createdAt": "2026-12-01T06:06:32.060Z"
+    }
+  ]
+}

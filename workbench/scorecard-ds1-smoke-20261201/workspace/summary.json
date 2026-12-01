@@ -1,0 +1,67 @@
+{
+  "revision": "cefbc5db23514db4a8a8ca9757c128fc",
+  "report": "workspace/scorecard/report_cefbc5db.md",
+  "model_dir": "workspace/scorecard/models/cefbc5db23514db4a8a8ca9757c128fc/8ee1bcb31744f44f9506c5e6270893fd41cf5a5cc04881f642befb6b9e458a45",
+  "model_sha256": "ab4036451195f1ed2c90a570161843d74fb48b7d84b547bb9a6ec412ea8be38b",
+  "training": {
+    "auc": 0.8408053323593865,
+    "bad_rate": 0.030303030303030304,
+    "ks": 0.6055743243243243,
+    "rows": 1221
+  },
+  "validation": {
+    "auc": 0.7445248141450672,
+    "ks": 0.38731498225169114,
+    "rows": 580,
+    "bad_rate": 0.04655172413793104
+  },
+  "oot": {
+    "auc": 0.7647283531409168,
+    "ks": 0.4462648556876061,
+    "rows": 609,
+    "bad_rate": 0.03284072249589491
+  },
+  "oot_psi": 0.037923831607027,
+  "oot_predictions": "workspace/scorecard/models/cefbc5db23514db4a8a8ca9757c128fc/8ee1bcb31744f44f9506c5e6270893fd41cf5a5cc04881f642befb6b9e458a45/evaluations/8abf55536e5e21e320073832085798ad1d98bebdb4f80b06d88dfda0c8c11a03/predictions.csv",
+  "oot_receipt": "workspace/scorecard/models/cefbc5db23514db4a8a8ca9757c128fc/8ee1bcb31744f44f9506c5e6270893fd41cf5a5cc04881f642befb6b9e458a45/evaluations/8abf55536e5e21e320073832085798ad1d98bebdb4f80b06d88dfda0c8c11a03/receipt.json",
+  "cleaning": {
+    "source_sha256": "0918d8a7575bf0e58e5afe80bdd31c7e068ad36ebe1c99841ecd0ae510f06c13",
+    "raw_rows": 2730,
+    "raw_columns": 76,
+    "exact_duplicates_removed": 95,
+    "duplicates_with_identical_modeling_fields_removed": 35,
+    "conflicting_application_records_removed": 0,
+    "invalid_id_or_date_removed": 121,
+    "missing_or_invalid_label_evidence_removed": 27,
+    "label_conflicts_removed": 21,
+    "clean_feature_missing_rates": {
+      "overdue_cnt_24m": 0.0,
+      "credit_score": 0.0465,
+      "credit_query_cnt_3m": 0.0461,
+      "blacklist_flag": 0.037,
+      "tax_arrears_flag": 0.0,
+      "tax_rating": 0.1555,
+      "zero_declare_months": 0.0782,
+      "salary_pay_months": 0.19
+    },
+    "splits": {
+      "train": {
+        "rows": 1221,
+        "bad": 37,
+        "later_rows_removed_to_avoid_customer_overlap": 0
+      },
+      "validation": {
+        "rows": 580,
+        "bad": 27,
+        "later_rows_removed_to_avoid_customer_overlap": 9
+      },
+      "oot": {
+        "rows": 609,
+        "bad": 20,
+        "later_rows_removed_to_avoid_customer_overlap": 12
+      }
+    },
+    "documented_label": "放款后12个月内最大逾期天数达到30天，1=是，0=否",
+    "maturity_limit": "数据生成脚本直接抽样产生标签，观察截止日固定为2025-12-31，不能验证12个月标签成熟度"
+  }
+}

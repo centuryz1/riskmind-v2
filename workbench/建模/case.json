@@ -1,0 +1,8 @@
+{
+  "schema_version": "2.0",
+  "case_id": "建模",
+  "runtime_profile": "generic-agent/v1",
+  "goal": "通用代码与数据分析",
+  "created_at": "2026-12-01T05:56:15.519Z",
+  "capability_ids": []
+}

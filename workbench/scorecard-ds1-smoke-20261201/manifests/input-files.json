@@ -1,0 +1,13 @@
+{
+  "files": [
+    {
+      "path": "inputs/raw/DS1_贷前准入_数据宽表.csv",
+      "role": "dataset"
+    },
+    {
+      "path": "inputs/raw/1.json",
+      "role": "documentation"
+    }
+  ],
+  "versions": []
+}

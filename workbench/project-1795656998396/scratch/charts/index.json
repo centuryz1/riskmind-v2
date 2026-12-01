@@ -1,0 +1,263 @@
+[
+  {
+    "id": "chart-001",
+    "filename": "001_workspace_figures_fig1_part_length_png.png",
+    "path": "D:\\DesktopFiles\\abwang\\riskmind_v2\\workbench\\project-1795656998396\\scratch\\charts\\001_workspace_figures_fig1_part_length_png.png",
+    "rel_path": "scratch/charts/001_workspace_figures_fig1_part_length_png.png",
+    "title": "fig1_part_length",
+    "created_at": "2026-11-26T05:55:45+00:00",
+    "size": 74543
+  },
+  {
+    "id": "chart-002",
+    "filename": "002_workspace_figures_fig2_page_density_png.png",
+    "path": "D:\\DesktopFiles\\abwang\\riskmind_v2\\workbench\\project-1795656998396\\scratch\\charts\\002_workspace_figures_fig2_page_density_png.png",
+    "rel_path": "scratch/charts/002_workspace_figures_fig2_page_density_png.png",
+    "title": "fig2_page_density",
+    "created_at": "2026-11-26T05:55:46+00:00",
+    "size": 143320
+  },
+  {
+    "id": "chart-003",
+    "filename": "003_workspace_figures_fig1_part_length_png.png",
+    "path": "D:\\DesktopFiles\\abwang\\riskmind_v2\\workbench\\project-1795656998396\\scratch\\charts\\003_workspace_figures_fig1_part_length_png.png",
+    "rel_path": "scratch/charts/003_workspace_figures_fig1_part_length_png.png",
+    "title": "fig1_part_length",
+    "created_at": "2026-11-26T05:56:00+00:00",
+    "size": 74543
+  },
+  {
+    "id": "chart-004",
+    "filename": "004_workspace_figures_fig2_page_density_png.png",
+    "path": "D:\\DesktopFiles\\abwang\\riskmind_v2\\workbench\\project-1795656998396\\scratch\\charts\\004_workspace_figures_fig2_page_density_png.png",
+    "rel_path": "scratch/charts/004_workspace_figures_fig2_page_density_png.png",
+    "title": "fig2_page_density",
+    "created_at": "2026-11-26T05:56:00+00:00",
+    "size": 143320
+  },
+  {
+    "id": "chart-005",
+    "filename": "005_workspace_figures_fig1_part_length_png.png",
+    "path": "D:\\DesktopFiles\\abwang\\riskmind_v2\\workbench\\project-1795656998396\\scratch\\charts\\005_workspace_figures_fig1_part_length_png.png",
+    "rel_path": "scratch/charts/005_workspace_figures_fig1_part_length_png.png",
+    "title": "fig1_part_length",
+    "created_at": "2026-11-26T05:56:13+00:00",
+    "size": 74543
+  },
+  {
+    "id": "chart-006",
+    "filename": "006_workspace_figures_fig2_page_density_png.png",
+    "path": "D:\\DesktopFiles\\abwang\\riskmind_v2\\workbench\\project-1795656998396\\scratch\\charts\\006_workspace_figures_fig2_page_density_png.png",
+    "rel_path": "scratch/charts/006_workspace_figures_fig2_page_density_png.png",
+    "title": "fig2_page_density",
+    "created_at": "2026-11-26T05:56:14+00:00",
+    "size": 143320
+  },
+  {
+    "id": "chart-007",
+    "filename": "007_workspace_figures_fig3_term_heatmap_png.png",
+    "path": "D:\\DesktopFiles\\abwang\\riskmind_v2\\workbench\\project-1795656998396\\scratch\\charts\\007_workspace_figures_fig3_term_heatmap_png.png",
+    "rel_path": "scratch/charts/007_workspace_figures_fig3_term_heatmap_png.png",
+    "title": "fig3_term_heatmap",
+    "created_at": "2026-11-26T05:56:14+00:00",
+    "size": 122755
+  },
+  {
+    "id": "chart-008",
+    "filename": "008_workspace_figures_fig4_chapter_scatter_png.png",
+    "path": "D:\\DesktopFiles\\abwang\\riskmind_v2\\workbench\\project-1795656998396\\scratch\\charts\\008_workspace_figures_fig4_chapter_scatter_png.png",
+    "rel_path": "scratch/charts/008_workspace_figures_fig4_chapter_scatter_png.png",
+    "title": "fig4_chapter_scatter",
+    "created_at": "2026-11-26T05:56:14+00:00",
+    "size": 75032
+  },
+  {
+    "id": "chart-009",
+    "filename": "009_workspace_figures_fig5_toc_levels_png.png",
+    "path": "D:\\DesktopFiles\\abwang\\riskmind_v2\\workbench\\project-1795656998396\\scratch\\charts\\009_workspace_figures_fig5_toc_levels_png.png",
+    "rel_path": "scratch/charts/009_workspace_figures_fig5_toc_levels_png.png",
+    "title": "fig5_toc_levels",
+    "created_at": "2026-11-26T05:56:15+00:00",
+    "size": 48115
+  },
+  {
+    "id": "chart-010",
+    "filename": "010_workspace_figures_fig1_part_length_png.png",
+    "path": "D:\\DesktopFiles\\abwang\\riskmind_v2\\workbench\\project-1795656998396\\scratch\\charts\\010_workspace_figures_fig1_part_length_png.png",
+    "rel_path": "scratch/charts/010_workspace_figures_fig1_part_length_png.png",
+    "title": "图1 各部分篇幅",
+    "created_at": "2026-11-26T05:56:58+00:00",
+    "size": 73855
+  },
+  {
+    "id": "chart-011",
+    "filename": "011_workspace_figures_fig2_page_density_png.png",
+    "path": "D:\\DesktopFiles\\abwang\\riskmind_v2\\workbench\\project-1795656998396\\scratch\\charts\\011_workspace_figures_fig2_page_density_png.png",
+    "rel_path": "scratch/charts/011_workspace_figures_fig2_page_density_png.png",
+    "title": "图2 每页信息密度",
+    "created_at": "2026-11-26T05:56:59+00:00",
+    "size": 142783
+  },
+  {
+    "id": "chart-012",
+    "filename": "012_workspace_figures_fig3_term_heatmap_png.png",
+    "path": "D:\\DesktopFiles\\abwang\\riskmind_v2\\workbench\\project-1795656998396\\scratch\\charts\\012_workspace_figures_fig3_term_heatmap_png.png",
+    "rel_path": "scratch/charts/012_workspace_figures_fig3_term_heatmap_png.png",
+    "title": "图3 术语×部分热力图",
+    "created_at": "2026-11-26T05:56:59+00:00",
+    "size": 101200
+  },
+  {
+    "id": "chart-013",
+    "filename": "013_workspace_figures_fig4_chapter_scatter_png.png",
+    "path": "D:\\DesktopFiles\\abwang\\riskmind_v2\\workbench\\project-1795656998396\\scratch\\charts\\013_workspace_figures_fig4_chapter_scatter_png.png",
+    "rel_path": "scratch/charts/013_workspace_figures_fig4_chapter_scatter_png.png",
+    "title": "图4 章篇幅与代码密度",
+    "created_at": "2026-11-26T05:56:59+00:00",
+    "size": 70914
+  },
+  {
+    "id": "chart-014",
+    "filename": "014_workspace_figures_fig5_toc_levels_png.png",
+    "path": "D:\\DesktopFiles\\abwang\\riskmind_v2\\workbench\\project-1795656998396\\scratch\\charts\\014_workspace_figures_fig5_toc_levels_png.png",
+    "rel_path": "scratch/charts/014_workspace_figures_fig5_toc_levels_png.png",
+    "title": "图5 目录层级分布",
+    "created_at": "2026-11-26T05:56:59+00:00",
+    "size": 47537
+  },
+  {
+    "id": "chart-015",
+    "filename": "015_workspace_figures_fig1_part_length_png.png",
+    "path": "D:\\DesktopFiles\\abwang\\riskmind_v2\\workbench\\project-1795656998396\\scratch\\charts\\015_workspace_figures_fig1_part_length_png.png",
+    "rel_path": "scratch/charts/015_workspace_figures_fig1_part_length_png.png",
+    "title": "图1 各部分篇幅",
+    "created_at": "2026-11-26T05:57:24+00:00",
+    "size": 76522
+  },
+  {
+    "id": "chart-016",
+    "filename": "016_workspace_figures_fig2_page_density_png.png",
+    "path": "D:\\DesktopFiles\\abwang\\riskmind_v2\\workbench\\project-1795656998396\\scratch\\charts\\016_workspace_figures_fig2_page_density_png.png",
+    "rel_path": "scratch/charts/016_workspace_figures_fig2_page_density_png.png",
+    "title": "图2 每页信息密度",
+    "created_at": "2026-11-26T05:57:24+00:00",
+    "size": 144253
+  },
+  {
+    "id": "chart-017",
+    "filename": "017_workspace_figures_fig3_term_heatmap_png.png",
+    "path": "D:\\DesktopFiles\\abwang\\riskmind_v2\\workbench\\project-1795656998396\\scratch\\charts\\017_workspace_figures_fig3_term_heatmap_png.png",
+    "rel_path": "scratch/charts/017_workspace_figures_fig3_term_heatmap_png.png",
+    "title": "图3 术语×部分热力图",
+    "created_at": "2026-11-26T05:57:25+00:00",
+    "size": 104711
+  },
+  {
+    "id": "chart-018",
+    "filename": "018_workspace_figures_fig4_chapter_scatter_png.png",
+    "path": "D:\\DesktopFiles\\abwang\\riskmind_v2\\workbench\\project-1795656998396\\scratch\\charts\\018_workspace_figures_fig4_chapter_scatter_png.png",
+    "rel_path": "scratch/charts/018_workspace_figures_fig4_chapter_scatter_png.png",
+    "title": "图4 章篇幅与代码密度",
+    "created_at": "2026-11-26T05:57:25+00:00",
+    "size": 70895
+  },
+  {
+    "id": "chart-019",
+    "filename": "019_workspace_figures_fig5_toc_levels_png.png",
+    "path": "D:\\DesktopFiles\\abwang\\riskmind_v2\\workbench\\project-1795656998396\\scratch\\charts\\019_workspace_figures_fig5_toc_levels_png.png",
+    "rel_path": "scratch/charts/019_workspace_figures_fig5_toc_levels_png.png",
+    "title": "图5 目录层级分布",
+    "created_at": "2026-11-26T05:57:25+00:00",
+    "size": 43913
+  },
+  {
+    "id": "chart-020",
+    "filename": "020_workspace_figures_fig1_part_length_png.png",
+    "path": "D:\\DesktopFiles\\abwang\\riskmind_v2\\workbench\\project-1795656998396\\scratch\\charts\\020_workspace_figures_fig1_part_length_png.png",
+    "rel_path": "scratch/charts/020_workspace_figures_fig1_part_length_png.png",
+    "title": "图1 各部分篇幅",
+    "created_at": "2026-11-26T05:57:45+00:00",
+    "size": 74783
+  },
+  {
+    "id": "chart-021",
+    "filename": "021_workspace_figures_fig2_page_density_png.png",
+    "path": "D:\\DesktopFiles\\abwang\\riskmind_v2\\workbench\\project-1795656998396\\scratch\\charts\\021_workspace_figures_fig2_page_density_png.png",
+    "rel_path": "scratch/charts/021_workspace_figures_fig2_page_density_png.png",
+    "title": "图2 每页信息密度",
+    "created_at": "2026-11-26T05:57:45+00:00",
+    "size": 144781
+  },
+  {
+    "id": "chart-022",
+    "filename": "022_workspace_figures_fig3_term_heatmap_png.png",
+    "path": "D:\\DesktopFiles\\abwang\\riskmind_v2\\workbench\\project-1795656998396\\scratch\\charts\\022_workspace_figures_fig3_term_heatmap_png.png",
+    "rel_path": "scratch/charts/022_workspace_figures_fig3_term_heatmap_png.png",
+    "title": "图3 术语×部分热力图",
+    "created_at": "2026-11-26T05:57:46+00:00",
+    "size": 105794
+  },
+  {
+    "id": "chart-023",
+    "filename": "023_workspace_figures_fig4_chapter_scatter_png.png",
+    "path": "D:\\DesktopFiles\\abwang\\riskmind_v2\\workbench\\project-1795656998396\\scratch\\charts\\023_workspace_figures_fig4_chapter_scatter_png.png",
+    "rel_path": "scratch/charts/023_workspace_figures_fig4_chapter_scatter_png.png",
+    "title": "图4 章篇幅与代码密度",
+    "created_at": "2026-11-26T05:57:46+00:00",
+    "size": 70914
+  },
+  {
+    "id": "chart-024",
+    "filename": "024_workspace_figures_fig5_toc_levels_png.png",
+    "path": "D:\\DesktopFiles\\abwang\\riskmind_v2\\workbench\\project-1795656998396\\scratch\\charts\\024_workspace_figures_fig5_toc_levels_png.png",
+    "rel_path": "scratch/charts/024_workspace_figures_fig5_toc_levels_png.png",
+    "title": "图5 目录层级分布",
+    "created_at": "2026-11-26T05:57:46+00:00",
+    "size": 43913
+  },
+  {
+    "id": "chart-025",
+    "filename": "025_workspace_figures_fig1_part_length_png.png",
+    "path": "D:\\DesktopFiles\\abwang\\riskmind_v2\\workbench\\project-1795656998396\\scratch\\charts\\025_workspace_figures_fig1_part_length_png.png",
+    "rel_path": "scratch/charts/025_workspace_figures_fig1_part_length_png.png",
+    "title": "图1 各部分篇幅",
+    "created_at": "2026-11-26T05:58:07+00:00",
+    "size": 74783
+  },
+  {
+    "id": "chart-026",
+    "filename": "026_workspace_figures_fig2_page_density_png.png",
+    "path": "D:\\DesktopFiles\\abwang\\riskmind_v2\\workbench\\project-1795656998396\\scratch\\charts\\026_workspace_figures_fig2_page_density_png.png",
+    "rel_path": "scratch/charts/026_workspace_figures_fig2_page_density_png.png",
+    "title": "图2 每页信息密度",
+    "created_at": "2026-11-26T05:58:07+00:00",
+    "size": 144781
+  },
+  {
+    "id": "chart-027",
+    "filename": "027_workspace_figures_fig3_term_heatmap_png.png",
+    "path": "D:\\DesktopFiles\\abwang\\riskmind_v2\\workbench\\project-1795656998396\\scratch\\charts\\027_workspace_figures_fig3_term_heatmap_png.png",
+    "rel_path": "scratch/charts/027_workspace_figures_fig3_term_heatmap_png.png",
+    "title": "图3 术语×部分热力图",
+    "created_at": "2026-11-26T05:58:08+00:00",
+    "size": 105794
+  },
+  {
+    "id": "chart-028",
+    "filename": "028_workspace_figures_fig4_chapter_scatter_png.png",
+    "path": "D:\\DesktopFiles\\abwang\\riskmind_v2\\workbench\\project-1795656998396\\scratch\\charts\\028_workspace_figures_fig4_chapter_scatter_png.png",
+    "rel_path": "scratch/charts/028_workspace_figures_fig4_chapter_scatter_png.png",
+    "title": "图4 章篇幅与代码密度",
+    "created_at": "2026-11-26T05:58:08+00:00",
+    "size": 70914
+  },
+  {
+    "id": "chart-029",
+    "filename": "029_workspace_figures_fig5_toc_levels_png.png",
+    "path": "D:\\DesktopFiles\\abwang\\riskmind_v2\\workbench\\project-1795656998396\\scratch\\charts\\029_workspace_figures_fig5_toc_levels_png.png",
+    "rel_path": "scratch/charts/029_workspace_figures_fig5_toc_levels_png.png",
+    "title": "图5 目录层级分布",
+    "created_at": "2026-11-26T05:58:08+00:00",
+    "size": 43913
+  }
+]

@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "attachments": {
+    "f60ff2f0-9874-41fe-a19e-24db6aedebb8": {
+      "id": "f60ff2f0-9874-41fe-a19e-24db6aedebb8",
+      "name": "agentic-ai-guide-zh-v1.1.0(1).pdf",
+      "kind": "data",
+      "mimeType": "application/pdf",
+      "size": 8837708,
+      "relPath": "inputs/raw/agentic-ai-guide-zh-v1.1.0_1_.pdf",
+      "url": "/api/v2/cases/project-1795656998396/attachments/f60ff2f0-9874-41fe-a19e-24db6aedebb8",
+      "createdAt": "2026-11-26T01:37:25.809Z"
+    }
+  },
+  "prompts": {
+    "a079d7950cbea2245f3d631cda97f5574713fac0d88dd206574fcd0189906591": {
+      "prompt": "请读取并分析这些数据文件。\n\n本轮用户附件：\n- {\"id\":\"f60ff2f0-9874-41fe-a19e-24db6aedebb8\",\"name\":\"agentic-ai-guide-zh-v1.1.0(1).pdf\",\"kind\":\"data\",\"path\":\"inputs/raw/agentic-ai-guide-zh-v1.1.0_1_.pdf\"}\nPDF、DOCX、PPTX 文档附件请使用 read_doc(path) 读取；不要用 load_raw_df 读取文档。",
+      "text": "请读取并分析这些数据文件。",
+      "attachmentIds": [
+        "f60ff2f0-9874-41fe-a19e-24db6aedebb8"
+      ]
+    }
+  },
+  "checksums": {
+    "f60ff2f0-9874-41fe-a19e-24db6aedebb8": "cd182bf9e84a911abaee86bcc55c054a3e693e5a23e3a7858f226dff4f8780fd"
+  }
+}

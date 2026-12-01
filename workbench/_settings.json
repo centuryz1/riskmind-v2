@@ -1,0 +1,24 @@
+{
+  "preferences": {
+    "userName": "",
+    "defaultModel": "sophon/deepseek",
+    "reportStyle": "concise",
+    "autoOpenDrawer": true
+  },
+  "modelingPreset": "standard",
+  "modeling": {
+    "splitMethod": "time",
+    "validationRatio": 0.2,
+    "folds": 5,
+    "minIv": 0.02,
+    "maxMissingRate": 0.95,
+    "correlationThreshold": 0.85,
+    "maxFeatures": 30,
+    "baseScore": 600,
+    "goodBadOdds": 20,
+    "pdo": 20,
+    "minAuc": 0.6,
+    "minKs": 0.2,
+    "psiMonitor": 0.1
+  }
+}

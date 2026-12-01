@@ -1,0 +1,30 @@
+{
+  "files": [
+    {
+      "role": "raw",
+      "name": "agentic-ai-guide-zh-v1.1.0_1_.pdf",
+      "path": "inputs/raw/agentic-ai-guide-zh-v1.1.0_1_.pdf",
+      "relPath": "inputs/raw/agentic-ai-guide-zh-v1.1.0_1_.pdf",
+      "sourceName": "agentic-ai-guide-zh-v1.1.0_1_.pdf",
+      "sourceSha256": "cd182bf9e84a911abaee86bcc55c054a3e693e5a23e3a7858f226dff4f8780fd",
+      "sha256": "cd182bf9e84a911abaee86bcc55c054a3e693e5a23e3a7858f226dff4f8780fd",
+      "versionPath": "inputs/versions/cd182bf9e84a911abaee86bcc55c054a3e693e5a23e3a7858f226dff4f8780fd/agentic-ai-guide-zh-v1.1.0_1_.pdf",
+      "size": 8837708,
+      "createdAt": "2026-11-26T01:37:25.808Z"
+    }
+  ],
+  "versions": [
+    {
+      "role": "raw",
+      "name": "agentic-ai-guide-zh-v1.1.0_1_.pdf",
+      "path": "inputs/raw/agentic-ai-guide-zh-v1.1.0_1_.pdf",
+      "relPath": "inputs/raw/agentic-ai-guide-zh-v1.1.0_1_.pdf",
+      "sourceName": "agentic-ai-guide-zh-v1.1.0_1_.pdf",
+      "sourceSha256": "cd182bf9e84a911abaee86bcc55c054a3e693e5a23e3a7858f226dff4f8780fd",
+      "sha256": "cd182bf9e84a911abaee86bcc55c054a3e693e5a23e3a7858f226dff4f8780fd",
+      "versionPath": "inputs/versions/cd182bf9e84a911abaee86bcc55c054a3e693e5a23e3a7858f226dff4f8780fd/agentic-ai-guide-zh-v1.1.0_1_.pdf",
+      "size": 8837708,
+      "createdAt": "2026-11-26T01:37:25.808Z"
+    }
+  ]
+}

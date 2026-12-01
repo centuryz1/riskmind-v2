@@ -1,0 +1,53 @@
+{
+  "pages":599,
+  "file_mb":8.43,
+  "pdf_version":"PDF 1.7",
+  "creator":"LaTeX with hyperref",
+  "producer":"xdvipdfmx (20260317)",
+  "creation_date":"D:20260810080116Z",
+  "metadata_title":"(空)",
+  "metadata_author":"(空)",
+  "raw_chars":855773,
+  "clean_chars":835581,
+  "noise_removed_pct":0.0236,
+  "header_pages":555,
+  "near_empty_pages":8,
+  "near_empty_page_list":[
+    1,
+    2,
+    38,
+    133,
+    248,
+    273,
+    289,
+    515
+  ],
+  "cjk_chars":226031,
+  "latin_chars":249000,
+  "cjk_share":0.476,
+  "ascii_digit_chars":23230,
+  "pdf_outline_entries":1041,
+  "pdf_outline_levels":{
+    "1":11,
+    "2":30,
+    "3":296,
+    "4":704
+  },
+  "ref_start_page":572,
+  "ref_pages_in_outline":false,
+  "ref_pages":28,
+  "image_pages":68,
+  "image_total":72,
+  "drawing_heavy_pages":211,
+  "code_block_pages":144,
+  "code_lines":2420,
+  "toc_consistency_checked":30,
+  "toc_consistency_ok":30,
+  "toc_miss":0,
+  "toc_miss_examples":[
+
+  ],
+  "toc_page_count":22,
+  "avg_chars_per_page":1313.6,
+  "page_char_cv":0.515
+}
