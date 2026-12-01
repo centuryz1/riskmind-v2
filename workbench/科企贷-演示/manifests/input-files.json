@@ -1,0 +1,54 @@
+{
+  "files": [
+    {
+      "role": "dataset",
+      "name": "科企贷_合成演示_建模数据.csv",
+      "path": "inputs/dataset.csv",
+      "relPath": "inputs/dataset.csv",
+      "sourceName": "科企贷_合成演示_建模数据.csv",
+      "sourceSha256": "61d9c60266474ae1de9b535e80a91d97187148aaaa0012a3b5cdf9c6356d0361",
+      "sha256": "61d9c60266474ae1de9b535e80a91d97187148aaaa0012a3b5cdf9c6356d0361",
+      "versionPath": "inputs/versions/61d9c60266474ae1de9b535e80a91d97187148aaaa0012a3b5cdf9c6356d0361/科企贷_合成演示_建模数据.csv",
+      "size": 1338208,
+      "createdAt": "2026-12-01T08:26:14.329Z"
+    },
+    {
+      "role": "dictionary",
+      "name": "科企贷_合成演示_字段字典.csv",
+      "path": "inputs/dictionary.csv",
+      "relPath": "inputs/dictionary.csv",
+      "sourceName": "科企贷_合成演示_字段字典.csv",
+      "sourceSha256": "bdb100fd5ec4a8d16ed2e40546f66d2d6cb77d7d445224b59fe9a58af19761b8",
+      "sha256": "bdb100fd5ec4a8d16ed2e40546f66d2d6cb77d7d445224b59fe9a58af19761b8",
+      "versionPath": "inputs/versions/bdb100fd5ec4a8d16ed2e40546f66d2d6cb77d7d445224b59fe9a58af19761b8/科企贷_合成演示_字段字典.csv",
+      "size": 4986,
+      "createdAt": "2026-12-01T08:26:14.330Z"
+    }
+  ],
+  "versions": [
+    {
+      "role": "dataset",
+      "name": "科企贷_合成演示_建模数据.csv",
+      "path": "inputs/dataset.csv",
+      "relPath": "inputs/dataset.csv",
+      "sourceName": "科企贷_合成演示_建模数据.csv",
+      "sourceSha256": "61d9c60266474ae1de9b535e80a91d97187148aaaa0012a3b5cdf9c6356d0361",
+      "sha256": "61d9c60266474ae1de9b535e80a91d97187148aaaa0012a3b5cdf9c6356d0361",
+      "versionPath": "inputs/versions/61d9c60266474ae1de9b535e80a91d97187148aaaa0012a3b5cdf9c6356d0361/科企贷_合成演示_建模数据.csv",
+      "size": 1338208,
+      "createdAt": "2026-12-01T08:26:14.329Z"
+    },
+    {
+      "role": "dictionary",
+      "name": "科企贷_合成演示_字段字典.csv",
+      "path": "inputs/dictionary.csv",
+      "relPath": "inputs/dictionary.csv",
+      "sourceName": "科企贷_合成演示_字段字典.csv",
+      "sourceSha256": "bdb100fd5ec4a8d16ed2e40546f66d2d6cb77d7d445224b59fe9a58af19761b8",
+      "sha256": "bdb100fd5ec4a8d16ed2e40546f66d2d6cb77d7d445224b59fe9a58af19761b8",
+      "versionPath": "inputs/versions/bdb100fd5ec4a8d16ed2e40546f66d2d6cb77d7d445224b59fe9a58af19761b8/科企贷_合成演示_字段字典.csv",
+      "size": 4986,
+      "createdAt": "2026-12-01T08:26:14.330Z"
+    }
+  ]
+}

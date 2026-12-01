@@ -1,0 +1,35 @@
+{
+  "attempts": 1,
+  "baseline_sha256": null,
+  "features": [
+    "operating_cash_margin_12m",
+    "cash_runway_months",
+    "liability_to_asset_ratio",
+    "receivable_turnover_days",
+    "credit_inquiry_count_3m",
+    "credit_dpd30_count_12m",
+    "revenue_12m",
+    "revenue_yoy",
+    "rd_expense_ratio_12m",
+    "valid_invention_patents",
+    "confirmed_backlog_coverage",
+    "recurring_revenue_share",
+    "equity_funding_stage",
+    "rd_employee_share"
+  ],
+  "model_sha256": "08430763d0536f3d082eeb51dd885d0db87a041939db19bb364c41fedd3c260c",
+  "params": {
+    "C": 1.0,
+    "base_score": 600,
+    "binning": "tree",
+    "bins": 5,
+    "good_bad_odds": 20,
+    "max_iter": 1000,
+    "monotonic": true,
+    "pdo": 20,
+    "smoothing": 0.5
+  },
+  "path": "workspace/scorecard/models/fe275e150a154be09d23efefe952f6bf/5761f700d11b57c6c02370ff2c961175f626689491e3959900d9ca41650d4dfd",
+  "question": null,
+  "revision": "fe275e150a154be09d23efefe952f6bf"
+}

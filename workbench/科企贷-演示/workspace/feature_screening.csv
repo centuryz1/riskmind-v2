@@ -1,0 +1,25 @@
+feature,selected,iv,missing_rate,note
+operating_cash_margin_12m,1,0.7915,0.0511,经营现金流质量，IV 最高，核心风控指标
+cash_runway_months,1,0.7798,0.0391,现金跑道，用户重点指标，IV 高
+liability_to_asset_ratio,1,0.5881,0.0562,杠杆水平，强区分
+receivable_turnover_days,1,0.5015,0.0,应收周转，回款周期
+revenue_12m,1,0.1921,0.0,营收规模，作为企业规模代理（与申请额/员工/设备高相关，取其一）
+credit_inquiry_count_3m,1,0.1791,0.0,近期信贷申请强度
+equity_funding_stage,1,0.1076,0.0,公开股权融资阶段（分类），用户重点
+credit_dpd30_count_12m,1,0.0848,0.0,近期历史逾期笔数（申请时点特征，非贷后结果）
+revenue_yoy,1,0.084,0.0342,营收成长性
+confirmed_backlog_coverage,1,0.0627,0.0,在手订单覆盖，用户重点
+recurring_revenue_share,1,0.0619,0.0,持续性收入占比，用户重点
+rd_expense_ratio_12m,1,0.0506,0.0746,研发投入强度，用户重点，与研发占比相关取其一
+valid_invention_patents,1,0.0167,0.0,有效发明专利数，科技属性
+rd_employee_share,1,0.0165,0.0,研发人员占比，用户重点，与研发强度中相关
+equipment_investment_12m,0,0.1071,0.0,
+employee_count,0,0.0799,0.0,
+requested_amount,0,0.0598,0.0,
+top_customer_revenue_share,0,0.0592,0.0,
+region_group,0,0.0332,0.0,
+business_age_years,0,0.028,0.0,
+industry,0,0.0223,0.0,
+bank_relationship_months,0,0.021,0.0,
+origination_channel,0,0.0173,0.0,
+requested_tenor_months,0,0.0078,0.0,

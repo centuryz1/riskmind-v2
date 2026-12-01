@@ -1,0 +1,29 @@
+{
+  "revision": "6688848bc4e342ccb4b0dc058c4c29af",
+  "features": [
+    "industry",
+    "region_group",
+    "origination_channel",
+    "business_age_years",
+    "revenue_12m",
+    "revenue_yoy",
+    "operating_cash_margin_12m",
+    "liability_to_asset_ratio",
+    "credit_dpd30_count_12m",
+    "credit_inquiry_count_3m",
+    "bank_relationship_months",
+    "requested_amount",
+    "requested_tenor_months",
+    "rd_expense_ratio_12m",
+    "valid_invention_patents",
+    "cash_runway_months",
+    "confirmed_backlog_coverage",
+    "receivable_turnover_days",
+    "top_customer_revenue_share",
+    "recurring_revenue_share",
+    "equity_funding_stage",
+    "employee_count",
+    "rd_employee_share",
+    "equipment_investment_12m"
+  ]
+}

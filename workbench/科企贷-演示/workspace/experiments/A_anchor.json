@@ -1,0 +1,34 @@
+{
+  "selected_features": [
+    "cash_runway_months",
+    "operating_cash_margin_12m",
+    "receivable_turnover_days",
+    "liability_to_asset_ratio",
+    "revenue_12m",
+    "credit_inquiry_count_3m",
+    "rd_expense_ratio_12m",
+    "credit_dpd30_count_12m",
+    "revenue_yoy",
+    "recurring_revenue_share",
+    "confirmed_backlog_coverage"
+  ],
+  "metrics": {
+    "oof_auc": 0.796641646259842,
+    "oof_ks": 0.45620290107996814,
+    "train_auc": 0.8237292859658842,
+    "train_ks": 0.5086313840392079,
+    "train_val_gap": 0.02708763970604222,
+    "top10_lift": 3.9281242975566895,
+    "top5_lift": 4.436948688431908,
+    "group_auc": 0.7980361674324179,
+    "worst_slice_ks": 0.4424214130096483,
+    "slice_ks_std": 0.038231318370579366,
+    "feature_count": 11,
+    "non_monotonic_count": 0,
+    "neg_coef_count": 0,
+    "max_vif": 1.5988216846646481,
+    "max_feature_psi": 0.011836740593964626,
+    "band_monotonicity_violations": 1,
+    "in_fold_reselection": true
+  }
+}

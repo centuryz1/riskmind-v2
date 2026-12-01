@@ -1,0 +1,13 @@
+{
+  "metrics": {
+    "auc": 0.8099214893108022,
+    "bad_rate": 0.09027777777777778,
+    "ks": 0.467606185163437,
+    "rows": 1296
+  },
+  "model_sha256": "d1b17787f522cd21668db888a8f83d2252d7e4c9b7ec0869968b809e8c32b2ee",
+  "predictions": "workspace/xgboost/models/6688848bc4e342ccb4b0dc058c4c29af/4ce05f4109150a418f8e919a8ff6f4de70fb04fda052bf3953c6ec706eaf75f3/development-predictions.csv",
+  "predictions_sha256": "791cd0b72784dcc38c4c6bef330989370d5323b8d52f05c4f538c9e68fbc8273",
+  "revision": "6688848bc4e342ccb4b0dc058c4c29af",
+  "validation_sha256": "d62c4d3e209bdde074ace52263ae7bfceb15ba76c2209430adea36c6629ec922"
+}

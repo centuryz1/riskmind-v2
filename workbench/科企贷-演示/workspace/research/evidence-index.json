@@ -1,0 +1,107 @@
+{
+  "schema_version": 1,
+  "bound_at": "2026-12-01T11:01:47.108763+00:00",
+  "note": "交接时将已有证据绑定到实验；不重跑实验、不补造原预测、保留原始会话与 Notebook 字节。",
+  "bindings": [
+    {
+      "run_id": "EXP01",
+      "evidence": [
+        {
+          "path": "workspace/experiments/A_anchor.json",
+          "purpose": "原实验已保存的产物"
+        },
+        {
+          "path": "workspace/experiments/A_anchor_oof.npy",
+          "purpose": "原实验已保存的产物"
+        },
+        {
+          "path": "workspace/experiments/feature_psi_train_vs_dev.csv",
+          "purpose": "原实验已保存的产物"
+        }
+      ]
+    },
+    {
+      "run_id": "D01",
+      "evidence": [
+        {
+          "path": "scratch/charts/004_ceiling-waterfall.png",
+          "purpose": "原实验已保存的产物"
+        },
+        {
+          "path": "workspace/experiments/B_ceiling.json",
+          "purpose": "原实验已保存的产物"
+        }
+      ]
+    },
+    {
+      "run_id": "EXP02",
+      "evidence": [
+        {
+          "path": "scratch/charts/005_experiment-forest.png",
+          "purpose": "原实验已保存的产物"
+        },
+        {
+          "path": "workspace/experiments/C_clean.json",
+          "purpose": "原实验已保存的产物"
+        },
+        {
+          "path": "workspace/experiments/C_vs_A_bootstrap.json",
+          "purpose": "原实验已保存的产物"
+        },
+        {
+          "path": "workspace/experiments/feature_psi_train_vs_dev.csv",
+          "purpose": "原实验已保存的产物"
+        }
+      ]
+    },
+    {
+      "run_id": "EXP02-DIAG",
+      "evidence": [
+        {
+          "path": "workspace/experiments/A_anchor.json",
+          "purpose": "诊断时读取的既有 A/C 输入与比较证据"
+        },
+        {
+          "path": "workspace/experiments/A_anchor_oof.npy",
+          "purpose": "诊断时读取的既有 A/C 输入与比较证据"
+        },
+        {
+          "path": "workspace/experiments/C_clean.json",
+          "purpose": "诊断时读取的既有 A/C 输入与比较证据"
+        },
+        {
+          "path": "workspace/experiments/C_clean_oof.npy",
+          "purpose": "诊断时读取的既有 A/C 输入与比较证据"
+        },
+        {
+          "path": "workspace/experiments/C_vs_A_bootstrap.json",
+          "purpose": "诊断时读取的既有 A/C 输入与比较证据"
+        },
+        {
+          "path": "scratch/notebook_cells.jsonl",
+          "lines": [
+            50,
+            51,
+            52,
+            53,
+            54,
+            55,
+            56,
+            57,
+            58,
+            59,
+            60
+          ],
+          "purpose": "原诊断执行、切片、漂移与分档输出；没有独立生成新预测文件"
+        },
+        {
+          "path": "scratch/sessions/2026-12-01T08-50-18-839Z_01a230cc-3457-7687-afb1-9cc7749beb7a.jsonl",
+          "lines": [
+            231
+          ],
+          "purpose": "09:28:58Z 登记 EXP02-DIAG 的原始对话"
+        }
+      ]
+    }
+  ]
+}

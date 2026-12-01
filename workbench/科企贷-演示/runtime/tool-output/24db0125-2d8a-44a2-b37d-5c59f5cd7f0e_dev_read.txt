@@ -1,0 +1,200 @@
+    time_coverage: list[dict[str, Any]] = []
+    if time_column and time_column in df.columns:
+        parsed_time = pd.to_datetime(df[time_column].astype("string"), errors="coerce", format="mixed")
+        valid_t = parsed_time.dropna()
+        if len(valid_t):
+            periods = parsed_time.dt.to_period("Q").astype(str)
+            tmp = pd.DataFrame({"period": periods, "y": y_arr})
+            for p_name, grp in tmp.groupby("period", sort=True):
+                time_coverage.append({
+                    "period": str(p_name),
+                    "rows": int(len(grp)),
+                    "bad": int(grp["y"].sum()),
+                    "bad_rate": float(grp["y"].mean()),
+                })
+
+    pure_bad_slices: list[dict[str, Any]] = []
+    group_coverage: list[dict[str, Any]] = []
+    slice_df = pd.DataFrame({"y": y_arr})
+    if group_column and group_column in df.columns:
+        slice_df["group"] = df[group_column].astype(str).fillna("<NA>")
+        for g_name, grp in slice_df.groupby("group", sort=True):
+            group_coverage.append({
+                "group": str(g_name),
+                "rows": int(len(grp)),
+                "bad": int(grp["y"].sum()),
+                "bad_rate": float(grp["y"].mean()),
+            })
+    else:
+        slice_df["group"] = "ALL"
+
+    if parsed_time is not None and parsed_time.notna().any():
+        slice_df["window"] = parsed_time.dt.to_period("6M" if "6" in time_freq else "Q").astype(str)
+    else:
+        slice_df["window"] = "ALL"
+
+    for (g_name, w_name), grp in slice_df.groupby(["group", "window"], sort=True):
+        cnt = int(len(grp))
+        bad_cnt = int(grp["y"].sum())
+        if cnt > 0 and cnt == bad_cnt:
+            pure_bad_slices.append({
+                "group": str(g_name),
+                "window": str(w_name),
+                "rows": cnt,
+                "bad": bad_cnt,
+            })
+
+    excluded = {target, id_column, time_column, group_column}
+    feature_stability: list[dict[str, Any]] = []
+    if parsed_time is not None and parsed_time.notna().sum() >= 20:
+        median_t = parsed_time.dropna().median()
+        early_mask = (parsed_time <= median_t).to_numpy()
+        late_mask = (parsed_time > median_t).to_numpy()
+        for col in df.columns:
+            if col in excluded or not pd.api.types.is_numeric_dtype(df[col]):
+                continue
+            vals = shared.numeric_values(df[col])
+            e_vals = vals[early_mask & np.isfinite(vals)]
+            l_vals = vals[late_mask & np.isfinite(vals)]
+            tpsi = None
+            if len(e_vals) >= 10 and len(l_vals) >= 10:
+                tpsi = float(shared.compute_psi(e_vals, l_vals)["psi"])
+            bpsi = None
+            if group_column and group_column in df.columns:
+                top_groups = slice_df["group"].value_counts().head(2).index.tolist()
+                if len(top_groups) == 2:
+                    g0 = vals[(slice_df["group"] == top_groups[0]).to_numpy() & np.isfinite(vals)]
+                    g1 = vals[(slice_df["group"] == top_groups[1]).to_numpy() & np.isfinite(vals)]
+                    if len(g0) >= 10 and len(g1) >= 10:
+                        bpsi = float(shared.compute_psi(g0, g1)["psi"])
+            feature_stability.append({"feature": col, "tpsi": tpsi, "bpsi": bpsi})
+
+    return {
+        "rows": int(len(df)),
+        "bad": int(np.sum(y_arr == 1)),
+        "bad_rate": float(np.mean(y_arr)),
+        "duplicate_id_time_rows": duplicate_id_time_rows,
+        "pure_bad_slices": pure_bad_slices,
+        "pure_bad_slice_count": len(pure_bad_slices),
+        "pure_bad_row_count": int(sum(item["rows"] for item in pure_bad_slices)),
+        "time_coverage": time_coverage,
+        "group_coverage": group_coverage,
+        "feature_stability": feature_stability,
+    }
+
+
+def build_entity_oof_splits(
+    df: pd.DataFrame,
+    target: str,
+    *,
+    id_column: str | None = None,
+    n_splits: int = 5,
+    random_state: int = 42,
+) -> list[tuple[np.ndarray, np.ndarray]]:
+    """Build entity-isolated StratifiedGroupKFold splits (or StratifiedKFold when id_column is absent)."""
+    y = pd.to_numeric(df[target], errors="coerce").to_numpy(dtype=np.int32)
+    n_splits = max(2, int(n_splits))
+    if id_column and id_column in df.columns:
+        groups = df[id_column].astype(str).to_numpy()
+        unique_groups = len(np.unique(groups))
+        if unique_groups >= n_splits:
+            try:
+                splitter = StratifiedGroupKFold(n_splits=n_splits, shuffle=True, random_state=random_state)
+                folds = [(tr, va) for tr, va in splitter.split(np.zeros(len(y)), y, groups)]
+                if all(len(np.unique(y[tr])) == 2 and len(np.unique(y[va])) == 2 for tr, va in folds):
+                    for tr, va in folds:
+                        assert set(groups[tr]).isdisjoint(set(groups[va])), "Entity overlap detected across OOF folds"
+                    return folds
+            except Exception:
+                pass
+    splitter = StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=random_state)
+    return [(tr, va) for tr, va in splitter.split(np.zeros(len(y)), y)]
+
+
+def _pava_merge_rates(bad_counts: list[float], totals: list[float], direction: int) -> list[list[int]]:
+    """Pool Adjacent Violators Algorithm returning grouped original bin index lists."""
+    blocks = [{"indices": [i], "bad": float(bad_counts[i]), "total": float(totals[i])} for i in range(len(totals))]
+    idx = 0
+    while idx < len(blocks) - 1:
+        r1 = blocks[idx]["bad"] / max(blocks[idx]["total"], 1e-12)
+        r2 = blocks[idx + 1]["bad"] / max(blocks[idx + 1]["total"], 1e-12)
+        violated = (r1 > r2 + 1e-12) if direction == 1 else (r1 < r2 - 1e-12)
+        if violated:
+            merged = {
+                "indices": blocks[idx]["indices"] + blocks[idx + 1]["indices"],
+                "bad": blocks[idx]["bad"] + blocks[idx + 1]["bad"],
+                "total": blocks[idx]["total"] + blocks[idx + 1]["total"],
+            }
+            blocks[idx : idx + 2] = [merged]
+            if idx > 0:
+                idx -= 1
+        else:
+            idx += 1
+    return [b["indices"] for b in blocks]
+
+
+def _count_non_monotonic(rates: list[float]) -> int:
+    if len(rates) < 2:
+        return 0
+    diffs = np.diff(rates)
+    inc_viol = int(np.sum(diffs < -1e-12))
+    dec_viol = int(np.sum(diffs > 1e-12))
+    return min(inc_viol, dec_viol)
+
+
+def pava_monotonic_binning(
+    values: np.ndarray,
+    y: np.ndarray,
+    *,
+    max_bins: int = 5,
+    min_share: float = 0.05,
+    min_count: int = 20,
+    smoothing: float = 0.5,
+    tree_leaves: int = 12,
+) -> dict[str, Any]:
+    """Fit bidirectional smoothed-odds PAVA strictly monotonic binning on finite values + separate missing bin."""
+    vals = np.asarray(values, dtype=np.float64)
+    labels = np.asarray(y, dtype=np.int32)
+    finite_mask = np.isfinite(vals)
+    finite = vals[finite_mask]
+    y_fin = labels[finite_mask]
+
+    if len(finite) == 0 or len(np.unique(finite)) <= 1:
+        cuts: list[float] = []
+    else:
+        min_leaf = max(5, min(int(len(y_fin) * 0.03), max(5, len(y_fin) // 4)))
+        if len(y_fin) >= min_leaf * 2 and len(np.unique(y_fin)) >= 2:
+            tree = DecisionTreeClassifier(max_leaf_nodes=int(tree_leaves), min_samples_leaf=min_leaf, random_state=42)
+            tree.fit(finite.reshape(-1, 1), y_fin)
+            thresholds = tree.tree_.threshold[tree.tree_.children_left != -1]
+            cuts = sorted({float(t) for t in thresholds if np.isfinite(t)})
+        else:
+            cuts = []
+        if not cuts:
+            cuts = np.unique(np.quantile(finite, np.linspace(0, 1, int(max_bins) + 1)[1:-1])).tolist()
+
+    def build_for_direction(direction: int) -> dict[str, Any]:
+        cur_cuts = list(cuts)
+        # Step 1: initial PAVA on fine tree bins
+        if cur_cuts:
+            groups = np.searchsorted(cur_cuts, finite, side="right")
+            n_bins = len(cur_cuts) + 1
+            bads = [float(np.sum(y_fin[groups == i] == 1)) + smoothing for i in range(n_bins)]
+            tots = [float(np.sum(groups == i)) + 2.0 * smoothing for i in range(n_bins)]
+            merged_groups = _pava_merge_rates(bads, tots, direction)
+            cur_cuts = [cur_cuts[g[-1]] for g in merged_groups[:-1]]
+
+        # Step 2: enforce minimum bin size & max_bins, then re-run PAVA
+        min_req = min(max(5, int(min_count)), max(5, int(len(finite) * min_share))) if len(finite) > 0 else 0
+        while cur_cuts:
+            groups = np.searchsorted(cur_cuts, finite, side="right")
+            counts = [int(np.sum(groups == i)) for i in range(len(cur_cuts) + 1)]
+            too_small = [i for i, c in enumerate(counts) if c < min_req]
+            if too_small:
+                idx = too_small[0]
+                if idx == 0:
+                    cur_cuts.pop(0)
+                elif idx == len(counts) - 1:
+                    cur_cuts.pop(-1)
+                else:
+                    drop = idx - 1 if counts[idx - 1] <= counts[idx + 1] else idx

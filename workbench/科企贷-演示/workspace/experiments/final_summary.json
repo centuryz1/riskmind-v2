@@ -1,0 +1,278 @@
+{
+  "scorecard": {
+    "dev": {
+      "auc": 0.8139013940540658,
+      "ks": 0.49461734194558615,
+      "rows": 1296,
+      "bad_rate": 0.09027777777777778
+    },
+    "oot": {
+      "auc": 0.7550078563411897,
+      "ks": 0.4713535353535354,
+      "rows": 1224,
+      "bad_rate": 0.08088235294117647
+    },
+    "oot_psi": 0.03166,
+    "delta_auc_dev_to_oot": -0.0589,
+    "delta_ks_dev_to_oot": -0.0233,
+    "max_feature_csi_oot": 0.0646
+  },
+  "xgboost": {
+    "dev": {
+      "auc": 0.8099214893108022,
+      "ks": 0.467606185163437,
+      "rows": 1296,
+      "bad_rate": 0.09027777777777778
+    },
+    "oot": {
+      "auc": 0.7545140291806959,
+      "ks": 0.4337777777777778,
+      "rows": 1224,
+      "bad_rate": 0.08088235294117647
+    },
+    "oot_psi": 0.02559,
+    "delta_auc_dev_to_oot": -0.0554,
+    "delta_ks_dev_to_oot": -0.0338
+  },
+  "dev_head_to_head": {
+    "delta_auc_xgb_minus_sc": -0.003979904743263596,
+    "delta_ks_xgb_minus_sc": -0.02701115678214916,
+    "prob_corr": 0.9200715649068468
+  },
+  "cutoff": [
+    {
+      "split": "dev",
+      "approval_rate": 0.5,
+      "reject_rate": 0.5,
+      "cutoff_score": 608.71,
+      "approved_count": 648,
+      "approved_bad_count": 11,
+      "approved_bad_rate": 0.017,
+      "rejected_count": 648,
+      "rejected_bad_rate": 0.1636,
+      "bad_capture_rate": 0.906,
+      "bad_rate_reduction": 0.812
+    },
+    {
+      "split": "dev",
+      "approval_rate": 0.6003,
+      "reject_rate": 0.3997,
+      "cutoff_score": 599.25,
+      "approved_count": 778,
+      "approved_bad_count": 21,
+      "approved_bad_rate": 0.027,
+      "rejected_count": 518,
+      "rejected_bad_rate": 0.1853,
+      "bad_capture_rate": 0.8205,
+      "bad_rate_reduction": 0.701
+    },
+    {
+      "split": "dev",
+      "approval_rate": 0.7006,
+      "reject_rate": 0.2994,
+      "cutoff_score": 586.2,
+      "approved_count": 908,
+      "approved_bad_count": 32,
+      "approved_bad_rate": 0.0352,
+      "rejected_count": 388,
+      "rejected_bad_rate": 0.2191,
+      "bad_capture_rate": 0.7265,
+      "bad_rate_reduction": 0.6096
+    },
+    {
+      "split": "dev",
+      "approval_rate": 0.75,
+      "reject_rate": 0.25,
+      "cutoff_score": 581.22,
+      "approved_count": 972,
+      "approved_bad_count": 39,
+      "approved_bad_rate": 0.0401,
+      "rejected_count": 324,
+      "rejected_bad_rate": 0.2407,
+      "bad_capture_rate": 0.6667,
+      "bad_rate_reduction": 0.5556
+    },
+    {
+      "split": "dev",
+      "approval_rate": 0.8002,
+      "reject_rate": 0.1998,
+      "cutoff_score": 573.03,
+      "approved_count": 1037,
+      "approved_bad_count": 47,
+      "approved_bad_rate": 0.0453,
+      "rejected_count": 259,
+      "rejected_bad_rate": 0.2703,
+      "bad_capture_rate": 0.5983,
+      "bad_rate_reduction": 0.498
+    },
+    {
+      "split": "dev",
+      "approval_rate": 0.8503,
+      "reject_rate": 0.1497,
+      "cutoff_score": 564.65,
+      "approved_count": 1102,
+      "approved_bad_count": 57,
+      "approved_bad_rate": 0.0517,
+      "rejected_count": 194,
+      "rejected_bad_rate": 0.3093,
+      "bad_capture_rate": 0.5128,
+      "bad_rate_reduction": 0.4271
+    },
+    {
+      "split": "dev",
+      "approval_rate": 0.9005,
+      "reject_rate": 0.0995,
+      "cutoff_score": 552.82,
+      "approved_count": 1167,
+      "approved_bad_count": 70,
+      "approved_bad_rate": 0.06,
+      "rejected_count": 129,
+      "rejected_bad_rate": 0.3643,
+      "bad_capture_rate": 0.4017,
+      "bad_rate_reduction": 0.3356
+    },
+    {
+      "split": "dev",
+      "approval_rate": 0.9506,
+      "reject_rate": 0.0494,
+      "cutoff_score": 537.49,
+      "approved_count": 1232,
+      "approved_bad_count": 91,
+      "approved_bad_rate": 0.0739,
+      "rejected_count": 64,
+      "rejected_bad_rate": 0.4062,
+      "bad_capture_rate": 0.2222,
+      "bad_rate_reduction": 0.1818
+    },
+    {
+      "split": "dev",
+      "approval_rate": 1.0,
+      "reject_rate": 0.0,
+      "cutoff_score": 468.23,
+      "approved_count": 1296,
+      "approved_bad_count": 117,
+      "approved_bad_rate": 0.0903,
+      "rejected_count": 0,
+      "rejected_bad_rate": 0.0,
+      "bad_capture_rate": 0.0,
+      "bad_rate_reduction": 0.0
+    },
+    {
+      "split": "oot",
+      "approval_rate": 0.5,
+      "reject_rate": 0.5,
+      "cutoff_score": 605.49,
+      "approved_count": 612,
+      "approved_bad_count": 19,
+      "approved_bad_rate": 0.031,
+      "rejected_count": 612,
+      "rejected_bad_rate": 0.1307,
+      "bad_capture_rate": 0.8081,
+      "bad_rate_reduction": 0.6162
+    },
+    {
+      "split": "oot",
+      "approval_rate": 0.6005,
+      "reject_rate": 0.3995,
+      "cutoff_score": 596.59,
+      "approved_count": 735,
+      "approved_bad_count": 24,
+      "approved_bad_rate": 0.0327,
+      "rejected_count": 489,
+      "rejected_bad_rate": 0.1534,
+      "bad_capture_rate": 0.7576,
+      "bad_rate_reduction": 0.5963
+    },
+    {
+      "split": "oot",
+      "approval_rate": 0.7002,
+      "reject_rate": 0.2998,
+      "cutoff_score": 586.16,
+      "approved_count": 857,
+      "approved_bad_count": 31,
+      "approved_bad_rate": 0.0362,
+      "rejected_count": 367,
+      "rejected_bad_rate": 0.1853,
+      "bad_capture_rate": 0.6869,
+      "bad_rate_reduction": 0.5528
+    },
+    {
+      "split": "oot",
+      "approval_rate": 0.75,
+      "reject_rate": 0.25,
+      "cutoff_score": 579.85,
+      "approved_count": 918,
+      "approved_bad_count": 33,
+      "approved_bad_rate": 0.0359,
+      "rejected_count": 306,
+      "rejected_bad_rate": 0.2157,
+      "bad_capture_rate": 0.6667,
+      "bad_rate_reduction": 0.5556
+    },
+    {
+      "split": "oot",
+      "approval_rate": 0.8007,
+      "reject_rate": 0.1993,
+      "cutoff_score": 572.57,
+      "approved_count": 980,
+      "approved_bad_count": 40,
+      "approved_bad_rate": 0.0408,
+      "rejected_count": 244,
+      "rejected_bad_rate": 0.2418,
+      "bad_capture_rate": 0.596,
+      "bad_rate_reduction": 0.4954
+    },
+    {
+      "split": "oot",
+      "approval_rate": 0.8505,
+      "reject_rate": 0.1495,
+      "cutoff_score": 564.62,
+      "approved_count": 1041,
+      "approved_bad_count": 53,
+      "approved_bad_rate": 0.0509,
+      "rejected_count": 183,
+      "rejected_bad_rate": 0.2514,
+      "bad_capture_rate": 0.4646,
+      "bad_rate_reduction": 0.3705
+    },
+    {
+      "split": "oot",
+      "approval_rate": 0.9003,
+      "reject_rate": 0.0997,
+      "cutoff_score": 555.56,
+      "approved_count": 1102,
+      "approved_bad_count": 69,
+      "approved_bad_rate": 0.0626,
+      "rejected_count": 122,
+      "rejected_bad_rate": 0.2459,
+      "bad_capture_rate": 0.303,
+      "bad_rate_reduction": 0.2259
+    },
+    {
+      "split": "oot",
+      "approval_rate": 0.9502,
+      "reject_rate": 0.0498,
+      "cutoff_score": 542.14,
+      "approved_count": 1163,
+      "approved_bad_count": 82,
+      "approved_bad_rate": 0.0705,
+      "rejected_count": 61,
+      "rejected_bad_rate": 0.2787,
+      "bad_capture_rate": 0.1717,
+      "bad_rate_reduction": 0.1283
+    },
+    {
+      "split": "oot",
+      "approval_rate": 1.0,
+      "reject_rate": 0.0,
+      "cutoff_score": 500.81,
+      "approved_count": 1224,
+      "approved_bad_count": 99,
+      "approved_bad_rate": 0.0809,
+      "rejected_count": 0,
+      "rejected_bad_rate": 0.0,
+      "bad_capture_rate": 0.0,
+      "bad_rate_reduction": 0.0
+    }
+  ]
+}

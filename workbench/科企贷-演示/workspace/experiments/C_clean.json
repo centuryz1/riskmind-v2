@@ -1,0 +1,62 @@
+{
+  "pool": [
+    "industry",
+    "region_group",
+    "business_age_years",
+    "revenue_12m",
+    "revenue_yoy",
+    "operating_cash_margin_12m",
+    "liability_to_asset_ratio",
+    "credit_dpd30_count_12m",
+    "credit_inquiry_count_3m",
+    "bank_relationship_months",
+    "rd_expense_ratio_12m",
+    "cash_runway_months",
+    "confirmed_backlog_coverage",
+    "receivable_turnover_days",
+    "top_customer_revenue_share",
+    "recurring_revenue_share",
+    "equity_funding_stage"
+  ],
+  "dropped": [
+    "employee_count",
+    "equipment_investment_12m",
+    "requested_amount",
+    "rd_employee_share",
+    "valid_invention_patents",
+    "origination_channel",
+    "requested_tenor_months"
+  ],
+  "metrics": {
+    "oof_auc": 0.7968644349429197,
+    "oof_ks": 0.4559942223468189,
+    "train_auc": 0.8235661647075831,
+    "train_ks": 0.50797750728535,
+    "train_val_gap": 0.02670172976466345,
+    "top10_lift": 3.948477273191698,
+    "top5_lift": 4.436948688431908,
+    "group_auc": 0.7981538551816888,
+    "worst_slice_ks": 0.44796176046176045,
+    "slice_ks_std": 0.0376344687620347,
+    "feature_count": 11,
+    "non_monotonic_count": 0,
+    "neg_coef_count": 0,
+    "max_vif": 1.5988216846646481,
+    "max_feature_psi": 0.011836740593964626,
+    "band_monotonicity_violations": 1,
+    "in_fold_reselection": true
+  },
+  "selected": [
+    "cash_runway_months",
+    "operating_cash_margin_12m",
+    "receivable_turnover_days",
+    "liability_to_asset_ratio",
+    "revenue_12m",
+    "credit_inquiry_count_3m",
+    "rd_expense_ratio_12m",
+    "credit_dpd30_count_12m",
+    "revenue_yoy",
+    "recurring_revenue_share",
+    "confirmed_backlog_coverage"
+  ]
+}

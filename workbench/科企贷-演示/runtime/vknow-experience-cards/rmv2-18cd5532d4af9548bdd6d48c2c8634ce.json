@@ -1,0 +1,7 @@
+{
+  "id": "rmv2-18cd5532d4af9548bdd6d48c2c8634ce",
+  "name": "RiskMind v2 XGBoost 经验卡 rmv2-18cd5532d4af9548bdd6d48c2c8634ce",
+  "text": "# XGBoost 建模经验\n\n- 方法：训练集拟合数值中位数与分类映射，训练 XGBoost 二分类 Booster 并冻结模型。\n- 开发训练样本：4680 笔，2023-01-01 至 2024-06-30。\n- 开发验证样本：1296 笔，2025-01-01 至 2025-06-30。\n- 入模特征：24 个（industry、region_group、origination_channel、business_age_years、revenue_12m、revenue_yoy、operating_cash_margin_12m、liability_to_asset_ratio 等）。\n- 开发验证 AUC：0.8099。\n- 开发验证 KS：0.4676。\n- 核心特征表现：cash_runway_months(gain=32.14)；operating_cash_margin_12m(gain=21.33)；receivable_turnover_days(gain=11.22)；liability_to_asset_ratio(gain=10.56)；credit_dpd30_count_12m(gain=8.81)。\n- 适用范围：二分类 XGBoost 基线，指标来自本版验证。复用前应核对样本口径、变量可用时点及独立时间外表现。",
+  "modelSha256": "d1b17787f522cd21668db888a8f83d2252d7e4c9b7ec0869968b809e8c32b2ee",
+  "contentSha256": "c6034bbade69d09fc144a1caa8f8c5b4067558f0bccbd47446aa2b77249eae0c"
+}

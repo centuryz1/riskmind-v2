@@ -1,0 +1,156 @@
+{
+  "columns": {
+    "bank_relationship_months": {
+      "kind": "numeric",
+      "median": 8.0
+    },
+    "business_age_years": {
+      "kind": "numeric",
+      "median": 6.47
+    },
+    "cash_runway_months": {
+      "kind": "numeric",
+      "median": 5.72
+    },
+    "confirmed_backlog_coverage": {
+      "kind": "numeric",
+      "median": 0.47
+    },
+    "credit_dpd30_count_12m": {
+      "kind": "numeric",
+      "median": 0.0
+    },
+    "credit_inquiry_count_3m": {
+      "kind": "numeric",
+      "median": 2.0
+    },
+    "employee_count": {
+      "kind": "numeric",
+      "median": 54.0
+    },
+    "equipment_investment_12m": {
+      "kind": "numeric",
+      "median": 115.42
+    },
+    "equity_funding_stage": {
+      "kind": "categorical",
+      "mapping": {
+        "missing:": 1,
+        "value:后期或战略融资": 2,
+        "value:成长轮融资": 3,
+        "value:早期融资": 4,
+        "value:未披露外部融资": 5
+      },
+      "unknown": 0
+    },
+    "industry": {
+      "kind": "categorical",
+      "mapping": {
+        "missing:": 1,
+        "value:医疗器械": 2,
+        "value:工业自动化": 3,
+        "value:新能源装备": 4,
+        "value:电子器件": 5,
+        "value:软件与信息服务": 6
+      },
+      "unknown": 0
+    },
+    "liability_to_asset_ratio": {
+      "kind": "numeric",
+      "median": 0.4651
+    },
+    "operating_cash_margin_12m": {
+      "kind": "numeric",
+      "median": 0.0971
+    },
+    "origination_channel": {
+      "kind": "categorical",
+      "mapping": {
+        "missing:": 1,
+        "value:分支机构": 2,
+        "value:生态合作": 3,
+        "value:线上自营": 4
+      },
+      "unknown": 0
+    },
+    "rd_employee_share": {
+      "kind": "numeric",
+      "median": 0.34
+    },
+    "rd_expense_ratio_12m": {
+      "kind": "numeric",
+      "median": 0.1394
+    },
+    "receivable_turnover_days": {
+      "kind": "numeric",
+      "median": 79.0
+    },
+    "recurring_revenue_share": {
+      "kind": "numeric",
+      "median": 0.4105
+    },
+    "region_group": {
+      "kind": "categorical",
+      "mapping": {
+        "missing:": 1,
+        "value:华东": 2,
+        "value:华中": 3,
+        "value:华北": 4,
+        "value:华南": 5,
+        "value:西部": 6
+      },
+      "unknown": 0
+    },
+    "requested_amount": {
+      "kind": "numeric",
+      "median": 259.53999999999996
+    },
+    "requested_tenor_months": {
+      "kind": "numeric",
+      "median": 12.0
+    },
+    "revenue_12m": {
+      "kind": "numeric",
+      "median": 2586.495
+    },
+    "revenue_yoy": {
+      "kind": "numeric",
+      "median": 0.1005
+    },
+    "top_customer_revenue_share": {
+      "kind": "numeric",
+      "median": 0.35025
+    },
+    "valid_invention_patents": {
+      "kind": "numeric",
+      "median": 3.0
+    }
+  },
+  "features": [
+    "industry",
+    "region_group",
+    "origination_channel",
+    "business_age_years",
+    "revenue_12m",
+    "revenue_yoy",
+    "operating_cash_margin_12m",
+    "liability_to_asset_ratio",
+    "credit_dpd30_count_12m",
+    "credit_inquiry_count_3m",
+    "bank_relationship_months",
+    "requested_amount",
+    "requested_tenor_months",
+    "rd_expense_ratio_12m",
+    "valid_invention_patents",
+    "cash_runway_months",
+    "confirmed_backlog_coverage",
+    "receivable_turnover_days",
+    "top_customer_revenue_share",
+    "recurring_revenue_share",
+    "equity_funding_stage",
+    "employee_count",
+    "rd_employee_share",
+    "equipment_investment_12m"
+  ],
+  "method": "ordinal"
+}

@@ -1,0 +1,124 @@
+{
+  "feature_importance": [
+    {
+      "feature": "cash_runway_months",
+      "gain": 32.13724899291992,
+      "weight": 47.0
+    },
+    {
+      "feature": "operating_cash_margin_12m",
+      "gain": 21.33449935913086,
+      "weight": 49.0
+    },
+    {
+      "feature": "receivable_turnover_days",
+      "gain": 11.218025207519531,
+      "weight": 42.0
+    },
+    {
+      "feature": "liability_to_asset_ratio",
+      "gain": 10.563562393188477,
+      "weight": 36.0
+    },
+    {
+      "feature": "credit_dpd30_count_12m",
+      "gain": 8.805278778076172,
+      "weight": 18.0
+    },
+    {
+      "feature": "revenue_12m",
+      "gain": 7.920461177825928,
+      "weight": 16.0
+    },
+    {
+      "feature": "valid_invention_patents",
+      "gain": 7.56676721572876,
+      "weight": 15.0
+    },
+    {
+      "feature": "rd_expense_ratio_12m",
+      "gain": 6.8085246086120605,
+      "weight": 19.0
+    },
+    {
+      "feature": "confirmed_backlog_coverage",
+      "gain": 6.786144256591797,
+      "weight": 20.0
+    },
+    {
+      "feature": "region_group",
+      "gain": 6.738208770751953,
+      "weight": 16.0
+    },
+    {
+      "feature": "revenue_yoy",
+      "gain": 6.663868427276611,
+      "weight": 16.0
+    },
+    {
+      "feature": "credit_inquiry_count_3m",
+      "gain": 6.384609222412109,
+      "weight": 21.0
+    },
+    {
+      "feature": "bank_relationship_months",
+      "gain": 5.923367500305176,
+      "weight": 13.0
+    },
+    {
+      "feature": "recurring_revenue_share",
+      "gain": 5.819589138031006,
+      "weight": 24.0
+    },
+    {
+      "feature": "employee_count",
+      "gain": 5.754606246948242,
+      "weight": 36.0
+    },
+    {
+      "feature": "equity_funding_stage",
+      "gain": 5.674441337585449,
+      "weight": 13.0
+    },
+    {
+      "feature": "requested_tenor_months",
+      "gain": 5.452361106872559,
+      "weight": 2.0
+    },
+    {
+      "feature": "requested_amount",
+      "gain": 5.252267360687256,
+      "weight": 25.0
+    },
+    {
+      "feature": "top_customer_revenue_share",
+      "gain": 5.112167835235596,
+      "weight": 34.0
+    },
+    {
+      "feature": "equipment_investment_12m",
+      "gain": 5.001410007476807,
+      "weight": 16.0
+    },
+    {
+      "feature": "rd_employee_share",
+      "gain": 4.887572288513184,
+      "weight": 21.0
+    },
+    {
+      "feature": "business_age_years",
+      "gain": 4.232489109039307,
+      "weight": 22.0
+    },
+    {
+      "feature": "industry",
+      "gain": 4.105619430541992,
+      "weight": 1.0
+    },
+    {
+      "feature": "origination_channel",
+      "gain": 3.9600601196289062,
+      "weight": 5.0
+    }
+  ]
+}

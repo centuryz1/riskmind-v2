@@ -1,0 +1,273 @@
+{
+  "schemaVersion": 1,
+  "autonomyMode": "copilot",
+  "championRunId": "EXP01",
+  "evalProtocol": {
+    "version": 1,
+    "primaryMetric": "oof_auc",
+    "secondaryMetrics": [
+      "oof_ks",
+      "group_auc",
+      "top10_lift",
+      "train_val_gap",
+      "worst_slice_ks"
+    ],
+    "ootLocked": false,
+    "notes": "开发期收敛封板，用户正式授权执行独立OOT终验",
+    "updatedAt": "2026-12-01T09:17:01.555Z"
+  },
+  "guardrails": [
+    {
+      "id": "gr-mono",
+      "name": "100% 严格单调分箱",
+      "category": "interpretability",
+      "expression": "non_monotonic_count == 0",
+      "description": "入模数值特征须满足严格单调分箱，杜绝锯齿或 U 型过拟合",
+      "source": "system",
+      "active": true,
+      "addedAt": "2026-12-01T09:15:07.337Z"
+    },
+    {
+      "id": "gr-neg-coef",
+      "name": "0 负系数约束",
+      "category": "interpretability",
+      "expression": "neg_coef_count == 0",
+      "description": "逻辑回归评分卡入模系数须与 WOE 风险方向保持一致，禁止负系数反转",
+      "source": "system",
+      "active": true,
+      "addedAt": "2026-12-01T09:15:07.337Z"
+    },
+    {
+      "id": "gr-vif",
+      "name": "共线性红线 (VIF <= 5)",
+      "category": "stability",
+      "expression": "max_vif <= 5",
+      "description": "入模特征最大方差膨胀因子不超过 5.0，防止权重互相抵消",
+      "source": "system",
+      "active": true,
+      "addedAt": "2026-12-01T09:15:07.337Z"
+    },
+    {
+      "id": "gr-psi",
+      "name": "特征稳定性红线 (PSI < 0.10)",
+      "category": "stability",
+      "expression": "max_feature_psi < 0.1",
+      "description": "所有入模特征跨期最大 PSI 须小于 0.10",
+      "source": "system",
+      "active": true,
+      "addedAt": "2026-12-01T09:15:07.337Z"
+    },
+    {
+      "id": "gr-gap",
+      "name": "过拟合泛化红线 (Train-Val Gap <= 0.05)",
+      "category": "performance",
+      "expression": "train_val_gap <= 0.05",
+      "description": "训练与验证区分度落差须控制在 0.05 以内",
+      "source": "system",
+      "active": true,
+      "addedAt": "2026-12-01T09:15:07.337Z"
+    }
+  ],
+  "runs": [
+    {
+      "id": "EXP01",
+      "title": "A · 锚点：5折实体隔离折内重选 WOE-LR OOF 基线",
+      "parentId": null,
+      "kind": "anchor",
+      "changedAxis": "eval_protocol",
+      "changeSummary": "开发池 = Train(4680) + Dev(1296) = 5976 笔；StratifiedGroupKFold(5折, groups=customer_id, seed=42) 实体零重叠，WOE 分箱(tree, 5箱, 平滑0.5)与 L1筛选+VIF裁剪+L2非负重拟合全部在折内完成；24 个全量业务候选特征入池，折内自动选出 11 个；独立 OOT 未参与。",
+      "hypothesis": "在实体隔离 + 折内重选的严格协议下，WOE-LR 评分卡在开发池上应达到 OOF AUC 约 0.78~0.80，且单调性、负系数、VIF、PSI、Train-Val Gap 五条红线全部通过，可作为后续单变量对照的稳定锚点。",
+      "evalProtocolVersion": 1,
+      "metrics": {
+        "oof_auc": 0.79664,
+        "oof_ks": 0.4562,
+        "group_auc": 0.79804,
+        "top10_lift": 3.9281,
+        "top5_lift": 4.4369,
+        "train_val_gap": 0.02709,
+        "worst_slice_ks": 0.44242,
+        "slice_ks_std": 0.03823,
+        "feature_count": 11,
+        "max_vif": 1.5988,
+        "max_feature_psi": 0.01184,
+        "non_monotonic_count": 0,
+        "neg_coef_count": 0,
+        "band_monotonicity_violations": 1,
+        "folds": 5,
+        "dev_pool_rows": 5976,
+        "dev_pool_bad_rate": 0.0822
+      },
+      "artifactPaths": [
+        "workspace/experiments/A_anchor.json",
+        "workspace/experiments/A_anchor_oof.npy",
+        "workspace/experiments/feature_psi_train_vs_dev.csv"
+      ],
+      "critic": {
+        "verdict": "passed",
+        "checkedAt": "2026-12-01T09:15:07.337Z",
+        "singleVariableOk": true,
+        "leakageOk": true,
+        "guardrailsPassed": 5,
+        "guardrailsTotal": 5,
+        "guardrailFailures": [],
+        "warnings": [],
+        "antiPatternHits": [],
+        "summary": "零泄露 · 全红线通过"
+      },
+      "decision": "promoted",
+      "createdAt": "2026-12-01T09:15:07.337Z",
+      "decisionReason": "初始基准锚点自动确立为 Champion"
+    },
+    {
+      "id": "D01",
+      "title": "B · 上限拆解：树交互与折内筛选的 AUC 差距归因",
+      "parentId": "EXP01",
+      "kind": "diagnostic",
+      "changedAxis": "model",
+      "changeSummary": "沿用 EXP01 完全相同的 5 折实体隔离折（同 df/target/id_column/n_splits/seed），只换模型族做拆解：HGB_d2_Raw(原始编码深度2) → HGB_d1_WOE5(WOE5箱深度1) → LR_All_WOE5(全特征L2) → LR_Sparse(锚点折内重选OOF概率直接代入，不重跑)。",
+      "hypothesis": "若科企贷数据存在明显非线性或变量交互，HGB_d2_Raw 应高于 LR_All_WOE5；若差距主要来自折内特征筛选，则 LR_All_WOE5 应显著高于 LR_Sparse(EXP01)，selection_loss_gap 为正且推荐动作为 fix_selection_loss。",
+      "evalProtocolVersion": 1,
+      "metrics": {
+        "ceiling_reached": true,
+        "interaction_and_bin_gap": -0.00288,
+        "linearity_gap": -0.00965,
+        "oof_auc_hgb_d1_woe5": 0.79584,
+        "oof_auc_hgb_d2_raw": 0.79297,
+        "oof_auc_lr_all_woe5": 0.80549,
+        "oof_auc_lr_sparse": 0.79664,
+        "oof_ks_hgb_d2_raw": 0.44756,
+        "oof_ks_lr_all_woe5": 0.48254,
+        "recommended_action": "fix_selection_loss",
+        "selection_loss_gap": 0.00885,
+        "total_gap": -0.00367
+      },
+      "artifactPaths": [
+        "scratch/charts/004_ceiling-waterfall.png",
+        "workspace/experiments/B_ceiling.json"
+      ],
+      "critic": {
+        "verdict": "passed",
+        "checkedAt": "2026-12-01T09:15:50.822Z",
+        "singleVariableOk": true,
+        "leakageOk": true,
+        "guardrailsPassed": 0,
+        "guardrailsTotal": 0,
+        "guardrailFailures": [],
+        "warnings": [],
+        "antiPatternHits": [],
+        "summary": "零泄露 · 全红线通过"
+      },
+      "decision": "diagnostic_done",
+      "createdAt": "2026-12-01T09:15:50.822Z"
+    },
+    {
+      "id": "EXP02",
+      "title": "C · 特征轴消融：24全量池 vs 17精简池（剔高共线+低IV）",
+      "parentId": "EXP01",
+      "kind": "ablation",
+      "changedAxis": "features",
+      "changeSummary": "对 EXP01 的 24 个候选特征池做一次特征轴精简：剔除 train 上 |r|≥0.5 的高共线冗余 4 个(employee_count、equipment_investment_12m、requested_amount 与 revenue_12m 重复；rd_employee_share 与 rd_expense_ratio_12m r=0.66) + IV<0.02 的低区分度 3 个(valid_invention_patents 0.0167、origination_channel 0.0173、requested_tenor_months 0.0078)，共留 17 个；高漂移剔除项为空(实测 Train-Dev 最大 PSI 0.0149<0.10)。折数、折内重选管线、正则可调参数全部保持不变。",
+      "hypothesis": "D01 显示损失主要来自折内筛选(selection_loss_gap +0.0089)而非非线性，若高共线/低IV特征只是给 L1 筛选制造噪声，则事先剔除这些冗余候选能让筛选保留更多有效信号，OOF AUC 应不劣于锚点且候选池更精简。",
+      "evalProtocolVersion": 1,
+      "metrics": {
+        "band_monotonicity_violations": 1,
+        "candidate_pool_size": 17,
+        "feature_count": 11,
+        "max_feature_psi": 0.01184,
+        "max_vif": 1.5988,
+        "neg_coef_count": 0,
+        "non_monotonic_count": 0,
+        "oof_auc": 0.79686,
+        "oof_ks": 0.45599,
+        "oof_ks_anchor": 0.4562,
+        "pred_spearman_vs_anchor": 0.9998,
+        "top10_lift": 3.9485,
+        "train_val_gap": 0.0267,
+        "worst_slice_ks": 0.44796
+      },
+      "deltaVsParent": {
+        "band_monotonicity_violations": 0,
+        "feature_count": 0,
+        "max_feature_psi": 0,
+        "max_vif": 0,
+        "neg_coef_count": 0,
+        "non_monotonic_count": 0,
+        "oof_auc": 0.00022,
+        "oof_ks": -0.00021,
+        "top10_lift": 0.0204,
+        "train_val_gap": -0.00039,
+        "worst_slice_ks": 0.00554
+      },
+      "bootstrapCi": {
+        "ciHigh": 0.000689,
+        "ciLow": -0.000232,
+        "delta": 0.000223,
+        "metric": "oof_auc",
+        "significant": false
+      },
+      "diff": {
+        "featuresRemoved": [
+          "employee_count",
+          "equipment_investment_12m",
+          "requested_amount",
+          "rd_employee_share",
+          "valid_invention_patents",
+          "origination_channel",
+          "requested_tenor_months"
+        ],
+        "codeNote": "evaluate_scorecard_oof(pool, target, clean_feats, id_column=customer_id, time_column=application_date, group_column=industry, n_splits=5)，其余参数取默认值，与 EXP01 完全一致"
+      },
+      "artifactPaths": [
+        "scratch/charts/005_experiment-forest.png",
+        "workspace/experiments/C_clean.json",
+        "workspace/experiments/C_vs_A_bootstrap.json",
+        "workspace/experiments/feature_psi_train_vs_dev.csv"
+      ],
+      "critic": {
+        "verdict": "warn",
+        "checkedAt": "2026-12-01T09:15:55.752Z",
+        "singleVariableOk": true,
+        "leakageOk": true,
+        "guardrailsPassed": 5,
+        "guardrailsTotal": 5,
+        "guardrailFailures": [],
+        "warnings": [
+          "主指标 oof_auc 仅微增 +0.0002，未通过 95% Bootstrap 置信区间检验（疑似统计噪声）"
+        ],
+        "antiPatternHits": [],
+        "summary": "通过但有 1 项提醒"
+      },
+      "decision": "discarded",
+      "createdAt": "2026-12-01T09:15:55.752Z",
+      "decisionReason": "特征精简池与锚点统计等价：Δoof_auc=+0.0002，95% Cluster Bootstrap CI [-0.00023, +0.00069] 跨零，预测秩相关 0.9998，折内重选出的 11 个入模特征与 EXP01 完全相同（被剔除的 7 个候选从未被选入）。该实验证明的是「手工预筛冗余特征不带来增益」的等价性结论，而非更优模型，故不晋升，保留 EXP01 为 Champion；结论已沉淀为认知记录。"
+    }
+  ],
+  "beliefs": [
+    {
+      "id": "bel-c2271e17",
+      "kind": "verified",
+      "title": "科企贷违约信号由现金流/现金跑道/杠杆/应收周转主导，科创指标为边际补充",
+      "detail": "证据：EXP01 在 5 折实体隔离 + 折内 WOE/筛选/拟合全闭环下，从 24 个候选自动稳定选出 11 个入模特征，其中区分度排序稳定为 operating_cash_margin_12m(单变量 IV 0.79) > cash_runway_months(0.78) > liability_to_asset_ratio(0.59) > receivable_turnover_days(0.50)，且这 4 个在 EXP02 的独立重选中再次全部入选。科创类指标（rd_expense_ratio_12m IV 0.05、confirmed_backlog_coverage 0.06、recurring_revenue_share 0.06）以中小权重进入模型；valid_invention_patents(IV 0.017) 与 rd_employee_share 在任何一折都未被选入。含义：科企贷的违约信号主要由「短期偿付能力 + 杠杆 + 回款效率」驱动，科创属性是补充性评分维度而非主导因素，演示与授信解释时应按此权重定位，不应把专利数当作核心判别变量。",
+      "evidenceRunIds": [
+        "EXP01",
+        "EXP02"
+      ],
+      "status": "active",
+      "createdAt": "2026-12-01T09:16:08.696Z"
+    },
+    {
+      "id": "bel-e9daaadf",
+      "kind": "verified",
+      "title": "科企贷总体中树模型交互无增益，AUC 损失集中在折内特征筛选（+0.0089）",
+      "detail": "证据：D01 在同一批 5 折上拆解，HGB_d2_Raw(原始编码、深度2、含交互) OOF AUC 0.7930 反而低于 LR_All_WOE5 0.8055，interaction_and_bin_gap = -0.0029、linearity_gap = -0.0097，均为负；而 LR_Sparse(EXP01) 0.7966 相对 LR_All_WOE5 的 selection_loss_gap = +0.0089，是唯一显著为正的损失项，ceiling_reached = true，推荐动作 fix_selection_loss。含义：本项目提升空间不在模型族（树/交互不带来增益，与 XGBoost 基线对照结论一致），而在折内筛选强度；同时说明 WOE 线性评分卡对这个总体已接近可达上限，后续若追求增量应改筛选/正则策略或补充新数据源，而不是换复杂模型。",
+      "evidenceRunIds": [
+        "D01",
+        "EXP01"
+      ],
+      "status": "active",
+      "createdAt": "2026-12-01T09:16:08.701Z"
+    }
+  ],
+  "proposalBatches": [],
+  "updatedAt": "2026-12-01T09:17:01.555Z"
+}

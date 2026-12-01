@@ -1,0 +1,230 @@
+def decompose_ceiling(
+    df: pd.DataFrame,
+    target: str,
+    features: list[str],
+    *,
+    id_column: str | None = None,
+    group_column: str | None = None,
+    n_splits: int = 5,
+    sparse_oof_probs: np.ndarray | None = None,
+    c_l2: float = 0.1,
+) -> dict[str, Any]:
+    """Compare HGB_d2_Raw vs HGB_d1_WOE5 vs LR_All_WOE5 vs LR_Sparse on the exact same OOF folds."""
+    y = pd.to_numeric(df[target], errors="coerce").to_numpy(dtype=np.int32)
+    folds = build_entity_oof_splits(df, target, id_column=id_column, n_splits=n_splits)
+
+    p_hgb_d2 = np.zeros(len(df), dtype=np.float64)
+    p_hgb_d1 = np.zeros(len(df), dtype=np.float64)
+    p_lr_all = np.zeros(len(df), dtype=np.float64)
+
+    for tr_idx, va_idx in folds:
+        df_tr = df.iloc[tr_idx].reset_index(drop=True)
+        df_va = df.iloc[va_idx].reset_index(drop=True)
+        y_tr = y[tr_idx]
+
+        # Raw numeric encoding for HGB_d2
+        raw_cols_tr = []
+        raw_cols_va = []
+        for f in features:
+            if pd.api.types.is_numeric_dtype(df_tr[f]):
+                raw_cols_tr.append(shared.numeric_values(df_tr[f]))
+                raw_cols_va.append(shared.numeric_values(df_va[f]))
+            else:
+                keys_tr = [shared.category_key(v) for v in df_tr[f]]
+                cats = sorted(set(keys_tr))
+                lookup = {k: float(i + 2) for i, k in enumerate(cats)}
+                raw_cols_tr.append(np.array([lookup.get(k, 0.0) for k in keys_tr], dtype=np.float64))
+                raw_cols_va.append(np.array([lookup.get(shared.category_key(v), 0.0) for v in df_va[f]], dtype=np.float64))
+        x_raw_tr = np.column_stack(raw_cols_tr)
+        x_raw_va = np.column_stack(raw_cols_va)
+
+        hgb_d2 = HistGradientBoostingClassifier(max_depth=3, max_leaf_nodes=7, min_samples_leaf=max(5, min(20, len(df_tr) // 10)), max_iter=80, random_state=42)
+        hgb_d2.fit(x_raw_tr, y_tr)
+        p_hgb_d2[va_idx] = hgb_d2.predict_proba(x_raw_va)[:, 1]
+
+        prep, _ = _fit_woe_preprocess(df_tr, y_tr, list(features), max_bins=5, min_share=0.05)
+        x_woe_tr = shared.transform(df_tr, prep)
+        x_woe_va = shared.transform(df_va, prep)
+
+        hgb_d1 = HistGradientBoostingClassifier(max_depth=1, max_leaf_nodes=2, min_samples_leaf=max(5, min(20, len(df_tr) // 10)), max_iter=80, random_state=42)
+        hgb_d1.fit(x_woe_tr, y_tr)
+        p_hgb_d1[va_idx] = hgb_d1.predict_proba(x_woe_va)[:, 1]
+
+        lr_all = _fit_l2_logistic(x_woe_tr, y_tr, c_l2)
+        p_lr_all[va_idx] = lr_all.predict_proba(x_woe_va)[:, 1]
+
+    if sparse_oof_probs is None:
+        sparse_res = evaluate_scorecard_oof(df, target, list(features), id_column=id_column, group_column=group_column, n_splits=n_splits)
+        p_sparse = sparse_res["oof_probabilities"]
+    else:
+        p_sparse = np.asarray(sparse_oof_probs, dtype=np.float64)
+
+    groups_arr = df[group_column].astype(str).to_numpy() if group_column and group_column in df.columns else None
+    auc_d2 = float(_safe_auc(y, p_hgb_d2) or 0.5)
+    auc_d1 = float(_safe_auc(y, p_hgb_d1) or 0.5)
+    auc_lr_all = float(_safe_auc(y, p_lr_all) or 0.5)
+    auc_sparse = float(_safe_auc(y, p_sparse) or 0.5)
+
+    interaction_gap = float(auc_d2 - auc_d1)
+    linearity_gap = float(auc_d1 - auc_lr_all)
+    selection_gap = float(auc_lr_all - auc_sparse)
+    total_gap = float(auc_d2 - auc_sparse)
+    ceiling_reached = total_gap <= 0.002
+
+    if selection_gap > 0.004:
+        action = "fix_selection_loss"
+    elif interaction_gap > 0.005:
+        action = "explore_interactions_or_tree"
+    elif ceiling_reached:
+        action = "stop_ceiling_reached"
+    else:
+        action = "incremental_feature_engineering"
+
+    return {
+        "models": {
+            "HGB_d2_Raw": {"auc": auc_d2, "ks": float(_safe_ks(y, p_hgb_d2) or 0.0), "group_auc": _group_weighted_auc(y, p_hgb_d2, groups_arr)},
+            "HGB_d1_WOE5": {"auc": auc_d1, "ks": float(_safe_ks(y, p_hgb_d1) or 0.0), "group_auc": _group_weighted_auc(y, p_hgb_d1, groups_arr)},
+            "LR_All_WOE5": {"auc": auc_lr_all, "ks": float(_safe_ks(y, p_lr_all) or 0.0), "group_auc": _group_weighted_auc(y, p_lr_all, groups_arr)},
+            "LR_Sparse": {"auc": auc_sparse, "ks": float(_safe_ks(y, p_sparse) or 0.0), "group_auc": _group_weighted_auc(y, p_sparse, groups_arr)},
+        },
+        "interaction_and_bin_gap": interaction_gap,
+        "linearity_gap": linearity_gap,
+        "selection_loss_gap": selection_gap,
+        "total_gap": total_gap,
+        "ceiling_reached": ceiling_reached,
+        "recommended_action": action,
+    }
+
+
+def paired_cluster_bootstrap(
+    y_true: np.ndarray,
+    probs_a: np.ndarray,
+    probs_b: np.ndarray,
+    *,
+    clusters: np.ndarray | None = None,
+    metric: str = "auc",
+    n_boot: int = 200,
+    random_state: int = 42,
+) -> dict[str, Any]:
+    """Clustered paired bootstrap 95% CI for metric(B) - metric(A)."""
+    y = np.asarray(y_true, dtype=np.int32)
+    pa = np.asarray(probs_a, dtype=np.float64)
+    pb = np.asarray(probs_b, dtype=np.float64)
+    fn = _safe_auc if metric == "auc" else _safe_ks
+    obs_a = fn(y, pa)
+    obs_b = fn(y, pb)
+    if obs_a is None or obs_b is None:
+        raise ValueError("Bootstrap requires both positive and negative labels")
+    obs_delta = float(obs_b - obs_a)
+
+    rng = np.random.default_rng(random_state)
+    deltas: list[float] = []
+    if clusters is not None:
+        cl = np.asarray(clusters)
+        unique_cl, inv = np.unique(cl, return_inverse=True)
+        cl_indices = [np.where(inv == i)[0] for i in range(len(unique_cl))]
+        n_cl = len(cl_indices)
+        for _ in range(int(n_boot)):
+            sampled = rng.integers(0, n_cl, size=n_cl)
+            idx = np.concatenate([cl_indices[i] for i in sampled])
+            if len(np.unique(y[idx])) < 2:
+                continue
+            va = fn(y[idx], pa[idx])
+            vb = fn(y[idx], pb[idx])
+            if va is not None and vb is not None:
+                deltas.append(float(vb - va))
+    else:
+        n = len(y)
+        for _ in range(int(n_boot)):
+            idx = rng.integers(0, n, size=n)
+            if len(np.unique(y[idx])) < 2:
+                continue
+            va = fn(y[idx], pa[idx])
+            vb = fn(y[idx], pb[idx])
+            if va is not None and vb is not None:
+                deltas.append(float(vb - va))
+
+    if len(deltas) < 10:
+        return {"metric": metric, "delta": obs_delta, "ci_low": obs_delta, "ci_high": obs_delta, "significant": False, "n_valid": len(deltas)}
+    ci_low = float(np.percentile(deltas, 2.5))
+    ci_high = float(np.percentile(deltas, 97.5))
+    significant = bool(ci_low > 0.0 or ci_high < 0.0)
+    return {
+        "metric": metric,
+        "delta": obs_delta,
+        "ci_low": ci_low,
+        "ci_high": ci_high,
+        "significant": significant,
+        "n_valid": len(deltas),
+    }
+
+
+_chart_saver = globals().get("save_chart")
+
+
+def _load_scorecard_charts():
+    try:
+        import scorecard_charts
+        return scorecard_charts
+    except ImportError:
+        import sys
+        scripts_dir = str(Path(__file__).resolve().parent)
+        if scripts_dir not in sys.path:
+            sys.path.insert(0, scripts_dir)
+        spec = importlib.util.spec_from_file_location("scorecard_charts", str(Path(__file__).resolve().with_name("scorecard_charts.py")))
+        assert spec and spec.loader
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod
+
+
+def plot_ceiling_waterfall(
+    ceiling_result: dict[str, Any],
+    *,
+    save: bool = True,
+    name: str = "ceiling-waterfall",
+    title: str = "上限拆解 · 模型差距归因",
+):
+    """Render ceiling decomposition waterfall chart and optionally save to canvas."""
+    scorecard_charts = _load_scorecard_charts()
+
+    fig = scorecard_charts.ceiling_waterfall(ceiling_result)
+    caption = scorecard_charts.caption_ceiling_waterfall(ceiling_result)
+    if save and _chart_saver is not None:
+        sig = inspect.signature(_chart_saver)
+        kwargs: dict[str, Any] = {"fig": fig}
+        if "caption" in sig.parameters or any(p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values()):
+            kwargs["caption"] = caption
+        if "category" in sig.parameters or any(p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values()):
+            kwargs["category"] = "diagnostic"
+        return _chart_saver(name, title, **kwargs)
+    return fig
+
+
+def plot_experiment_forest(
+    runs: list[dict[str, Any]],
+    *,
+    primary_metric: str = "oof_auc",
+    save: bool = True,
+    name: str = "experiment-forest",
+    title: str = "受控实验 · 显著性森林图",
+):
+    """Render controlled experiment delta + 95% CI forest plot and optionally save to canvas."""
+    scorecard_charts = _load_scorecard_charts()
+
+    fig = scorecard_charts.experiment_forest(runs, primary_metric=primary_metric)
+    caption = scorecard_charts.caption_experiment_forest(runs, primary_metric=primary_metric)
+    if save and _chart_saver is not None:
+        sig = inspect.signature(_chart_saver)
+        kwargs: dict[str, Any] = {"fig": fig}
+        if "caption" in sig.parameters or any(p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values()):
+            kwargs["caption"] = caption
+        if "category" in sig.parameters or any(p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values()):
+            kwargs["category"] = "diagnostic"
+        return _chart_saver(name, title, **kwargs)
+    return fig
+
+
+def export_portable_scorecard(
+    model_spec: dict[str, Any],
+    output_dir: str | Path,
