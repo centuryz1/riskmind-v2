@@ -1,0 +1,54 @@
+{
+  "files": [
+    {
+      "role": "dataset",
+      "name": "供应链订单贷_合成演示_建模数据.csv",
+      "path": "inputs/dataset.csv",
+      "relPath": "inputs/dataset.csv",
+      "sourceName": "供应链订单贷_合成演示_建模数据.csv",
+      "sourceSha256": "91309813fcdb0f7b22402a073eccd6a80555fe3d2d729ebf8d79f339cac2545c",
+      "sha256": "91309813fcdb0f7b22402a073eccd6a80555fe3d2d729ebf8d79f339cac2545c",
+      "versionPath": "inputs/versions/91309813fcdb0f7b22402a073eccd6a80555fe3d2d729ebf8d79f339cac2545c/供应链订单贷_合成演示_建模数据.csv",
+      "size": 1501228,
+      "createdAt": "2026-12-01T08:26:14.399Z"
+    },
+    {
+      "role": "dictionary",
+      "name": "供应链订单贷_合成演示_字段字典.csv",
+      "path": "inputs/dictionary.csv",
+      "relPath": "inputs/dictionary.csv",
+      "sourceName": "供应链订单贷_合成演示_字段字典.csv",
+      "sourceSha256": "93a0fcc908c67157977f6c7095652ab70ab0b07730d7596265171c9286b5044e",
+      "sha256": "93a0fcc908c67157977f6c7095652ab70ab0b07730d7596265171c9286b5044e",
+      "versionPath": "inputs/versions/93a0fcc908c67157977f6c7095652ab70ab0b07730d7596265171c9286b5044e/供应链订单贷_合成演示_字段字典.csv",
+      "size": 5268,
+      "createdAt": "2026-12-01T08:26:14.401Z"
+    }
+  ],
+  "versions": [
+    {
+      "role": "dataset",
+      "name": "供应链订单贷_合成演示_建模数据.csv",
+      "path": "inputs/dataset.csv",
+      "relPath": "inputs/dataset.csv",
+      "sourceName": "供应链订单贷_合成演示_建模数据.csv",
+      "sourceSha256": "91309813fcdb0f7b22402a073eccd6a80555fe3d2d729ebf8d79f339cac2545c",
+      "sha256": "91309813fcdb0f7b22402a073eccd6a80555fe3d2d729ebf8d79f339cac2545c",
+      "versionPath": "inputs/versions/91309813fcdb0f7b22402a073eccd6a80555fe3d2d729ebf8d79f339cac2545c/供应链订单贷_合成演示_建模数据.csv",
+      "size": 1501228,
+      "createdAt": "2026-12-01T08:26:14.399Z"
+    },
+    {
+      "role": "dictionary",
+      "name": "供应链订单贷_合成演示_字段字典.csv",
+      "path": "inputs/dictionary.csv",
+      "relPath": "inputs/dictionary.csv",
+      "sourceName": "供应链订单贷_合成演示_字段字典.csv",
+      "sourceSha256": "93a0fcc908c67157977f6c7095652ab70ab0b07730d7596265171c9286b5044e",
+      "sha256": "93a0fcc908c67157977f6c7095652ab70ab0b07730d7596265171c9286b5044e",
+      "versionPath": "inputs/versions/93a0fcc908c67157977f6c7095652ab70ab0b07730d7596265171c9286b5044e/供应链订单贷_合成演示_字段字典.csv",
+      "size": 5268,
+      "createdAt": "2026-12-01T08:26:14.401Z"
+    }
+  ]
+}

@@ -1,0 +1,56 @@
+{
+ "EXP03": {
+  "vs_exp02": {
+   "metric": "auc",
+   "delta": 0.0036922881932043294,
+   "ci_low": 0.0008717681987234938,
+   "ci_high": 0.006656721575267863,
+   "significant": true,
+   "n_valid": 500
+  },
+  "vs_exp01": {
+   "metric": "auc",
+   "delta": 0.0,
+   "ci_low": 0.0,
+   "ci_high": 0.0,
+   "significant": false,
+   "n_valid": 500
+  }
+ },
+ "EXP04": {
+  "vs_exp02": {
+   "metric": "auc",
+   "delta": 0.004535713051193047,
+   "ci_low": 0.0010637738616078834,
+   "ci_high": 0.007680870240988541,
+   "significant": true,
+   "n_valid": 500
+  },
+  "vs_exp01": {
+   "metric": "auc",
+   "delta": 0.0008434248579887171,
+   "ci_low": -0.0004728817068687607,
+   "ci_high": 0.0020675854484873218,
+   "significant": false,
+   "n_valid": 500
+  }
+ },
+ "EXP05": {
+  "vs_exp02": {
+   "metric": "auc",
+   "delta": 0.004853725702566036,
+   "ci_low": 0.0018349079734880094,
+   "ci_high": 0.007984992954183099,
+   "significant": true,
+   "n_valid": 500
+  },
+  "vs_exp01": {
+   "metric": "auc",
+   "delta": 0.0011614375093617069,
+   "ci_low": -0.0033275956394421572,
+   "ci_high": 0.00531512455685243,
+   "significant": false,
+   "n_valid": 500
+  }
+ }
+}

@@ -1,0 +1,35 @@
+{
+  "attempts": 1,
+  "baseline_sha256": null,
+  "features": [
+    "anchor_buyer_credit_tier",
+    "anchor_buyer_revenue_share",
+    "anchor_trade_relationship_years",
+    "buyer_avg_payment_delay_days",
+    "on_time_delivery_share_12m",
+    "order_cancellation_share_12m",
+    "digital_order_share_12m",
+    "order_amount_to_request",
+    "open_order_backlog",
+    "operating_cash_margin_12m",
+    "liability_to_asset_ratio",
+    "revenue_yoy",
+    "credit_dpd30_count_12m",
+    "credit_inquiry_count_3m"
+  ],
+  "model_sha256": "94e9525aea3f65d44d4a008925dd28505b5b01d69db315c381ec6e767596be15",
+  "params": {
+    "C": 1.0,
+    "base_score": 600,
+    "binning": "tree",
+    "bins": 5,
+    "good_bad_odds": 20,
+    "max_iter": 1000,
+    "monotonic": true,
+    "pdo": 20,
+    "smoothing": 0.5
+  },
+  "path": "workspace/scorecard/models/26eda09fe7934207a2960cc55fa3c973/c1f18e7124d30adc0566b016b9561fe940fd5d2a6b3c05e7aac46fce6735910b",
+  "question": null,
+  "revision": "26eda09fe7934207a2960cc55fa3c973"
+}

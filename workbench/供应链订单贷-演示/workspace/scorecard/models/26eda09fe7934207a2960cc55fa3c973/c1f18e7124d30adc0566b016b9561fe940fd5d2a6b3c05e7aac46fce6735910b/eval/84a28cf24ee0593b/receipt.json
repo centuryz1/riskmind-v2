@@ -1,0 +1,15 @@
+{
+  "evaluated_at": "2026-12-01T09:21:10.045430+00:00",
+  "input_sha256": "84a28cf24ee0593b83e9c5d77a0645143f3bcaa4922bd9597fba28c4701cbe7e",
+  "metrics": {
+    "auc": 0.8212564329275205,
+    "bad_rate": 0.14705882352941177,
+    "ks": 0.5140583554376658,
+    "rows": 1326
+  },
+  "model_sha256": "94e9525aea3f65d44d4a008925dd28505b5b01d69db315c381ec6e767596be15",
+  "prediction_path": "eval/84a28cf24ee0593b/predictions.csv",
+  "prediction_sha256": "cd36d3c198949d4fe9c3527c65434c4dd5fbcca2e1cec24d4e7f12539a504ef9",
+  "receipt_path": "eval/84a28cf24ee0593b/receipt.json",
+  "target": "bad_30dpd_180d"
+}

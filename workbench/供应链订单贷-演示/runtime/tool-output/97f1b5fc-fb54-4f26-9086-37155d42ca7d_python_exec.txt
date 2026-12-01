@@ -1,0 +1,198 @@
+[Cell #6 | OK | 42.5ms]
+
+<class 'dict'> ['__name__', '__doc__', '__package__', '__loader__', '__spec__', 'save_chart', '__file__', '__cached__', '__builtins__', 'annotations', 'importlib', 'inspect', 'json', 'math', 'Path', 'Any', 'np', 'pd', 'HistGradientBoostingClassifier', 'LogisticRegression', 'roc_auc_score', 'roc_curve', 'StratifiedGroupKFold', 'StratifiedKFold', 'DecisionTreeClassifier', 'shared', '_fit_l1_logistic', '_fit_l2_logistic', '_safe_auc', '_safe_ks', '_top_lift', '_group_weighted_auc', '_compute_vifs', 'audit_dataset', 'build_entity_oof_splits', '_pava_merge_rates', '_count_non_monotonic', 'pava_monotonic_binning', 'round_cuts_safe', '_fit_woe_preprocess', 'fit_clean_lr', 'evaluate_scorecard_oof', 'decompose_ceiling', 'paired_cluster_bootstrap', '_chart_saver', '_load_scorecard_charts', 'plot_ceiling_waterfall', 'plot_experiment_forest', 'export_portable_scorecard']
+
+## save_chart (name='chart', title='', fig=None, dpi=240, *, key=None, caption='', category='') -> 'str'
+
+## Path (*args, **kwargs)
+PurePath subclass that can make system calls.
+
+Path represents a filesystem path but unlike PurePath, also offers
+methods to do system calls on path objects. Depending on your system,
+instantiating a Path will return either a PosixPath or a WindowsPath
+object. You can also instantiate a PosixPath or WindowsPath directly,
+but cannot instantiate a WindowsPath on a POSIX system or vice versa.
+
+## Any (*args, **kwargs)
+Special type indicating an unconstrained type.
+
+- Any is compatible with every type.
+- Any assumed to have all methods.
+- All values assumed to be instances of Any.
+
+Note that all the above statements are true from the point of view of
+static type checkers. At runtime, Any should not be used with instance
+checks.
+
+## HistGradientBoostingClassifier (loss='log_loss', *, learning_rate=0.1, max_iter=100, max_leaf_nodes=31, max_depth=None, min_samples_leaf=20, l2_regularization=0.0, max_features=1.0, max_bins=255, categorical_features='from_dtype', monotonic_cst=None, interaction_cst=None, warm_start=False, early_stopping='auto', scoring='loss', validation_fraction=0.1, n_iter_no_change=10, tol=1e-07, verbose=0, random_state=None, class_weight=None)
+Histogram-based Gradient Boosting Classification Tree.
+
+This estimator is much faster than
+:class:`GradientBoostingClassifier<sklearn.ensemble.GradientBoostingClassifier>`
+for big datasets (n_samples >= 10 000).
+
+This estimator has native support for missing values (NaNs). During
+training, the tree grower learns at each split point whether samples
+with missing values should go to the left or right child, based on the
+potential gain. When predicting, samples with missing values are
+assigned to the left or right child consequently. If no missing values
+were encountered for a given feature during
+
+## LogisticRegression (penalty='deprecated', *, C=1.0, l1_ratio=0.0, dual=False, tol=0.0001, fit_intercept=True, intercept_scaling=1, class_weight=None, random_state=None, solver='lbfgs', max_iter=100, verbose=0, warm_start=False, n_jobs=None)
+Logistic Regression (aka logit, MaxEnt) classifier.
+
+This class implements regularized logistic regression using a set of available
+solvers. **Note that regularization is applied by default**. It can handle both
+dense and sparse input `X`. Use C-ordered arrays or CSR matrices containing 64-bit
+floats for optimal performance; any other input format will be converted (and
+copied).
+
+The solvers 'lbfgs', 'newton-cg', 'newton-cholesky' and 'sag' support only L2
+regularization with primal formulation, or no regularization. The 'liblinear'
+solver supports both L1 and L2 regularization (but not both, 
+
+## roc_auc_score (y_true, y_score, *, average='macro', sample_weight=None, max_fpr=None, multi_class='raise', labels=None)
+Compute Area Under the Receiver Operating Characteristic Curve (ROC AUC)     from prediction scores.
+
+Note: this implementation can be used with :term:`binary`, :term:`multiclass` and
+:term:`multilabel` classification, but some restrictions apply (see Parameters).
+
+Read more in the :ref:`User Guide <roc_metrics>`.
+
+Parameters
+----------
+y_true : array-like of shape (n_samples,) or (n_samples, n_classes)
+    True labels or binary label indicators. The binary and multiclass cases
+    expect labels with shape (n_samples,) while the multilabel case expects
+    binary label indicators with shape (n
+
+## roc_curve (y_true, y_score, *, pos_label=None, sample_weight=None, drop_intermediate=True)
+Compute Receiver operating characteristic (ROC).
+
+Note: Support beyond :term:`binary` classification tasks, via one-vs-rest or
+one-vs-one, is not implemented.
+
+Read more in the :ref:`User Guide <roc_metrics>`.
+
+Parameters
+----------
+y_true : array-like of shape (n_samples,)
+    True binary labels. If labels are not either {-1, 1} or {0, 1}, then
+    pos_label should be explicitly given.
+
+y_score : array-like of shape (n_samples,)
+    Target scores, can either be probability estimates of the positive
+    class, confidence values, or non-thresholded measure of decisions
+    (as returned by "deci
+
+## StratifiedGroupKFold (n_splits=5, shuffle=False, random_state=None)
+Class-wise stratified K-Fold iterator variant with non-overlapping groups.
+
+This cross-validation object is a variation of :class:`StratifiedKFold` that
+attempts to return stratified folds with non-overlapping groups. The folds are made
+by preserving the percentage of samples for each class in `y` in a binary or
+multiclass classification setting.
+
+Each group will appear exactly once in the test set across all folds (the
+number of distinct groups has to be at least equal to the number of folds).
+
+The difference between :class:`GroupKFold`
+and `StratifiedGroupKFold` is that
+the former attempts t
+
+## StratifiedKFold (n_splits=5, *, shuffle=False, random_state=None)
+Class-wise stratified K-Fold cross-validator.
+
+Provides train/test indices to split data in train/test sets.
+
+This cross-validation object is a variation of KFold that returns
+stratified folds. The folds are made by preserving the percentage of
+samples for each class in `y` in a binary or multiclass classification
+setting.
+
+Read more in the :ref:`User Guide <stratified_k_fold>`.
+
+For visualisation of cross-validation behaviour and
+comparison between common scikit-learn split methods
+refer to :ref:`sphx_glr_auto_examples_model_selection_plot_cv_indices.py`
+
+.. note::
+
+    Stratification on the 
+
+## DecisionTreeClassifier (*, criterion='gini', splitter='best', max_depth=None, min_samples_split=2, min_samples_leaf=1, min_weight_fraction_leaf=0.0, max_features=None, random_state=None, max_leaf_nodes=None, min_impurity_decrease=0.0, class_weight=None, ccp_alpha=0.0, monotonic_cst=None)
+A decision tree classifier.
+
+Read more in the :ref:`User Guide <tree>`.
+
+Parameters
+----------
+criterion : {"gini", "entropy", "log_loss"}, default="gini"
+    The function to measure the quality of a split. Supported criteria are
+    "gini" for the Gini impurity and "log_loss" and "entropy" both for the
+    Shannon information gain, see :ref:`tree_mathematical_formulation`.
+
+splitter : {"best", "random"}, default="best"
+    The strategy used to choose the split at each node. Supported
+    strategies are "best" to choose the best split and "random" to choose
+    the best random split.
+
+max_dept
+
+## _fit_l1_logistic (x: 'np.ndarray', y: 'np.ndarray', c_val: 'float') -> 'LogisticRegression'
+
+## _fit_l2_logistic (x: 'np.ndarray', y: 'np.ndarray', c_val: 'float') -> 'LogisticRegression'
+
+## _safe_auc (y: 'np.ndarray', p: 'np.ndarray') -> 'float | None'
+
+## _safe_ks (y: 'np.ndarray', p: 'np.ndarray') -> 'float | None'
+
+## _top_lift (y: 'np.ndarray', p: 'np.ndarray', frac: 'float') -> 'float'
+
+## _group_weighted_auc (y: 'np.ndarray', p: 'np.ndarray', groups: 'np.ndarray | None') -> 'float | None'
+
+## _compute_vifs (x_train: 'np.ndarray') -> 'list[float | None]'
+
+## audit_dataset (df: 'pd.DataFrame', target: 'str', *, id_column: 'str | None' = None, time_column: 'str | None' = None, group_column: 'str | None' = None, time_freq: 'str' = '6ME') -> 'dict[str, Any]'
+Audit dataset integrity: duplicates, coverage, pure-bad slices (AP-08), and feature PSI.
+
+## build_entity_oof_splits (df: 'pd.DataFrame', target: 'str', *, id_column: 'str | None' = None, n_splits: 'int' = 5, random_state: 'int' = 42) -> 'list[tuple[np.ndarray, np.ndarray]]'
+Build entity-isolated StratifiedGroupKFold splits (or StratifiedKFold when id_column is absent).
+
+## _pava_merge_rates (bad_counts: 'list[float]', totals: 'list[float]', direction: 'int') -> 'list[list[int]]'
+Pool Adjacent Violators Algorithm returning grouped original bin index lists.
+
+## _count_non_monotonic (rates: 'list[float]') -> 'int'
+
+## pava_monotonic_binning (values: 'np.ndarray', y: 'np.ndarray', *, max_bins: 'int' = 5, min_share: 'float' = 0.05, min_count: 'int' = 20, smoothing: 'float' = 0.5, tree_leaves: 'int' = 12) -> 'dict[str, Any]'
+Fit bidirectional smoothed-odds PAVA strictly monotonic binning on finite values + separate missing bin.
+
+## round_cuts_safe (cuts: 'list[float]', finite_values: 'np.ndarray') -> 'list[float]'
+Losslessly round right-closed cutpoints (-inf, c] with 0 training row movement.
+
+## _fit_woe_preprocess (df_train: 'pd.DataFrame', y_train: 'np.ndarray', features: 'list[str]', *, max_bins: 'int' = 5, min_share: 'float' = 0.05, smoothing: 'float' = 0.5) -> 'tuple[dict[str, Any], dict[str, dict[str, Any]]]'
+
+## fit_clean_lr (x_train: 'np.ndarray', y_train: 'np.ndarray', features: 'list[str]', *, c_l1: 'float' = 0.05, c_l2: 'float' = 0.01, max_corr: 'float' = 0.75, max_vif: 'float' = 5.0) -> 'dict[str, Any]'
+L1 positive selection -> coef*std greedy decorrelation -> post-subset VIF -> L2 non-negative refit.
+
+## evaluate_scorecard_oof (df: 'pd.DataFrame', target: 'str', features: 'list[str]', *, id_column: 'str | None' = None, time_column: 'str | None' = None, group_column: 'str | None' = None, n_splits: 'int' = 5, max_bins: 'int' = 5, min_share: 'float' = 0.05, smoothing: 'float' = 0.5, c_l1: 'float' = 0.05, c_l2: 'float' = 0.01, max_corr: 'float' = 0.75, max_vif: 'float' = 5.0, max_tpsi: 'float | None' = None) -> 'dict[str, Any]'
+100% end-to-end in-fold OOF evaluation returning the 6+ dimensional risk scorecard.
+
+## decompose_ceiling (df: 'pd.DataFrame', target: 'str', features: 'list[str]', *, id_column: 'str | None' = None, group_column: 'str | None' = None, n_splits: 'int' = 5, sparse_oof_probs: 'np.ndarray | None' = None, c_l2: 'float' = 0.1) -> 'dict[str, Any]'
+Compare HGB_d2_Raw vs HGB_d1_WOE5 vs LR_All_WOE5 vs LR_Sparse on the exact same OOF folds.
+
+## paired_cluster_bootstrap (y_true: 'np.ndarray', probs_a: 'np.ndarray', probs_b: 'np.ndarray', *, clusters: 'np.ndarray | None' = None, metric: 'str' = 'auc', n_boot: 'int' = 200, random_state: 'int' = 42) -> 'dict[str, Any]'
+Clustered paired bootstrap 95% CI for metric(B) - metric(A).
+
+## _chart_saver (name='chart', title='', fig=None, dpi=240, *, key=None, caption='', category='') -> 'str'
+
+## _load_scorecard_charts ()
+
+## plot_ceiling_waterfall (ceiling_result: 'dict[str, Any]', *, save: 'bool' = True, name: 'str' = 'ceiling-waterfall', title: 'str' = '上限拆解 · 模型差距归因')
+Render ceiling decomposition waterfall chart and optionally save to canvas.
+
+## plot_experiment_forest (runs: 'list[dict[str, Any]]', *, primary_metric: 'str' = 'oof_auc', save: 'bool' = True, name: 'str' = 'experiment-forest', title: 'str' = '受控实验 · 显著性森林图')
+Render controlled experiment delta + 95% CI forest plot and optionally save to canvas.
+
+## export_portable_scorecard (model_spec: 'dict[str, Any]', output_dir: 'str | Path', reference_df: 'pd.DataFrame | None' = None) -> 'dict[str, Any]'
+Export lossless rounded JSON bundle + zero-dependency inference script + atol=1e-12 replay audit.

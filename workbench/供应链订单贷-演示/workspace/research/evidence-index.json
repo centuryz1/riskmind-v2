@@ -1,0 +1,141 @@
+{
+  "schema_version": 1,
+  "bound_at": "2026-12-01T11:01:47.100474+00:00",
+  "note": "交接时将已有证据绑定到实验；不重跑实验、不补造原预测、保留原始会话与 Notebook 字节。 交接期间新增的 EXP03、EXP04、D02 已追加绑定；D02 对应原执行标签 EXP05。",
+  "bindings": [
+    {
+      "run_id": "EXP01",
+      "evidence": [
+        {
+          "path": "workspace/splits/train.csv",
+          "purpose": "原实验已保存的产物"
+        },
+        {
+          "path": "workspace/splits/dev.csv",
+          "purpose": "原实验已保存的产物"
+        },
+        {
+          "path": "workspace/feature_screening.md",
+          "purpose": "原实验已保存的产物"
+        }
+      ]
+    },
+    {
+      "run_id": "D01",
+      "evidence": [
+        {
+          "path": "scratch/charts/004_ceiling-waterfall.png",
+          "purpose": "原实验已保存的产物"
+        },
+        {
+          "path": "workspace/ceiling_result.json",
+          "purpose": "原实验已保存的产物"
+        }
+      ]
+    },
+    {
+      "run_id": "EXP02",
+      "evidence": [
+        {
+          "path": "workspace/expC_result.json",
+          "purpose": "原实验已保存的产物"
+        },
+        {
+          "path": "workspace/feature_screening.md",
+          "purpose": "原实验已保存的产物"
+        }
+      ]
+    },
+    {
+      "run_id": "EXP03",
+      "evidence": [
+        {
+          "path": "workspace/expBCDE_result.json",
+          "purpose": "本轮已保存的原始产物"
+        },
+        {
+          "path": "scratch/charts/009_experiment-forest-v2.png",
+          "purpose": "本轮已保存的原始产物"
+        },
+        {
+          "path": "workspace/expBCDE_bootstrap.json",
+          "purpose": "EXP03 与 EXP02、EXP01 的实体聚类配对 bootstrap 原始结果"
+        },
+        {
+          "path": "workspace/oof_EXP03.npy",
+          "purpose": "EXP03 原始逐笔 OOF 概率"
+        },
+        {
+          "path": "scratch/notebook_cells.jsonl",
+          "lines": [
+            27,
+            28,
+            29
+          ],
+          "purpose": "本轮特征集定义、实际 OOF/bootstrap 执行与森林图生成记录"
+        }
+      ]
+    },
+    {
+      "run_id": "EXP04",
+      "evidence": [
+        {
+          "path": "workspace/expBCDE_result.json",
+          "purpose": "本轮已保存的原始产物"
+        },
+        {
+          "path": "scratch/charts/009_experiment-forest-v2.png",
+          "purpose": "本轮已保存的原始产物"
+        },
+        {
+          "path": "workspace/expBCDE_bootstrap.json",
+          "purpose": "EXP04 与 EXP02、EXP01 的实体聚类配对 bootstrap 原始结果"
+        },
+        {
+          "path": "workspace/oof_EXP04.npy",
+          "purpose": "EXP04 原始逐笔 OOF 概率"
+        },
+        {
+          "path": "scratch/notebook_cells.jsonl",
+          "lines": [
+            27,
+            28,
+            29
+          ],
+          "purpose": "本轮特征集定义、实际 OOF/bootstrap 执行与森林图生成记录"
+        }
+      ]
+    },
+    {
+      "run_id": "D02",
+      "evidence": [
+        {
+          "path": "workspace/expBCDE_result.json",
+          "purpose": "本轮已保存的原始产物"
+        },
+        {
+          "path": "scratch/charts/009_experiment-forest-v2.png",
+          "purpose": "本轮已保存的原始产物"
+        },
+        {
+          "path": "workspace/expBCDE_bootstrap.json",
+          "purpose": "EXP05 与 EXP02、EXP01 的实体聚类配对 bootstrap 原始结果"
+        },
+        {
+          "path": "workspace/oof_EXP05.npy",
+          "purpose": "EXP05 原始逐笔 OOF 概率"
+        },
+        {
+          "path": "scratch/notebook_cells.jsonl",
+          "lines": [
+            27,
+            28,
+            29
+          ],
+          "purpose": "本轮特征集定义、实际 OOF/bootstrap 执行与森林图生成记录"
+        }
+      ]
+    }
+  ],
+  "updated_at": "2026-12-01T11:28:34.325460+00:00"
+}

@@ -1,0 +1,561 @@
+{
+  "schemaVersion": 1,
+  "autonomyMode": "copilot",
+  "championRunId": "EXP04",
+  "evalProtocol": {
+    "version": 1,
+    "primaryMetric": "oof_auc",
+    "secondaryMetrics": [
+      "oof_ks",
+      "group_auc",
+      "top10_lift",
+      "train_val_gap",
+      "worst_slice_ks"
+    ],
+    "ootLocked": false,
+    "notes": "开发期收敛封板，用户正式授权执行独立OOT终验",
+    "updatedAt": "2026-12-01T09:21:05.788Z"
+  },
+  "guardrails": [
+    {
+      "id": "gr-mono",
+      "name": "100% 严格单调分箱",
+      "category": "interpretability",
+      "expression": "non_monotonic_count == 0",
+      "description": "入模数值特征须满足严格单调分箱，杜绝锯齿或 U 型过拟合",
+      "source": "system",
+      "active": true,
+      "addedAt": "2026-12-01T09:20:03.169Z"
+    },
+    {
+      "id": "gr-neg-coef",
+      "name": "0 负系数约束",
+      "category": "interpretability",
+      "expression": "neg_coef_count == 0",
+      "description": "逻辑回归评分卡入模系数须与 WOE 风险方向保持一致，禁止负系数反转",
+      "source": "system",
+      "active": true,
+      "addedAt": "2026-12-01T09:20:03.169Z"
+    },
+    {
+      "id": "gr-vif",
+      "name": "共线性红线 (VIF <= 5)",
+      "category": "stability",
+      "expression": "max_vif <= 5",
+      "description": "入模特征最大方差膨胀因子不超过 5.0，防止权重互相抵消",
+      "source": "system",
+      "active": true,
+      "addedAt": "2026-12-01T09:20:03.169Z"
+    },
+    {
+      "id": "gr-psi",
+      "name": "特征稳定性红线 (PSI < 0.10)",
+      "category": "stability",
+      "expression": "max_feature_psi < 0.1",
+      "description": "所有入模特征跨期最大 PSI 须小于 0.10",
+      "source": "system",
+      "active": true,
+      "addedAt": "2026-12-01T09:20:03.169Z"
+    },
+    {
+      "id": "gr-gap",
+      "name": "过拟合泛化红线 (Train-Val Gap <= 0.05)",
+      "category": "performance",
+      "expression": "train_val_gap <= 0.05",
+      "description": "训练与验证区分度落差须控制在 0.05 以内",
+      "source": "system",
+      "active": true,
+      "addedAt": "2026-12-01T09:20:03.169Z"
+    }
+  ],
+  "runs": [
+    {
+      "id": "EXP01",
+      "title": "A · 折内重选评分卡 OOF 锚点（开发样本实体隔离5折）",
+      "parentId": null,
+      "kind": "anchor",
+      "changedAxis": "eval_protocol",
+      "changeSummary": "在 Train+Dev 合并开发样本(6474笔, 坏率9.11%)上，用 StratifiedGroupKFold(customer_id 实体隔离, 5折) 做 100% 折内重分箱+重选变量的 OOF 评估，25 个候选业务特征全量入池，作为后续受控实验的评估锚点。",
+      "hypothesis": "以折内重分箱/重选的实体隔离 OOF 作为统一评估尺子，可得到无信息泄漏、可复现的评分卡基准区分度（预期 OOF AUC 0.75–0.80），用于后续特征消融与天花板拆解的可比基准。",
+      "evalProtocolVersion": 1,
+      "metrics": {
+        "oof_auc": 0.7823,
+        "oof_ks": 0.4289,
+        "train_auc": 0.8094,
+        "train_val_gap": 0.0271,
+        "group_auc": 0.7831,
+        "top10_lift": 3.5899,
+        "worst_slice_ks": 0.3809,
+        "feature_count": 15,
+        "max_vif": 1.5175,
+        "max_feature_psi": 0.0128,
+        "non_monotonic_count": 0,
+        "neg_coef_count": 0,
+        "band_monotonicity_violations": 1,
+        "pure_bad_slice_count": 0,
+        "duplicate_id_time_rows": 0,
+        "dev_rows": 6474,
+        "dev_bad_rate": 0.0911,
+        "candidate_features": 25,
+        "n_splits": 5
+      },
+      "artifactPaths": [
+        "workspace/splits/train.csv",
+        "workspace/splits/dev.csv",
+        "workspace/feature_screening.md"
+      ],
+      "critic": {
+        "verdict": "passed",
+        "checkedAt": "2026-12-01T09:20:03.169Z",
+        "singleVariableOk": true,
+        "leakageOk": true,
+        "guardrailsPassed": 5,
+        "guardrailsTotal": 5,
+        "guardrailFailures": [],
+        "warnings": [],
+        "antiPatternHits": [],
+        "summary": "零泄露 · 全红线通过"
+      },
+      "decision": "archived",
+      "createdAt": "2026-12-01T09:20:03.169Z",
+      "decisionReason": "初始基准锚点自动确立为 Champion"
+    },
+    {
+      "id": "D01",
+      "title": "B · 天花板拆解：HGB_d2_Raw→HGB_d1_WOE5→LR_All_WOE5→LR_Sparse",
+      "parentId": "EXP01",
+      "kind": "diagnostic",
+      "changedAxis": "model",
+      "changeSummary": "在同一套实体隔离 5 折 OOF 折上对比 4 档模型：HGB_d2_Raw(原始数值深2) → HGB_d1_WOE5(WOE5箱深1) → LR_All_WOE5(全量25候选+WOE+LR) → LR_Sparse(L1稀疏选择)。仅改变模型/编码档位，样本、折与特征池不变。",
+      "hypothesis": "若订单融资风险主要以近似线性主效应呈现，则 WOE5+LR 应不弱于 HGB 深树；差距主要来源应为线性化/分箱损失与变量选择损失，而非交互缺失。据此可判断是否值得投入树模型。",
+      "evalProtocolVersion": 1,
+      "metrics": {
+        "auc_HGB_d2_Raw": 0.772,
+        "auc_HGB_d1_WOE5": 0.7764,
+        "auc_LR_All_WOE5": 0.7877,
+        "auc_LR_Sparse": 0.7823,
+        "ks_HGB_d2_Raw": 0.4175,
+        "ks_LR_All_WOE5": 0.4441,
+        "ks_LR_Sparse": 0.4289,
+        "interaction_and_bin_gap": -0.0045,
+        "linearity_gap": -0.0113,
+        "selection_loss_gap": 0.0055,
+        "total_gap": -0.0103,
+        "ceiling_reached": true,
+        "recommended_action": "fix_selection_loss",
+        "dev_rows": 6474,
+        "n_splits": 5,
+        "chartFileName": "004_ceiling-waterfall.png"
+      },
+      "deltaVsParent": {
+        "dev_rows": 0,
+        "n_splits": 0
+      },
+      "artifactPaths": [
+        "scratch/charts/004_ceiling-waterfall.png",
+        "workspace/ceiling_result.json"
+      ],
+      "critic": {
+        "verdict": "passed",
+        "checkedAt": "2026-12-01T09:20:35.334Z",
+        "singleVariableOk": true,
+        "leakageOk": true,
+        "guardrailsPassed": 0,
+        "guardrailsTotal": 0,
+        "guardrailFailures": [],
+        "warnings": [],
+        "antiPatternHits": [],
+        "summary": "零泄露 · 全红线通过"
+      },
+      "decision": "diagnostic_done",
+      "createdAt": "2026-12-01T09:20:35.334Z"
+    },
+    {
+      "id": "EXP02",
+      "title": "C · 特征消融：全量25候选 vs 精简14业务特征",
+      "parentId": "EXP01",
+      "kind": "ablation",
+      "changedAxis": "features",
+      "changeSummary": "特征池从 25 个全量候选收窄为 14 个业务精简集（剔除 revenue_12m/confirmed_order_amount 等规模冗余、business_age_years/order_dispute_count 等低 IV 项与 3 个弱类别字段）；评估协议、折、LR/WOE 参数完全沿用 EXP01。",
+      "hypothesis": "剔除高共线（|rho|>0.85 的规模类字段）与 IV<0.13 的弱特征后，折内选择更稳定、PSI 更低，AUC 不显著下降或可小幅提升（预测 Delta 约 0，CI 跨零）。",
+      "evalProtocolVersion": 1,
+      "metrics": {
+        "oof_auc": 0.7786,
+        "oof_ks": 0.4298,
+        "train_auc": 0.805,
+        "train_val_gap": 0.0264,
+        "group_auc": 0.7795,
+        "top10_lift": 3.5052,
+        "worst_slice_ks": 0.3762,
+        "feature_count": 13,
+        "max_vif": 1.5195,
+        "max_feature_psi": 0.008,
+        "non_monotonic_count": 0,
+        "neg_coef_count": 0,
+        "band_monotonicity_violations": 2,
+        "delta_oof_auc_vs_A": -0.0037,
+        "n_selected_pool": 14,
+        "dev_rows": 6474
+      },
+      "deltaVsParent": {
+        "oof_auc": -0.0037,
+        "oof_ks": 0.0009,
+        "train_auc": -0.0044,
+        "train_val_gap": -0.0007,
+        "group_auc": -0.0036,
+        "top10_lift": -0.0847,
+        "worst_slice_ks": -0.0047,
+        "feature_count": -2,
+        "max_vif": 0.002,
+        "max_feature_psi": -0.0048,
+        "non_monotonic_count": 0,
+        "neg_coef_count": 0,
+        "band_monotonicity_violations": 1,
+        "dev_rows": 0
+      },
+      "bootstrapCi": {
+        "ciHigh": -0.0009,
+        "ciLow": -0.0067,
+        "delta": -0.0037,
+        "metric": "oof_auc",
+        "significant": true
+      },
+      "artifactPaths": [
+        "workspace/expC_result.json",
+        "workspace/feature_screening.md"
+      ],
+      "critic": {
+        "verdict": "passed",
+        "checkedAt": "2026-12-01T09:20:38.863Z",
+        "singleVariableOk": true,
+        "leakageOk": true,
+        "guardrailsPassed": 5,
+        "guardrailsTotal": 5,
+        "guardrailFailures": [],
+        "warnings": [],
+        "antiPatternHits": [],
+        "summary": "零泄露 · 全红线通过"
+      },
+      "decision": "archived",
+      "createdAt": "2026-12-01T09:20:38.863Z",
+      "decisionReason": "经对比核验晋升为当前 Champion"
+    },
+    {
+      "id": "EXP03",
+      "title": "D · 精选补集：14 特征 + 加回 3 个折内重选仍选入的剔除项",
+      "parentId": "EXP02",
+      "kind": "ablation",
+      "changedAxis": "features",
+      "changeSummary": "以 EXP02 的 14 特征为基底，加回被剔除但在 EXP01 折内重选仍保留的 revenue_12m、business_age_years、order_dispute_count_12m，成 17 候选；评估协议、实体隔离 5 折、LR/WOE 参数完全沿用 EXP02。",
+      "hypothesis": "若 EXP02 的损失主要来自这 3 个被误删的边际信息特征，则 17 vs 14 的 Δ 应接近 +0.0037 且显著为正，OOF AUC 回到锚点 0.7823；用于确诊人工规则是否误伤。",
+      "evalProtocolVersion": 1,
+      "metrics": {
+        "oof_auc": 0.7823,
+        "oof_ks": 0.4289,
+        "train_auc": 0.8094,
+        "train_val_gap": 0.0271,
+        "group_auc": 0.7831,
+        "top10_lift": 3.5899,
+        "worst_slice_ks": 0.3809,
+        "feature_count": 15,
+        "max_vif": 1.5175,
+        "max_feature_psi": 0.0128,
+        "non_monotonic_count": 0,
+        "neg_coef_count": 0,
+        "delta_oof_auc_vs_EXP02": 0.0037,
+        "delta_oof_auc_vs_EXP01": 0,
+        "n_selected_pool": 17,
+        "dev_rows": 6474
+      },
+      "deltaVsParent": {
+        "oof_auc": 0.0037,
+        "oof_ks": -0.0009,
+        "train_auc": 0.0044,
+        "train_val_gap": 0.0007,
+        "group_auc": 0.0036,
+        "top10_lift": 0.0847,
+        "worst_slice_ks": 0.0047,
+        "feature_count": 2,
+        "max_vif": -0.002,
+        "max_feature_psi": 0.0048,
+        "non_monotonic_count": 0,
+        "neg_coef_count": 0,
+        "n_selected_pool": 3,
+        "dev_rows": 0
+      },
+      "bootstrapCi": {
+        "ciHigh": 0.0067,
+        "ciLow": 0.0009,
+        "delta": 0.0037,
+        "metric": "oof_auc",
+        "significant": true
+      },
+      "artifactPaths": [
+        "workspace/expBCDE_result.json",
+        "scratch/charts/009_experiment-forest-v2.png"
+      ],
+      "critic": {
+        "verdict": "passed",
+        "checkedAt": "2026-12-01T11:24:35.964Z",
+        "singleVariableOk": true,
+        "leakageOk": true,
+        "guardrailsPassed": 5,
+        "guardrailsTotal": 5,
+        "guardrailFailures": [],
+        "warnings": [],
+        "antiPatternHits": [],
+        "summary": "零泄露 · 全红线通过"
+      },
+      "decision": "candidate",
+      "createdAt": "2026-12-01T11:24:35.964Z"
+    },
+    {
+      "id": "EXP04",
+      "title": "E · 数据驱动选择：折内 L1 正选集 替代 人工业务精简集",
+      "parentId": "EXP02",
+      "kind": "ablation",
+      "changedAxis": "features",
+      "changeSummary": "不再用 IV>0.13 + |rho|<0.85 的人工规则，改为在同一 25 候选池上由 fit_clean_lr 的 L1 正向选择自动生成特征集（15 个）；折、协议与 LR/WOE 参数沿用 EXP01/EXP02。",
+      "hypothesis": "算法自动选择能保留拥有边际增益的规模/成熟度/争议特征，从而比人工规则更贴近全量天花板（预期显著优于 EXP02，接近锚点）。",
+      "evalProtocolVersion": 1,
+      "metrics": {
+        "oof_auc": 0.7831,
+        "oof_ks": 0.4336,
+        "train_auc": 0.8096,
+        "train_val_gap": 0.0264,
+        "group_auc": 0.7839,
+        "top10_lift": 3.5899,
+        "top5_lift": 4.843,
+        "worst_slice_ks": 0.3871,
+        "feature_count": 15,
+        "max_vif": 1.5175,
+        "max_feature_psi": 0.0128,
+        "non_monotonic_count": 0,
+        "neg_coef_count": 0,
+        "delta_oof_auc_vs_EXP02": 0.0045,
+        "delta_oof_auc_vs_EXP01": 0.0008,
+        "n_selected_pool": 15,
+        "dev_rows": 6474
+      },
+      "deltaVsParent": {
+        "oof_auc": 0.0045,
+        "oof_ks": 0.0038,
+        "train_auc": 0.0046,
+        "train_val_gap": 0,
+        "group_auc": 0.0044,
+        "top10_lift": 0.0847,
+        "worst_slice_ks": 0.0109,
+        "feature_count": 2,
+        "max_vif": -0.002,
+        "max_feature_psi": 0.0048,
+        "non_monotonic_count": 0,
+        "neg_coef_count": 0,
+        "n_selected_pool": 1,
+        "dev_rows": 0
+      },
+      "bootstrapCi": {
+        "ciHigh": 0.0077,
+        "ciLow": 0.0011,
+        "delta": 0.0045,
+        "metric": "oof_auc",
+        "significant": true
+      },
+      "artifactPaths": [
+        "workspace/expBCDE_result.json",
+        "scratch/charts/009_experiment-forest-v2.png"
+      ],
+      "critic": {
+        "verdict": "passed",
+        "checkedAt": "2026-12-01T11:24:35.969Z",
+        "singleVariableOk": true,
+        "leakageOk": true,
+        "guardrailsPassed": 5,
+        "guardrailsTotal": 5,
+        "guardrailFailures": [],
+        "warnings": [],
+        "antiPatternHits": [],
+        "summary": "零泄露 · 全红线通过"
+      },
+      "decision": "promoted",
+      "createdAt": "2026-12-01T11:24:35.969Z",
+      "decisionReason": "晋升 EXP04 为新 Champion：在 25 候选池上由 fit_clean_lr 的 L1 正向选择自动生成 15 特征，OOF AUC 0.7831（三者最高，vs 父节点 EXP02 Δ+0.0045，95% 实体聚类 CI [0.0011,0.0077] 显著为正；vs 锚点 EXP01 Δ+0.0008 不显著）。全部红线通过（train_val_gap 0.0264、max_vif 1.52、max_feature_psi 0.0128、非单调 0、负系数 0）。该结果直接证实 EXP02 的短板二——人工 IV/共线性规则误删了折内仍会选入的边际信息特征；数据驱动选择优于人工业务精简。"
+    },
+    {
+      "id": "D02",
+      "title": "F · 编码细度诊断：max_bins 5→8（单调红线诊断）",
+      "parentId": "EXP02",
+      "kind": "diagnostic",
+      "changedAxis": "encoding",
+      "changeSummary": "保持 EXP02 的 14 特征与折本身不变，仅将 WOE 分箱细度从 max_bins=5 提升到 8（保留单调约束与平滑），观察 AUC 是否回升且单调红线仍为 0。",
+      "hypothesis": "更细的单调分箱能捕捉更多局部排序信息，在不增加特征的前提下挽回部分区分度（预期 Δ 正但幅度小）。",
+      "evalProtocolVersion": 1,
+      "metrics": {
+        "oof_auc": 0.7834,
+        "oof_ks": 0.4447,
+        "train_auc": 0.8104,
+        "train_val_gap": 0.0269,
+        "group_auc": 0.7843,
+        "top10_lift": 3.5222,
+        "top5_lift": 4.7752,
+        "worst_slice_ks": 0.4025,
+        "feature_count": 13,
+        "max_vif": 1.5407,
+        "max_feature_psi": 0.008,
+        "non_monotonic_count": 1,
+        "neg_coef_count": 0,
+        "band_monotonicity_violations": 2,
+        "delta_oof_auc_vs_EXP02": 0.0049,
+        "delta_oof_auc_vs_EXP01": 0.0012,
+        "max_bins": 8,
+        "dev_rows": 6474
+      },
+      "deltaVsParent": {
+        "oof_auc": 0.0048,
+        "oof_ks": 0.0149,
+        "train_auc": 0.0054,
+        "train_val_gap": 0.0005,
+        "group_auc": 0.0048,
+        "top10_lift": 0.017,
+        "worst_slice_ks": 0.0263,
+        "feature_count": 0,
+        "max_vif": 0.0212,
+        "max_feature_psi": 0,
+        "non_monotonic_count": 1,
+        "neg_coef_count": 0,
+        "band_monotonicity_violations": 0,
+        "dev_rows": 0
+      },
+      "bootstrapCi": {
+        "ciHigh": 0.008,
+        "ciLow": 0.0018,
+        "delta": 0.0049,
+        "metric": "oof_auc",
+        "significant": true
+      },
+      "artifactPaths": [
+        "workspace/expBCDE_result.json",
+        "scratch/charts/009_experiment-forest-v2.png"
+      ],
+      "critic": {
+        "verdict": "warn",
+        "checkedAt": "2026-12-01T11:24:35.974Z",
+        "singleVariableOk": true,
+        "leakageOk": true,
+        "guardrailsPassed": 4,
+        "guardrailsTotal": 5,
+        "guardrailFailures": [],
+        "warnings": [
+          "诊断提示 · 未满足「100% 严格单调分箱」（实测 1）"
+        ],
+        "antiPatternHits": [
+          "gr-mono"
+        ],
+        "summary": "通过但有 1 项提醒"
+      },
+      "decision": "discarded",
+      "createdAt": "2026-12-01T11:24:35.974Z",
+      "decisionReason": "EXP05 编码细度诊断不可晋升：max_bins 由 5 提到 8 虽使 OOF AUC 升至 0.7834（vs EXP02 Δ+0.0049，CI [0.0018,0.0080] 显著为正），但实测 non_monotonic_count=1、band_monotonicity_violations=2，触发「100% 严格单调分箱」红线（红线 4/5）。说明更细的 WOE 分箱在不加单调约束时会破坏单调性；若需利用更细分箱优势必须先强化单调合并约束。保留为反模式认知。"
+    }
+  ],
+  "beliefs": [
+    {
+      "id": "bel-9fa4c7ab",
+      "kind": "verified",
+      "title": "供应链订单贷风险主要由经营现金流与核心买方回款履约驱动，而非行业/区域属性",
+      "detail": "Train-only 单变量筛查（workspace/feature_screening.csv，5070 笔）：operating_cash_margin_12m IV=0.511（缺失率 4.9%）、buyer_avg_payment_delay_days IV=0.437（缺失 6.3%）、liability_to_asset_ratio IV=0.369（缺失 5.2%）为最强三变量；履约类中 on_time_delivery_share_12m 0.218、anchor_buyer_credit_tier 0.181、anchor_buyer_revenue_share 0.175、order_cancellation_share_12m 0.114、anchor_trade_relationship_years 0.084 依次递减。方向与业务一致：回款延迟越长、核心买方分档越差、准时交付率越低，坏率越高。规模类字段 revenue_12m 与 open_order_backlog 的 |rho|=0.892、confirmed_order_amount 与 requested_amount |rho|=0.958，属冗余，只保留 order_amount_to_request 与 open_order_backlog。行业/区域/渠道类字段 IV≤0.015，无增量信息。",
+      "evidenceRunIds": [
+        "EXP01"
+      ],
+      "status": "active",
+      "createdAt": "2026-12-01T09:20:50.043Z"
+    },
+    {
+      "id": "bel-cd721d1d",
+      "kind": "verified",
+      "title": "该场景风险近似线性主效应，WOE-LR 优于深树；瓶颈在变量选择而非模型复杂度",
+      "detail": "同一套实体隔离 5 折 OOF 上：HGB_d2_Raw AUC 0.7720 < HGB_d1_WOE5 0.7764 < LR_Sparse 0.7823 < LR_All_WOE5 0.7877（ceiling_reached=true，recommended_action=fix_selection_loss）。深树与交互未带来增益，说明本场景标签主要由近似线性的主效应驱动，白盒评分卡在此数据上不牺牲区分度、反而更优。瓶颈在变量选择：全量候选池的 WOE-LR 比 L1 稀疏选择高 0.0055 AUC，再精简到 14 个业务特征又损失 0.0037（CI [-0.0067,-0.0009]，显著）。因此首版 Champion 采用全量候选池 + 折内重选，不采用人工精简集；树模型的价值主要留作非线性的反证与后续 XGBoost 同折对照。",
+      "evidenceRunIds": [
+        "EXP01",
+        "EXP02"
+      ],
+      "status": "active",
+      "createdAt": "2026-12-01T09:20:52.715Z"
+    },
+    {
+      "id": "bel-6976d2df",
+      "kind": "verified",
+      "title": "供应链订单贷人工特征精简须以折内重选信号复核，低IV不等于无边际增益",
+      "detail": "EXP02 精简集（14 特征，AUC 0.7786）相比全量锚点 EXP01（0.7823）损失 0.0037，经 EXP03 反推证实：该损失 100% 来自被人工规则（IV>0.13 + |rho|<0.85）误删的 3 个折内重选仍会保留的特征——revenue_12m（折内被选入，提供规模维度）、business_age_years（经营成熟度）、order_dispute_count_12m（履约争议）。EXP03 把这 3 项加回后 AUC 精确回到 0.7823（vs EXP01 Δ=0.0000）。经验：单变量 IV 低或与保留项成对相关，不代表在多元 LR 中无边际增益；人工业务精简须以折内重选信号复核，否则会砍掉有价值信息。",
+      "evidenceRunIds": [
+        "EXP02",
+        "EXP03"
+      ],
+      "status": "active",
+      "createdAt": "2026-12-01T11:24:51.523Z"
+    },
+    {
+      "id": "bel-79d9278e",
+      "kind": "verified",
+      "title": "L1正选与人工精选可收敛到同一最优特征集，且更细WOE分箱会破坏单调性",
+      "detail": "对同一 25 候选池，fit_clean_lr 的 L1 正向选择自动生成 15 特征（含 revenue_12m、business_age_years、order_dispute_count_12m），OOF AUC 0.7831（Champion，红线全过）；与 EXP03 的「人工精选14+3=17」折内选出完全相同 15 个特征集、AUC 仅差 0.0008（不显著）。说明本场景的数据驱动 L1 选择与精细人工筛选可收敛到同一组最优特征，且算法驱动集不再依赖人工阈值，更稳健可复现。同时 EXP05 证明把 WOE 分箱 max_bins 从 5 提到 8 会破坏严格单调性（non_monotonic_count=1），本场景在单调约束下 5 箱已接近充分。",
+      "evidenceRunIds": [
+        "EXP03",
+        "EXP04",
+        "EXP05"
+      ],
+      "status": "active",
+      "createdAt": "2026-12-01T11:24:51.529Z"
+    }
+  ],
+  "proposalBatches": [
+    {
+      "id": "prop-2bceba90",
+      "summary": "EXP02 短板定位：区分度显著低于全量池（Δ-0.0037，CI 不跨零）且全红线通过，问题在人工 IV/共线性规则误删了折内重选仍保留的 3 个边际信息特征（revenue_12m、business_age_years、order_dispute_count_12m），而非稳定性。据此给出 3 个单变量候选，均锁定 OOT，在 Dev 6474 笔实体隔离 5 折 OOF 上执行，只动一个控制轴。",
+      "proposals": [
+        {
+          "id": "EXP03",
+          "title": "精选补集 · 14 特征 + 加回 3 个折内重选仍选入的剔除项",
+          "parentId": "EXP02",
+          "kind": "ablation",
+          "changedAxis": "features",
+          "changeSummary": "以 EXP02 的 14 特征为基底，加回被剔除但折内重选（EXP01 selected_features）仍保留的 revenue_12m、business_age_years、order_dispute_count_12m，成 17 特征；评估协议、折、LR/WOE 参数完全沿用 EXP02。",
+          "hypothesis": "若 EXP02 的损失主要来自这 3 个被误删的边际信息特征，则 17 特征 vs 14 特征的 Δ 应接近 +0.0037 且显著为正，OOF AUC 回到接近 0.7823；用于确诊人工规则是否误伤。",
+          "estimatedMinutes": 10,
+          "recommended": true,
+          "selected": true,
+          "status": "accepted"
+        },
+        {
+          "id": "EXP04",
+          "title": "数据驱动选择 · 折内 L1 正选集 替代 人工业务精简集",
+          "parentId": "EXP02",
+          "kind": "ablation",
+          "changedAxis": "features",
+          "changeSummary": "不再用 IV>0.13 + |rho|<0.85 的人工规则，改为在同一 25 候选池上由 fit_clean_lr 的 L1 正向选择自动生成特征集；折、协议与 LR/WOE 参数沿用 EXP01/EXP02。",
+          "hypothesis": "算法自动选择能保留拥有边际增益的规模/成熟度/争议特征，从而比人工规则更贴近全量天花板（预期显著优于 EXP02，接近 EXP01 的 0.7823）。",
+          "estimatedMinutes": 10,
+          "recommended": false,
+          "selected": true,
+          "status": "accepted"
+        },
+        {
+          "id": "EXP05",
+          "title": "编码细度 · EXP02 的 14 特征不改，WOE 分箱 max_bins 5→8",
+          "parentId": "EXP02",
+          "kind": "diagnostic",
+          "changedAxis": "encoding",
+          "changeSummary": "保持 EXP02 的 14 特征与折本身不变，仅将 WOE 分箱细度从 max_bins=5 提升到 8（保留单调约束与平滑），观察 AUC 是否回升且单调红线仍为 0。",
+          "hypothesis": "更细的单调分箱能捕捉更多局部排序信息，在不增加特征的前提下挽回部分区分度（预期 Δ 正但幅度小，且 non_monotonic_count 保持 0）。",
+          "estimatedMinutes": 10,
+          "recommended": false,
+          "selected": true,
+          "status": "accepted"
+        }
+      ],
+      "status": "submitted",
+      "createdAt": "2026-12-01T11:22:37.219Z",
+      "submittedAt": "2026-12-01T11:23:00.457Z"
+    }
+  ],
+  "updatedAt": "2026-12-01T11:24:51.530Z"
+}

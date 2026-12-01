@@ -1,0 +1,160 @@
+{
+  "columns": {
+    "anchor_buyer_credit_tier": {
+      "kind": "categorical",
+      "mapping": {
+        "missing:": 1,
+        "value:核心买方A档": 2,
+        "value:核心买方B档": 3,
+        "value:核心买方C档": 4
+      },
+      "unknown": 0
+    },
+    "anchor_buyer_revenue_share": {
+      "kind": "numeric",
+      "median": 0.57905
+    },
+    "anchor_trade_relationship_years": {
+      "kind": "numeric",
+      "median": 3.08
+    },
+    "bank_relationship_months": {
+      "kind": "numeric",
+      "median": 8.0
+    },
+    "business_age_years": {
+      "kind": "numeric",
+      "median": 7.09
+    },
+    "buyer_avg_payment_delay_days": {
+      "kind": "numeric",
+      "median": 9.66
+    },
+    "confirmed_order_amount": {
+      "kind": "numeric",
+      "median": 426.975
+    },
+    "contractual_payment_days": {
+      "kind": "numeric",
+      "median": 60.0
+    },
+    "credit_dpd30_count_12m": {
+      "kind": "numeric",
+      "median": 0.0
+    },
+    "credit_inquiry_count_3m": {
+      "kind": "numeric",
+      "median": 2.0
+    },
+    "digital_order_share_12m": {
+      "kind": "numeric",
+      "median": 0.5665
+    },
+    "industry": {
+      "kind": "categorical",
+      "mapping": {
+        "missing:": 1,
+        "value:包装耗材": 2,
+        "value:工业材料": 3,
+        "value:汽车零部件": 4,
+        "value:电子制造配套": 5,
+        "value:通用设备配套": 6
+      },
+      "unknown": 0
+    },
+    "liability_to_asset_ratio": {
+      "kind": "numeric",
+      "median": 0.4611
+    },
+    "on_time_delivery_share_12m": {
+      "kind": "numeric",
+      "median": 0.9119
+    },
+    "open_order_backlog": {
+      "kind": "numeric",
+      "median": 636.39
+    },
+    "operating_cash_margin_12m": {
+      "kind": "numeric",
+      "median": 0.1001
+    },
+    "order_amount_to_request": {
+      "kind": "numeric",
+      "median": 1.83
+    },
+    "order_cancellation_share_12m": {
+      "kind": "numeric",
+      "median": 0.0646
+    },
+    "order_dispute_count_12m": {
+      "kind": "numeric",
+      "median": 0.0
+    },
+    "origination_channel": {
+      "kind": "categorical",
+      "mapping": {
+        "missing:": 1,
+        "value:分支机构": 2,
+        "value:生态合作": 3,
+        "value:线上自营": 4
+      },
+      "unknown": 0
+    },
+    "region_group": {
+      "kind": "categorical",
+      "mapping": {
+        "missing:": 1,
+        "value:华东": 2,
+        "value:华中": 3,
+        "value:华北": 4,
+        "value:华南": 5,
+        "value:西部": 6
+      },
+      "unknown": 0
+    },
+    "requested_amount": {
+      "kind": "numeric",
+      "median": 236.10500000000002
+    },
+    "requested_tenor_months": {
+      "kind": "numeric",
+      "median": 12.0
+    },
+    "revenue_12m": {
+      "kind": "numeric",
+      "median": 1817.1350000000002
+    },
+    "revenue_yoy": {
+      "kind": "numeric",
+      "median": 0.10164999999999999
+    }
+  },
+  "features": [
+    "industry",
+    "region_group",
+    "origination_channel",
+    "business_age_years",
+    "revenue_12m",
+    "revenue_yoy",
+    "operating_cash_margin_12m",
+    "liability_to_asset_ratio",
+    "credit_dpd30_count_12m",
+    "credit_inquiry_count_3m",
+    "bank_relationship_months",
+    "requested_amount",
+    "requested_tenor_months",
+    "anchor_buyer_credit_tier",
+    "anchor_buyer_revenue_share",
+    "confirmed_order_amount",
+    "open_order_backlog",
+    "contractual_payment_days",
+    "buyer_avg_payment_delay_days",
+    "order_cancellation_share_12m",
+    "on_time_delivery_share_12m",
+    "anchor_trade_relationship_years",
+    "order_dispute_count_12m",
+    "digital_order_share_12m",
+    "order_amount_to_request"
+  ],
+  "method": "ordinal"
+}

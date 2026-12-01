@@ -1,0 +1,8 @@
+{
+  "artifact_sha256": {
+    "manifest.json": "356ac920b45fcd30187b5f4b0920976eca7c38edd3aed826a3b493ce5702c351",
+    "model.json": "5a0bae0b62e68b14eb790949d3f9860b5baedbec2a2fe6e0b00da6ac20bf13bd",
+    "preprocess.json": "db634f27329ed58d233d5e7eb057e0479e95442e51a2b65b389478cfe695f2da"
+  },
+  "model_sha256": "d2195faf474ea99e38ea0e40e9fb498eaa9b028c43147718b6df7952c3069755"
+}

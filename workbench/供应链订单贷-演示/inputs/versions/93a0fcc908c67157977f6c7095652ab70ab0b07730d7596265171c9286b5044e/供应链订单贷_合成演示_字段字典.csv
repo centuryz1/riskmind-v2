@@ -1,0 +1,29 @@
+﻿field,name,role,dtype,unit,available_at,definition,missing_meaning
+customer_id,合成主体编号,id,string,,申请日,一行一笔已放款申请，每个虚构主体仅保留一笔。用于主体隔离和逐笔追溯，排除出模型。,
+application_date,贷款申请日,time,date,YYYY-MM-DD,申请日,合成贷款申请和特征观察日。用于时间切分，排除出模型。训练 2023-01-01 至 2024-06-30，开发验证 2025-01-01 至 2025-06-30，独立 OOT 2026-01-01 至 2026-05-31，均含首尾。2024、2025 年下半年为标签成熟缓冲期，未抽取样本。只用训练集拟合分箱和模型，冻结基线后评估独立 OOT。,
+industry,所属行业,feature,category,,申请日或之前,按虚构主体申请时的主营业务划分。,
+region_group,经营区域,feature,category,,申请日或之前,主营地点所属大区。,
+origination_channel,获客渠道,feature,category,,申请日或之前,申请的首次进件来源。,
+business_age_years,持续经营年限,feature,decimal,年,申请日或之前,主体登记日至申请日的年数。,
+revenue_12m,近12个月营业收入,feature,decimal,万元,申请日或之前,申请日前最近 12 个已结束月份的营业收入合计。,
+revenue_yoy,营业收入同比,feature,decimal,增速（小数）,申请日或之前,最近 12 个已结束月份营业收入较上年同期的变动率。,可比上年同期流水或财务数据未完整取得。
+operating_cash_margin_12m,经营现金净流入率,feature,decimal,比例（小数）,申请日或之前,近 12 个已结束月份经营活动现金净流入除以同期营业收入。负值表示经营现金净流出。,现金流口径数据未完整取得。
+liability_to_asset_ratio,资产负债率,feature,decimal,比例（0–1）,申请日或之前,申请时最新可用的资产负债表中负债总额除以资产总额。,申请时未取得可用资产负债表。
+credit_dpd30_count_12m,历史征信30天逾期笔数,feature,integer,笔,申请日或之前,申请日前 12 个月内，其他或历史已发生信贷中曾达到 30 天逾期的去重借据数。,
+credit_inquiry_count_3m,近3个月信贷查询次数,feature,integer,次,申请日或之前,申请日前近 90 个自然日内征信贷款类查询次数。,
+bank_relationship_months,本行历史往来月数,feature,integer,月,申请日或之前,首次本行往来到本次申请的完整月数，首次往来记 0。,
+requested_amount,申请金额,feature,decimal,万元,申请日或之前,客户在申请时提交的本金金额。,
+requested_tenor_months,申请期限,feature,integer,月,申请日或之前,客户在申请时提交的贷款期限。,
+anchor_buyer_credit_tier,核心买方信用分档,feature,category,,申请日或之前,申请日可取得的虚构核心买方内部信用等级。,
+anchor_buyer_revenue_share,核心买方收入占比,feature,decimal,比例（0–1）,申请日或之前,近 12 个已结束月份核心买方贡献收入除以同期营业收入。,
+confirmed_order_amount,融资对应确认订单额,feature,decimal,万元,申请日或之前,申请时已由核心买方确认且本次申请对应的订单总金额。,
+open_order_backlog,未履约确认订单余额,feature,decimal,万元,申请日或之前,申请时未完成履约的已确认订单余额，含本次申请对应订单。,
+contractual_payment_days,合同约定账期,feature,integer,天,申请日或之前,本次融资对应订单的约定回款天数。,
+buyer_avg_payment_delay_days,核心买方历史平均回款延迟,feature,decimal,天,申请日或之前,近 12 个已结束月份已结算订单相对合同到期日的平均非负延迟天数，按金额加权。,买方历史回款明细不足。
+order_cancellation_share_12m,近12个月订单取消率,feature,decimal,比例（0–1）,申请日或之前,近 12 个已结束月份已确认后取消的订单笔数除以同期已确认订单数。,
+on_time_delivery_share_12m,近12个月准时交付率,feature,decimal,比例（0–1）,申请日或之前,近 12 个已结束月份到期订单中准时交付的笔数比例。,
+anchor_trade_relationship_years,核心买方合作年限,feature,decimal,年,申请日或之前,与核心买方首次交易至申请日的年数。,
+order_dispute_count_12m,近12个月订单争议笔数,feature,integer,笔,申请日或之前,申请前 12 个已结束月份有对账、交付或质量争议的订单笔数。,
+digital_order_share_12m,电子确认订单占比,feature,decimal,比例（0–1）,申请日或之前,近 12 个已结束月份经电子系统确认的订单笔数比例。,
+order_amount_to_request,确认订单金额覆盖倍数,feature,decimal,倍,申请日或之前,融资对应确认订单额除以申请金额，原始字段用于解释额度逻辑，可在建模时做冗余筛选。,
+bad_30dpd_180d,放款后180天内逾期30天标签,target,integer,0/1,放款后第180日,1＝放款后第 1–180 个自然日内至少一次达到逾期 30 天（DPD≥30），0＝完整表现期内从未达到。样本为合成的历史已放款申请，设定为申请当天放款。表现观察截止 2026-11-30，全量标签均已成熟。特征全部取自申请时可获取的快照。,无缺失。该字段仅用于监督学习与评估。
