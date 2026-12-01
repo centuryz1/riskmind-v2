@@ -1,0 +1,72 @@
+{
+  "columns": {
+    "active_sales_days_90d": {
+      "kind": "numeric",
+      "median": 80.0
+    },
+    "credit_dpd30_count_12m": {
+      "kind": "numeric",
+      "median": 0.0
+    },
+    "credit_inquiry_count_3m": {
+      "kind": "numeric",
+      "median": 2.0
+    },
+    "fixed_cost_cash_cover_months": {
+      "kind": "numeric",
+      "median": 2.79
+    },
+    "liability_to_asset_ratio": {
+      "kind": "numeric",
+      "median": 0.46040000000000003
+    },
+    "merchant_turnover_90d": {
+      "kind": "numeric",
+      "median": 31.44
+    },
+    "operating_cash_margin_12m": {
+      "kind": "numeric",
+      "median": 0.0999
+    },
+    "refund_amount_share_90d": {
+      "kind": "numeric",
+      "median": 0.0406
+    },
+    "rent_to_revenue_ratio": {
+      "kind": "numeric",
+      "median": 0.1225
+    },
+    "repeat_customer_share_90d": {
+      "kind": "numeric",
+      "median": 0.3329
+    },
+    "revenue_yoy": {
+      "kind": "numeric",
+      "median": 0.1063
+    },
+    "shop_tenure_months": {
+      "kind": "numeric",
+      "median": 29.0
+    },
+    "weekly_turnover_cv_13w": {
+      "kind": "numeric",
+      "median": 0.38
+    }
+  },
+  "features": [
+    "weekly_turnover_cv_13w",
+    "fixed_cost_cash_cover_months",
+    "operating_cash_margin_12m",
+    "liability_to_asset_ratio",
+    "merchant_turnover_90d",
+    "credit_inquiry_count_3m",
+    "active_sales_days_90d",
+    "rent_to_revenue_ratio",
+    "revenue_yoy",
+    "repeat_customer_share_90d",
+    "refund_amount_share_90d",
+    "credit_dpd30_count_12m",
+    "shop_tenure_months"
+  ],
+  "method": "ordinal"
+}

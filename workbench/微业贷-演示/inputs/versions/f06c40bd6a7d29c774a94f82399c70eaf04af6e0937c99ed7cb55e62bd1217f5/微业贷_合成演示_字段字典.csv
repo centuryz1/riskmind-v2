@@ -1,0 +1,29 @@
+﻿field,name,role,dtype,unit,available_at,definition,missing_meaning
+customer_id,合成主体编号,id,string,,申请日,一行一笔已放款申请，每个虚构主体仅保留一笔。用于主体隔离和逐笔追溯，排除出模型。,
+application_date,贷款申请日,time,date,YYYY-MM-DD,申请日,合成贷款申请和特征观察日。用于时间切分，排除出模型。训练 2023-01-01 至 2024-06-30，开发验证 2025-01-01 至 2025-06-30，独立 OOT 2026-01-01 至 2026-05-31，均含首尾。2024、2025 年下半年为标签成熟缓冲期，未抽取样本。只用训练集拟合分箱和模型，冻结基线后评估独立 OOT。,
+industry,所属行业,feature,category,,申请日或之前,按虚构主体申请时的主营业务划分。,
+region_group,经营区域,feature,category,,申请日或之前,主营地点所属大区。,
+origination_channel,获客渠道,feature,category,,申请日或之前,申请的首次进件来源。,
+business_age_years,持续经营年限,feature,decimal,年,申请日或之前,主体登记日至申请日的年数。,
+revenue_12m,近12个月营业收入,feature,decimal,万元,申请日或之前,申请日前最近 12 个已结束月份的营业收入合计。,
+revenue_yoy,营业收入同比,feature,decimal,增速（小数）,申请日或之前,最近 12 个已结束月份营业收入较上年同期的变动率。,可比上年同期流水或财务数据未完整取得。
+operating_cash_margin_12m,经营现金净流入率,feature,decimal,比例（小数）,申请日或之前,近 12 个已结束月份经营活动现金净流入除以同期营业收入。负值表示经营现金净流出。,现金流口径数据未完整取得。
+liability_to_asset_ratio,资产负债率,feature,decimal,比例（0–1）,申请日或之前,申请时最新可用的资产负债表中负债总额除以资产总额。,申请时未取得可用资产负债表。
+credit_dpd30_count_12m,历史征信30天逾期笔数,feature,integer,笔,申请日或之前,申请日前 12 个月内，其他或历史已发生信贷中曾达到 30 天逾期的去重借据数。,
+credit_inquiry_count_3m,近3个月信贷查询次数,feature,integer,次,申请日或之前,申请日前近 90 个自然日内征信贷款类查询次数。,
+bank_relationship_months,本行历史往来月数,feature,integer,月,申请日或之前,首次本行往来到本次申请的完整月数，首次往来记 0。,
+requested_amount,申请金额,feature,decimal,万元,申请日或之前,客户在申请时提交的本金金额。,
+requested_tenor_months,申请期限,feature,integer,月,申请日或之前,客户在申请时提交的贷款期限。,
+shop_tenure_months,当前门店经营月数,feature,integer,月,申请日或之前,主体在申请时主经营门店的连续经营月数。,
+active_store_count,营业门店数,feature,integer,家,申请日或之前,截至申请日主体持续经营的门店数量。,
+merchant_turnover_90d,近90日经营流水,feature,decimal,万元,申请日或之前,申请日前 90 日各渠道门店实收经营流水合计。,
+orders_30d,近30日实付订单数,feature,integer,笔,申请日或之前,申请日前 30 日已支付订单笔数。,收单订单明细未同步。
+active_sales_days_90d,近90日有交易天数,feature,integer,天,申请日或之前,申请日前 90 日内存在经营收款的自然日数量。,
+weekly_turnover_cv_13w,近13周流水变异系数,feature,decimal,倍,申请日或之前,近 13 个完整周经营流水的标准差除以周均流水。,
+rent_to_revenue_ratio,租金收入比,feature,decimal,比例（0–1）,申请日或之前,近 12 个已结束月份门店租金支出除以同期营业收入。,
+digital_payment_share_90d,电子支付收款占比,feature,decimal,比例（0–1）,申请日或之前,申请日前 90 日电子支付实收金额除以经营流水。,
+top_platform_sales_share_90d,最大线上平台流水占比,feature,decimal,比例（0–1）,申请日或之前,最大单一线上平台实收流水占近 90 日经营流水比例。,
+fixed_cost_cash_cover_months,固定成本现金覆盖月数,feature,decimal,月,申请日或之前,申请时可动用经营现金除以最近 3 个已结束月份月均固定经营开支。,固定开支明细未完整取得。
+refund_amount_share_90d,近90日退款金额比例,feature,decimal,比例（0–1）,申请日或之前,近 90 日已退款金额除以同期经营流水。,收单退款明细未同步。
+repeat_customer_share_90d,近90日复购客户占比,feature,decimal,比例（0–1）,申请日或之前,近 90 日支付两次及以上的可识别客户数占比。,部分渠道无法取得可用于识别复购的匿名订单标识。
+bad_30dpd_180d,放款后180天内逾期30天标签,target,integer,0/1,放款后第180日,1＝放款后第 1–180 个自然日内至少一次达到逾期 30 天（DPD≥30），0＝完整表现期内从未达到。样本为合成的历史已放款申请，设定为申请当天放款。表现观察截止 2026-11-30，全量标签均已成熟。特征全部取自申请时可获取的快照。,无缺失。该字段仅用于监督学习与评估。

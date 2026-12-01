@@ -1,0 +1,69 @@
+{
+  "feature_importance": [
+    {
+      "feature": "weekly_turnover_cv_13w",
+      "gain": 29.899242401123047,
+      "weight": 67.0
+    },
+    {
+      "feature": "fixed_cost_cash_cover_months",
+      "gain": 25.710391998291016,
+      "weight": 62.0
+    },
+    {
+      "feature": "operating_cash_margin_12m",
+      "gain": 21.387523651123047,
+      "weight": 56.0
+    },
+    {
+      "feature": "active_sales_days_90d",
+      "gain": 15.919867515563965,
+      "weight": 32.0
+    },
+    {
+      "feature": "liability_to_asset_ratio",
+      "gain": 15.236132621765137,
+      "weight": 44.0
+    },
+    {
+      "feature": "revenue_yoy",
+      "gain": 9.351408004760742,
+      "weight": 34.0
+    },
+    {
+      "feature": "merchant_turnover_90d",
+      "gain": 8.841246604919434,
+      "weight": 47.0
+    },
+    {
+      "feature": "credit_inquiry_count_3m",
+      "gain": 8.838739395141602,
+      "weight": 25.0
+    },
+    {
+      "feature": "credit_dpd30_count_12m",
+      "gain": 8.448863983154297,
+      "weight": 22.0
+    },
+    {
+      "feature": "rent_to_revenue_ratio",
+      "gain": 7.498839378356934,
+      "weight": 40.0
+    },
+    {
+      "feature": "repeat_customer_share_90d",
+      "gain": 6.411495208740234,
+      "weight": 35.0
+    },
+    {
+      "feature": "shop_tenure_months",
+      "gain": 6.274571895599365,
+      "weight": 37.0
+    },
+    {
+      "feature": "refund_amount_share_90d",
+      "gain": 6.199583530426025,
+      "weight": 43.0
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "id": "rmv2-6f9435ea0790cc37d4944380ad5418a0",
+  "name": "RiskMind v2 WOE-LR 经验卡 rmv2-6f9435ea0790cc37d4944380ad5418a0",
+  "text": "# WOE-LR 评分卡建模经验\n\n- 方法：训练样本分箱和 WOE 编码，拟合逻辑回归，并冻结模型。\n- 开发训练样本：6240 笔，2023-01-01 至 2024-06-30。\n- 开发验证样本：1728 笔，2025-01-01 至 2025-06-30。\n- 入模特征：13 个（weekly_turnover_cv_13w、fixed_cost_cash_cover_months、operating_cash_margin_12m、liability_to_asset_ratio、merchant_turnover_90d、credit_inquiry_count_3m、active_sales_days_90d、rent_to_revenue_ratio 等）。\n- 开发验证 AUC：0.8030。\n- 开发验证 KS：0.4683。\n- 核心特征表现：weekly_turnover_cv_13w(IV=0.662, coef=-0.591)；fixed_cost_cash_cover_months(IV=0.654, coef=-0.579)；operating_cash_margin_12m(IV=0.646, coef=-0.351)；liability_to_asset_ratio(IV=0.454, coef=-0.360)；merchant_turnover_90d(IV=0.265, coef=-0.176)。\n- 适用范围：二分类评分卡基线，指标来自本版开发验证。复用前应核对样本口径、变量可用时点及独立时间外表现。",
+  "modelSha256": "57c23f2ebeee3bf22211ce543b8a8867498713dd82bd481b11a8608c9f383af9",
+  "contentSha256": "69a979bbe7fbe2d322ebfe71c5bcd82791940e85dc4945ed7a15e142e683534e"
+}

@@ -1,0 +1,56 @@
+{
+  "schema_version": 1,
+  "bound_at": "2026-12-01T11:01:47.103758+00:00",
+  "note": "交接时将已有证据绑定到实验；不重跑实验、不补造原预测、保留原始会话与 Notebook 字节。",
+  "bindings": [
+    {
+      "run_id": "EXP01",
+      "evidence": [
+        {
+          "path": "scratch/notebook_cells.jsonl",
+          "lines": [
+            9
+          ],
+          "cell_index": 9,
+          "label": "oof_A",
+          "executed_at": "2026-12-01T09:22:59+00:00",
+          "purpose": "锚点 A 原始执行与 OOF 指标；未单独保存 A 的逐笔 OOF 概率"
+        },
+        {
+          "path": "scratch/sessions/2026-12-01T08-50-17-152Z_01a230cc-2dc0-7687-afb1-9cc5b0c0d47d.jsonl",
+          "purpose": "原始 Agent 对话中的锚点计算与登记"
+        }
+      ]
+    },
+    {
+      "run_id": "D01",
+      "evidence": [
+        {
+          "path": "scratch/charts/004_ceiling-waterfall.png",
+          "purpose": "原实验已保存的产物"
+        },
+        {
+          "path": "workspace/charts/ceiling-waterfall.png",
+          "purpose": "原实验已保存的产物"
+        }
+      ]
+    },
+    {
+      "run_id": "EXP02",
+      "evidence": [
+        {
+          "path": "scratch/charts/006_experiment-forest.png",
+          "purpose": "原实验已保存的产物"
+        },
+        {
+          "path": "workspace/charts/experiment-forest.png",
+          "purpose": "原实验已保存的产物"
+        },
+        {
+          "path": "workspace/oof_ablation_C.csv",
+          "purpose": "原实验已保存的产物"
+        }
+      ]
+    }
+  ]
+}

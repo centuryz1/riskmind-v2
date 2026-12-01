@@ -1,0 +1,54 @@
+{
+  "files": [
+    {
+      "role": "dataset",
+      "name": "微业贷_合成演示_建模数据.csv",
+      "path": "inputs/dataset.csv",
+      "relPath": "inputs/dataset.csv",
+      "sourceName": "微业贷_合成演示_建模数据.csv",
+      "sourceSha256": "914d7a3600b93bdaeba837c8a8780060507ea0c7492103839c71b69736ebeff6",
+      "sha256": "914d7a3600b93bdaeba837c8a8780060507ea0c7492103839c71b69736ebeff6",
+      "versionPath": "inputs/versions/914d7a3600b93bdaeba837c8a8780060507ea0c7492103839c71b69736ebeff6/微业贷_合成演示_建模数据.csv",
+      "size": 1624207,
+      "createdAt": "2026-12-01T08:26:14.360Z"
+    },
+    {
+      "role": "dictionary",
+      "name": "微业贷_合成演示_字段字典.csv",
+      "path": "inputs/dictionary.csv",
+      "relPath": "inputs/dictionary.csv",
+      "sourceName": "微业贷_合成演示_字段字典.csv",
+      "sourceSha256": "f06c40bd6a7d29c774a94f82399c70eaf04af6e0937c99ed7cb55e62bd1217f5",
+      "sha256": "f06c40bd6a7d29c774a94f82399c70eaf04af6e0937c99ed7cb55e62bd1217f5",
+      "versionPath": "inputs/versions/f06c40bd6a7d29c774a94f82399c70eaf04af6e0937c99ed7cb55e62bd1217f5/微业贷_合成演示_字段字典.csv",
+      "size": 5155,
+      "createdAt": "2026-12-01T08:26:14.362Z"
+    }
+  ],
+  "versions": [
+    {
+      "role": "dataset",
+      "name": "微业贷_合成演示_建模数据.csv",
+      "path": "inputs/dataset.csv",
+      "relPath": "inputs/dataset.csv",
+      "sourceName": "微业贷_合成演示_建模数据.csv",
+      "sourceSha256": "914d7a3600b93bdaeba837c8a8780060507ea0c7492103839c71b69736ebeff6",
+      "sha256": "914d7a3600b93bdaeba837c8a8780060507ea0c7492103839c71b69736ebeff6",
+      "versionPath": "inputs/versions/914d7a3600b93bdaeba837c8a8780060507ea0c7492103839c71b69736ebeff6/微业贷_合成演示_建模数据.csv",
+      "size": 1624207,
+      "createdAt": "2026-12-01T08:26:14.360Z"
+    },
+    {
+      "role": "dictionary",
+      "name": "微业贷_合成演示_字段字典.csv",
+      "path": "inputs/dictionary.csv",
+      "relPath": "inputs/dictionary.csv",
+      "sourceName": "微业贷_合成演示_字段字典.csv",
+      "sourceSha256": "f06c40bd6a7d29c774a94f82399c70eaf04af6e0937c99ed7cb55e62bd1217f5",
+      "sha256": "f06c40bd6a7d29c774a94f82399c70eaf04af6e0937c99ed7cb55e62bd1217f5",
+      "versionPath": "inputs/versions/f06c40bd6a7d29c774a94f82399c70eaf04af6e0937c99ed7cb55e62bd1217f5/微业贷_合成演示_字段字典.csv",
+      "size": 5155,
+      "createdAt": "2026-12-01T08:26:14.362Z"
+    }
+  ]
+}

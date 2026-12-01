@@ -1,0 +1,276 @@
+{
+  "schemaVersion": 1,
+  "autonomyMode": "copilot",
+  "championRunId": "EXP01",
+  "evalProtocol": {
+    "version": 1,
+    "primaryMetric": "oof_auc",
+    "secondaryMetrics": [
+      "oof_ks",
+      "group_auc",
+      "top10_lift",
+      "train_val_gap",
+      "worst_slice_ks"
+    ],
+    "ootLocked": false,
+    "notes": "开发期收敛封板，用户正式授权执行独立OOT终验",
+    "updatedAt": "2026-12-01T09:24:10.406Z"
+  },
+  "guardrails": [
+    {
+      "id": "gr-mono",
+      "name": "100% 严格单调分箱",
+      "category": "interpretability",
+      "expression": "non_monotonic_count == 0",
+      "description": "入模数值特征须满足严格单调分箱，杜绝锯齿或 U 型过拟合",
+      "source": "system",
+      "active": true,
+      "addedAt": "2026-12-01T09:23:04.490Z"
+    },
+    {
+      "id": "gr-neg-coef",
+      "name": "0 负系数约束",
+      "category": "interpretability",
+      "expression": "neg_coef_count == 0",
+      "description": "逻辑回归评分卡入模系数须与 WOE 风险方向保持一致，禁止负系数反转",
+      "source": "system",
+      "active": true,
+      "addedAt": "2026-12-01T09:23:04.490Z"
+    },
+    {
+      "id": "gr-vif",
+      "name": "共线性红线 (VIF <= 5)",
+      "category": "stability",
+      "expression": "max_vif <= 5",
+      "description": "入模特征最大方差膨胀因子不超过 5.0，防止权重互相抵消",
+      "source": "system",
+      "active": true,
+      "addedAt": "2026-12-01T09:23:04.490Z"
+    },
+    {
+      "id": "gr-psi",
+      "name": "特征稳定性红线 (PSI < 0.10)",
+      "category": "stability",
+      "expression": "max_feature_psi < 0.1",
+      "description": "所有入模特征跨期最大 PSI 须小于 0.10",
+      "source": "system",
+      "active": true,
+      "addedAt": "2026-12-01T09:23:04.490Z"
+    },
+    {
+      "id": "gr-gap",
+      "name": "过拟合泛化红线 (Train-Val Gap <= 0.05)",
+      "category": "performance",
+      "expression": "train_val_gap <= 0.05",
+      "description": "训练与验证区分度落差须控制在 0.05 以内",
+      "source": "system",
+      "active": true,
+      "addedAt": "2026-12-01T09:23:04.490Z"
+    }
+  ],
+  "runs": [
+    {
+      "id": "EXP01",
+      "title": "锚点A：实体隔离5折折内重选的 WOE-LR OOF 基线（13特征）",
+      "parentId": null,
+      "kind": "anchor",
+      "changedAxis": "eval_protocol",
+      "changeSummary": "开发样本 train+dev 合并 7968 笔；5 折 StratifiedGroupKFold 按 customer_id 实体隔离，每折内重做 PAVA 单调分箱、WOE 与变量筛选，评估 OOF AUC/KS；13 个已交付特征入模，OOT 锁定未使用。",
+      "hypothesis": "在折内重选的严格协议下，评分卡的 OOF 区分度（AUC≈0.80）应接近已交付 Dev 结果，且 100% 严格单调、无负系数、VIF<5、跨期 PSI<0.10，全部红线可过。",
+      "evalProtocolVersion": 1,
+      "metrics": {
+        "oof_auc": 0.8069,
+        "oof_ks": 0.4689,
+        "train_auc": 0.8235,
+        "train_val_gap": 0.0166,
+        "top10_lift": 3.669,
+        "top5_lift": 4.65,
+        "worst_slice_ks": 0.3762,
+        "non_monotonic_count": 0,
+        "neg_coef_count": 0,
+        "max_vif": 1.561,
+        "max_feature_psi": 0.0073,
+        "feature_count": 13,
+        "in_fold_reselection": true,
+        "pure_bad_slice_count": 0,
+        "dev_sample_rows": 7968
+      },
+      "diff": {
+        "codeNote": "evaluate_scorecard_oof(dev_all, 'bad_30dpd_180d', FEATS13, id_column='customer_id', n_splits=5)"
+      },
+      "critic": {
+        "verdict": "passed",
+        "checkedAt": "2026-12-01T09:23:04.490Z",
+        "singleVariableOk": true,
+        "leakageOk": true,
+        "guardrailsPassed": 5,
+        "guardrailsTotal": 5,
+        "guardrailFailures": [],
+        "warnings": [],
+        "antiPatternHits": [],
+        "summary": "零泄露 · 全红线通过"
+      },
+      "decision": "promoted",
+      "createdAt": "2026-12-01T09:23:04.490Z",
+      "decisionReason": "初始基准锚点自动确立为 Champion",
+      "artifactPaths": [
+        "scratch/notebook_cells.jsonl",
+        "scratch/sessions/2026-12-01T08-50-17-152Z_01a230cc-2dc0-7687-afb1-9cc5b0c0d47d.jsonl",
+        "workspace/research/evidence-index.json"
+      ]
+    },
+    {
+      "id": "D01",
+      "title": "诊断B：上限差距拆解 HGB_d2_Raw→HGB_d1_WOE5→LR_All_WOE5→LR_Sparse",
+      "parentId": "EXP01",
+      "kind": "diagnostic",
+      "changedAxis": "model",
+      "changeSummary": "同一开发样本（7968 笔、22 个数值候选特征、5 折实体隔离折）上按 4 档同折对比拆解差距：非线性交互上限(HGB_d2_Raw)、WOE 分箱损失(HGB_d1_WOE5→)、线性上限(LR_All_WOE5)、稀疏筛选损失(LR_Sparse)。仅诊断，不改变交付模型。",
+      "hypothesis": "若评分卡与 GBDT 差距很小且线性间隔为负，则说明本场景的区分度主要来自强单调的主效应（周转波动、现金覆盖、现金毛利），继续加深模型复杂度无收益，应停在白盒评分卡。",
+      "evalProtocolVersion": 1,
+      "metrics": {
+        "hgb_d2_raw_auc": 0.803,
+        "hgb_d1_woe5_auc": 0.7996,
+        "lr_all_woe5_auc": 0.808,
+        "lr_sparse_auc": 0.8069,
+        "interaction_and_bin_gap": 0.0034,
+        "linearity_gap": -0.0084,
+        "selection_loss_gap": 0.0011,
+        "total_gap": -0.0038,
+        "ceiling_reached": true,
+        "candidate_feature_count": 22
+      },
+      "diff": {
+        "codeNote": "decompose_ceiling(dev_all, TGT, NUM_CAND(22), id_column='customer_id', n_splits=5, sparse_oof_probs=oofA) + plot_ceiling_waterfall"
+      },
+      "artifactPaths": [
+        "scratch/charts/004_ceiling-waterfall.png",
+        "workspace/charts/ceiling-waterfall.png"
+      ],
+      "critic": {
+        "verdict": "passed",
+        "checkedAt": "2026-12-01T09:23:26.074Z",
+        "singleVariableOk": true,
+        "leakageOk": true,
+        "guardrailsPassed": 0,
+        "guardrailsTotal": 0,
+        "guardrailFailures": [],
+        "warnings": [],
+        "antiPatternHits": [],
+        "summary": "零泄露 · 全红线通过"
+      },
+      "decision": "diagnostic_done",
+      "createdAt": "2026-12-01T09:23:26.074Z"
+    },
+    {
+      "id": "EXP02",
+      "title": "消融C：全量22候选池 vs 精简13特征（特征轴单变量）",
+      "parentId": "EXP01",
+      "kind": "ablation",
+      "changedAxis": "features",
+      "changeSummary": "唯一变化为特征轴：入模候选从精简 13 特征改为全量 22 个数值候选（含 revenue_12m/requested_amount/orders_30d 等高共线项与 IV≈0.004 的 active_store_count），其余（5 折实体隔离折、PAVA 单调分箱、折内重选、c_l1=0.05/c_l2=0.01、max_corr=0.75、max_vif=5）完全一致。",
+      "hypothesis": "放开候选池可让折内筛选自行纳入更多信息，若冗余/低 IV 变量确无增量，则 OOF AUC 应与精简集持平或更差，说明 13 特征精简集已接近信息上限，且更少变量带来更低 VIF 与更好解释性。",
+      "evalProtocolVersion": 1,
+      "metrics": {
+        "oof_auc": 0.8069,
+        "oof_ks": 0.471,
+        "train_auc": 0.8233,
+        "train_val_gap": 0.0177,
+        "top10_lift": 3.67,
+        "worst_slice_ks": 0.3762,
+        "selected_feature_count": 14,
+        "candidate_feature_count": 22,
+        "max_vif": 2.03,
+        "max_feature_psi": 0.0073,
+        "non_monotonic_count": 0,
+        "neg_coef_count": 0,
+        "delta_vs_anchor_auc": 5e-05,
+        "bootstrap_ci_low": -0.00121,
+        "bootstrap_ci_high": 0.00119,
+        "bootstrap_significant": false
+      },
+      "deltaVsParent": {
+        "oof_auc": 0,
+        "oof_ks": 0.0021,
+        "train_auc": -0.0002,
+        "train_val_gap": 0.0011,
+        "top10_lift": 0.001,
+        "worst_slice_ks": 0,
+        "max_vif": 0.469,
+        "max_feature_psi": 0,
+        "non_monotonic_count": 0,
+        "neg_coef_count": 0
+      },
+      "bootstrapCi": {
+        "ciHigh": 0.00119,
+        "ciLow": -0.00121,
+        "delta": 5e-05,
+        "metric": "oof_auc",
+        "significant": false
+      },
+      "diff": {
+        "featuresAdded": [
+          "business_age_years",
+          "revenue_12m",
+          "bank_relationship_months",
+          "requested_amount",
+          "requested_tenor_months",
+          "active_store_count",
+          "orders_30d",
+          "digital_payment_share_90d",
+          "top_platform_sales_share_90d"
+        ],
+        "featuresRemoved": [],
+        "codeNote": "evaluate_scorecard_oof(dev_all, TGT, NUM_CAND(22), n_splits=5) + paired_cluster_bootstrap(clusters=customer_id, n_boot=200)"
+      },
+      "artifactPaths": [
+        "scratch/charts/006_experiment-forest.png",
+        "workspace/charts/experiment-forest.png",
+        "workspace/oof_ablation_C.csv"
+      ],
+      "critic": {
+        "verdict": "passed",
+        "checkedAt": "2026-12-01T09:23:51.055Z",
+        "singleVariableOk": true,
+        "leakageOk": true,
+        "guardrailsPassed": 5,
+        "guardrailsTotal": 5,
+        "guardrailFailures": [],
+        "warnings": [],
+        "antiPatternHits": [],
+        "summary": "零泄露 · 全红线通过"
+      },
+      "decision": "discarded",
+      "createdAt": "2026-12-01T09:23:51.055Z",
+      "decisionReason": "Δoof_auc=+0.00005，95% Cluster Bootstrap CI [-0.00121, +0.00119] 跨零（不显著），但入模变量多 1 个、最大 VIF 由 1.56 升至 2.03、Train-Val gap 由 0.0166 升至 0.0177，解释性与稳定性均劣于锚点 A。红线虽过但无收益，保留 EXP01 为 Champion。"
+    }
+  ],
+  "beliefs": [
+    {
+      "id": "bel-a39bc4aa",
+      "kind": "verified",
+      "title": "微业贷的区分度已接近线性上限，GBDT 复杂度无明显收益",
+      "detail": "实验 D01 四档同折对比：HGB_d2_Raw 0.8030、HGB_d1_WOE5 0.7996、LR_All_WOE5 0.8080、LR_Sparse 0.8069（5 折实体隔离、7968 笔开发样本）。线性间隔为 -0.0084（负值），交互/分箱间隔仅 0.0034，筛选损失 0.0011，ceiling_reached=true。含义：本场景区分度几乎全部来自单调主效应，GBDT 的非线性与交互在本样本上无法转化为增益；因此加深模型复杂度（XGB/HGB 深树）预期只能带来 ~0.5pp 内的波动，应以白盒评分卡为主方案，复杂度只作为稳健性旁证。",
+      "evidenceRunIds": [
+        "EXP01",
+        "D01"
+      ],
+      "status": "active",
+      "createdAt": "2026-12-01T09:23:56.284Z"
+    },
+    {
+      "id": "bel-6a6c029e",
+      "kind": "verified",
+      "title": "核心区分力来自经营波动与现金缓冲，规模/门店数类变量几乎无增量",
+      "detail": "训练集单变量 IV 排序：weekly_turnover_cv_13w 0.690、fixed_cost_cash_cover_months 0.684、operating_cash_margin_12m 0.637、liability_to_asset_ratio 0.455 构成第一梯队；merchant_turnover_90d 0.249、credit_inquiry_count_3m 0.210、active_sales_days_90d 0.196 为第二梯队。反例：被业务直觉重视的规模/门店数量类变量区分度极弱——active_store_count IV=0.004（仅 2 个取值）、bank_relationship_months 0.017、requested_tenor_months 0.011；且 revenue_12m 与 merchant_turnover_90d 的 |Spearman|=0.965、requested_amount 与 merchant_turnover_90d 0.851，属于同一条流水规模信息。结论：小微流水风控的信息量集中在“经营波动 + 现金缓冲 + 盈利质量”，而非“做大做多”；引入规模类冗余变量不会带来增益（EXP02 已验证 ΔAUC=+0.00005、CI 跨零）。合成数据口径，落地前需用真实数据复核 IV 量级。",
+      "evidenceRunIds": [
+        "EXP01",
+        "EXP02"
+      ],
+      "status": "active",
+      "createdAt": "2026-12-01T09:23:59.355Z"
+    }
+  ],
+  "proposalBatches": [],
+  "updatedAt": "2026-12-01T09:24:10.407Z"
+}

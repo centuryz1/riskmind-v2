@@ -1,0 +1,34 @@
+{
+  "attempts": 1,
+  "baseline_sha256": null,
+  "features": [
+    "weekly_turnover_cv_13w",
+    "fixed_cost_cash_cover_months",
+    "operating_cash_margin_12m",
+    "liability_to_asset_ratio",
+    "merchant_turnover_90d",
+    "credit_inquiry_count_3m",
+    "active_sales_days_90d",
+    "rent_to_revenue_ratio",
+    "revenue_yoy",
+    "repeat_customer_share_90d",
+    "refund_amount_share_90d",
+    "credit_dpd30_count_12m",
+    "shop_tenure_months"
+  ],
+  "model_sha256": "57c23f2ebeee3bf22211ce543b8a8867498713dd82bd481b11a8608c9f383af9",
+  "params": {
+    "C": 1.0,
+    "base_score": 600,
+    "binning": "tree",
+    "bins": 5,
+    "good_bad_odds": 20,
+    "max_iter": 1000,
+    "monotonic": true,
+    "pdo": 20,
+    "smoothing": 0.5
+  },
+  "path": "workspace/scorecard/models/0a573b1dfcc04399aa1d41145ba37f1a/cfa4e491d75eab046351dff0ce5d0712b65ae20b8f8a22d5bc960daf4a9180ff",
+  "question": null,
+  "revision": "0a573b1dfcc04399aa1d41145ba37f1a"
+}
