@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { ProjectStorageError, projectPath, readJson } from "../../server/project-storage.ts";
+import type { ResearchState } from "../../server/research-state.ts";
 import { sanitizeToolOutput } from "../agent-workspace/guardrails.ts";
 import { requestVKnow, type VKnowConfig } from "./index.ts";
 
@@ -172,4 +173,62 @@ export async function publishExperienceCard(root: string, id: string, approval: 
 		replace(file, { ...attempt, status: "unknown" });
 		throw new ProjectStorageError(502, "未收到有效发布回执，请到 vKnow 核对同名集合");
 	}
+}
+
+export function saveResearchExperienceDraft(root: string, caseId: string, state: ResearchState) {
+	const champion = state.runs.find((r) => r.id === state.championRunId) || state.runs.at(-1) || null;
+	if (!champion && state.beliefs.length === 0) {
+		throw new ProjectStorageError(400, "尚无实验记录或认知沉淀，无法蒸馏经验卡");
+	}
+	const primary = state.evalProtocol.primaryMetric;
+	const signature = `${caseId}\nresearch\n${champion?.id || "none"}\n${state.runs.length}\n${state.beliefs.length}`;
+	const modelSha256 = digest(signature);
+	const id = `rmv2-${digest(`${caseId}\n${modelSha256}`).slice(0, 32)}`;
+	const name = `RiskMind v2 受控实验与防坑经验卡 ${champion?.id || id}`;
+	const lines: string[] = [
+		"# 受控变量建模演进与防坑经验卡",
+		"",
+		`- 评估协议：v${state.evalProtocol.version}（主指标 \`${primary}\`，独立 OOT ${state.evalProtocol.ootLocked ? "锁定保护中" : "已解封核验"}）。`,
+	];
+	if (champion) {
+		const metricStr = Object.entries(champion.metrics)
+			.slice(0, 6)
+			.map(([k, v]) => `${k}=${typeof v === "number" ? v.toFixed(4) : v}`)
+			.join("，");
+		lines.push(
+			`- 推荐基准（Champion）：\`${champion.id}\` — ${champion.title}。`,
+			`- 基准指标：${metricStr || "-"}。`,
+			`- Critic 审计：${champion.critic.summary}（红线 ${champion.critic.guardrailsPassed}/${champion.critic.guardrailsTotal}）。`,
+		);
+	}
+	if (state.runs.length) {
+		lines.push("", "## 关键控制变量演进");
+		for (const r of state.runs.slice(-8)) {
+			const val = r.metrics[primary];
+			const d = r.deltaVsParent?.[primary];
+			const dStr = typeof d === "number" ? `（Δ ${d >= 0 ? "+" : ""}${d.toFixed(4)}）` : "";
+			lines.push(`- \`${r.id}\` [${r.kind}/${r.changedAxis}] ${r.changeSummary} → ${primary}=${typeof val === "number" ? val.toFixed(4) : val ?? "-"}${dStr}（${r.decision}）`);
+		}
+	}
+	const verified = state.beliefs.filter((b) => b.kind === "verified");
+	if (verified.length) {
+		lines.push("", "## 已验证建模认知");
+		for (const b of verified) {
+			lines.push(`- ${b.title}（证据：${b.evidenceRunIds.join(", ") || "本案实测"}）：${b.detail}`);
+		}
+	}
+	const antiPatterns = state.beliefs.filter((b) => b.kind === "anti_pattern");
+	if (antiPatterns.length) {
+		lines.push("", "## 已证伪路线与反模式避坑");
+		for (const b of antiPatterns) {
+			lines.push(`- ${b.code ? `[${b.code}] ` : ""}${b.title}（证据：${b.evidenceRunIds.join(", ") || "本案反证"}）：${b.detail}`);
+		}
+	}
+	lines.push("", "- 适用边界：本经验卡由受控实验总账自动蒸馏，复用前请先核对新项目的数据口径、标签定义与时间边界。");
+	const text = sanitizeToolOutput(lines.join("\n"), root, "research_experience_card", Infinity, Infinity).text;
+	const draftPath = projectPath(root, `runtime/vknow-experience-cards/${id}.json`);
+	const card: Draft = { id, name, text, modelSha256, contentSha256: digest(text) };
+	fs.mkdirSync(directory(root), { recursive: true });
+	insert(draftPath, card);
+	return card;
 }

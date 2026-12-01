@@ -7,6 +7,8 @@ description: "开发、复核或继续中断的 WOE-LR 二分类评分卡项目�
 
 ## 交付首版评分卡
 
+续做时用 `project["resume"](CASE_ROOT)` 读取当前口径。确需变更口径时，把返回的 `revision` 作为 `record_scope(..., previous=revision)` 的参数。逐笔预测里的标签和风险概率列为 `actual_label` 与 `bad_probability`。`scorecard_details.json` 中的 `features` 是数组，每项用 `feature` 标识变量。
+
 “先做一版”“可独立复核”“给一页说明”是首版交付。所需输出是冻结模型、开发验证逐笔评分、核验回执和简要说明时，按以下顺序执行。
 
 1. 在一个 `python_exec` 中读 `load_dictionary()`、宽表字段和样本汇总，加载 `load_resource_script(Path(r"<dev_read 返回的资源目录>") / "scripts/scorecard_project.py")` 到 `project`。首次或续做都可用 `project["resume"](CASE_ROOT)` 读取已记录的状态。有主宽表时可直接读取 `load_table("inputs/dataset.csv")`，只输出口径所需的汇总。
@@ -66,9 +68,18 @@ print(rev)
 
 项目脚本还提供：
 - `project["evaluate_oot"](CASE_ROOT, rev, oot_path)`：对冻结基线执行独立 OOT 验证，同时计算相对开发验证集的分布稳定性（PSI）和分数分档坏率。
-- `project["export_report"](CASE_ROOT, rev)`：生成包含口径、分档坏率、IV/VIF/刻度、OOT（若有）与对照实验的 Markdown 报告 `workspace/scorecard/report_<rev>.md`。
-- 右侧成果画布会在开发验证核验后显示 ROC、KS、分档坏率与分数分布。独立 OOT 完成后追加同类图表与跨期 PSI。已完成的项目可调用 `project["publish_charts"](CASE_ROOT)`，用当前已核验的预测结果补图。
+- `project["export_report"](CASE_ROOT, rev)`：生成图文并茂的评审报告 `workspace/scorecard/report_<rev>.md`（自动嵌入对应诊断图表与图注），并同步导出业务可直接使用的分箱刻度表 `scorecard_scale_<rev>.csv` 与通过率策略截断测算表 `strategy_cutoff_<rev>.csv`。
+- 右侧成果画布会在开发验证核验后生成 ROC/KS、风险排序（含 95% Wilson CI）与通过率策略收益曲线、白盒特征 IV/VIF 与 WOE 单调性诊断图；独立 OOT 完成后自动生成 Dev vs OOT 叠绘区分度对照、OOT 策略收益及 Score PSI + Feature CSI 稳定性双图。已完成的项目可调用 `project["publish_charts"](CASE_ROOT)` 补齐或刷新图表。
 
 开发验证可以支持选择新版本，每个版本使用新的输出目录。模型文件、预处理与清单保存并生成 SHA256 后，再对独立测试数据调用 `shared.py` 中的 `evaluate`。测试结果用于最终报告，不能反馈到本轮调参。
 
 `shared.predict(model_dir, frame)` 返回标签 1 的概率；`shared.score(model_dir, frame)` 返回评分，高事件概率对应低分。报告使用实际计算的开发和测试指标、输入与模型校验和，以及尚未验证的业务假设。合成示例的入口是 [demo.py](../../scripts/demo.py)。
+
+## 受控迭代优化与实验主控台工作流
+
+当项目不是一次性首版交付，而是需要多轮**控制变量迭代、差距归因拆解、防泄露硬化或评审封板**时，请遵循 [受控实验协议](../../references/controlled-experiment-protocol.md)，配合工作台的 `research_*` / `propose_experiments` 工具与 `<能力目录>/scripts/experiment_engine.py` 开展工作：
+
+1. **先读研究状态**：每轮开始先调用 `research_state_read` 确认当前 Champion、生效红线、评估协议与已证伪路线；保持独立 OOT 默认锁定（仅在收敛封板并经用户解封后测一次）。
+2. **底盘审计与双锚点拆解**：用 `experiment_engine.py` 的 `audit_dataset` 排查纯坏切片（`AP-08`）与跨期 PSI；用 `evaluate_scorecard_oof`（100% 折内重分箱重选，杜绝 `AP-10`）和 `decompose_ceiling`（4 档同折对比）建立锚点与差距归因，并调用 `research_record_experiment` 写入实验台接受自动 Critic 审计。
+3. **提案点菜与严格单变量消融**：每轮只聚焦一个控制变量轴（`data` / `features` / `encoding` / `model`），在伴飞模式（`copilot`）下调用 `propose_experiments` 给出 2–4 个候选对照方案供用户勾选，再按选中项依次执行、记录 Delta 与 `paired_cluster_bootstrap` 显著性。
+4. **晋升、反模式沉淀与无损交付**：满足全部红线且通过 Critic 审计的胜出实验通过 `research_update_state(action="promote")` 晋升；被证伪路线及时标记 `discard` 并沉淀 `anti_pattern` 认知；收敛后用 `export_portable_scorecard` 导出无损 JSON + 零依赖推理脚本 + `atol=1e-12` 重放回执，并生成评审答辩报告。

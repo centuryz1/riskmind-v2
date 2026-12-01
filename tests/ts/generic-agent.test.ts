@@ -3,6 +3,7 @@ import * as crypto from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import * as zlib from "node:zlib";
+import { DatabaseSync } from "node:sqlite";
 import { after, before, test } from "node:test";
 import { createInteractionFixture, runAndSettle, type InteractionFixture } from "./helpers/interaction-fixture.ts";
 
@@ -61,6 +62,152 @@ test("concurrent same-name HTTP projects keep separate goals, active inputs and 
 	}
 });
 
+
+function remove(caseId: string, sessionPath?: string) {
+	const endpoint = fixture.url + "/api/v2/cases/" + caseId;
+	const { instanceId } = fixture.app.caseService.getCaseDetail(caseId).snapshot;
+	return fetch(sessionPath ? endpoint + "/session?sessionPath=" + encodeURIComponent(sessionPath) : endpoint, {
+		method: "DELETE",
+		headers: { "If-Match": JSON.stringify(instanceId) },
+	});
+}
+
+test("HTTP project deletion recycles its files and closes its active session", async () => {
+	const id = await fixture.createCase(), root = fixture.app.caseService.caseRoot(id);
+	const untouched = await fixture.createCase();
+	await runAndSettle(fixture, id, () => fixture.json(id, "chat", { message: "Save this project conversation" }));
+	fs.writeFileSync(path.join(root, "workspace", "shared.txt"), "project output");
+	// Closing the runtime checkpoints SQLite. Compare logical telemetry and the exact contents of the other files.
+	const stableFiles = (directory: string) => Object.fromEntries(Object.entries(projectBytes(directory)).filter(([file]) => !path.basename(file).startsWith("telemetry.db")));
+	const before = stableFiles(root);
+	const telemetry = await (await fixture.json(id, "telemetry")).json();
+	const events = await fixture.json(id, "events");
+	assert.equal(events.status, 200);
+	const eventText = events.text();
+
+	const response = await remove(id);
+	assert.equal(response.status, 200, await response.clone().text());
+	assert.match(await eventText, /event: project_deleted/);
+	assert.equal(fs.existsSync(root), false);
+	assert.equal((await fixture.json(id)).status, 404);
+	assert.equal((await fixture.json(untouched)).status, 200);
+	const trash = path.join(fixture.config.workbenchRoot, "_trash", "projects");
+	const [entry] = fs.readdirSync(trash);
+	const recycled = path.join(trash, entry, id);
+	assert.deepEqual(stableFiles(recycled), before);
+	const db = new DatabaseSync(path.join(recycled, "runtime", "telemetry.db"), { readOnly: true });
+	try {
+		assert.equal(db.prepare("SELECT COUNT(*) AS count FROM runs").get()?.count, telemetry.summary.totalRuns);
+	} finally { db.close(); }
+	const { cases } = await (await fetch(fixture.url + "/api/v2/cases")).json();
+	assert.equal(cases.some((project: any) => project.caseId === id), false);
+});
+
+
+test("an old delete confirmation cannot recycle a replacement project with the same name", async () => {
+	const id = await fixture.createCase();
+	const stale = fixture.app.caseService.getCaseDetail(id).snapshot;
+	assert.equal((await remove(id)).status, 200);
+	const endpoint = fixture.url + "/api/v2/cases";
+	const next = await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ caseId: id, goal: "replacement project" }) });
+	assert.equal(next.status, 201);
+	assert.equal((await next.json()).caseId, id);
+	const response = await fetch(endpoint + "/" + id, {
+		method: "DELETE",
+		headers: { "If-Match": JSON.stringify(stale.instanceId) },
+	});
+	assert.equal(response.status, 412);
+	assert.equal(fixture.app.caseService.getCaseDetail(id).snapshot.goal, "replacement project");
+});
+
+test("HTTP conversation deletion recycles only the selected history and resumes the latest remaining session", async () => {
+	const id = await fixture.createCase(), root = fixture.app.caseService.caseRoot(id);
+	const first = (await runAndSettle(fixture, id, () => fixture.json(id, "chat", { message: "First conversation" }))).conversation;
+	const firstPath = first.sessionFiles.find((file: any) => file.active).path;
+	const turn = first.messages.find((message: any) => message.role === "user");
+	assert.equal((await fixture.json(id, "fork", { entryId: turn.entryId })).status, 200);
+	const second = (await runAndSettle(fixture, id, () => fixture.json(id, "chat", { message: "Second conversation" }))).conversation;
+	const secondPath = second.sessionFiles.find((file: any) => file.active).path;
+	const shared = path.join(root, "workspace", "shared.txt");
+	fs.writeFileSync(shared, "project output");
+	const original = fs.readFileSync(secondPath);
+	const other = await fixture.createCase();
+	assert.equal((await remove(other, secondPath)).status, 403);
+
+	const response = await remove(id, secondPath);
+	assert.equal(response.status, 200, await response.clone().text());
+	assert.equal((await response.json()).wasActive, true);
+	assert.equal(fs.existsSync(secondPath), false);
+	assert.equal(fs.readFileSync(shared, "utf8"), "project output");
+	const trash = path.join(fixture.config.workbenchRoot, "_trash", "conversations", id);
+	const [entry] = fs.readdirSync(trash);
+	assert.deepEqual(fs.readFileSync(path.join(trash, entry, path.basename(secondPath))), original);
+	const latest = (await (await fixture.json(id)).json()).conversation;
+	assert.equal(latest.sessionFiles.find((file: any) => file.active).path, firstPath);
+	assert.ok(latest.messages.some((message: any) => message.text === "First conversation"));
+	assert.equal((await remove(id, firstPath)).status, 200);
+	const empty = (await (await fixture.json(id)).json()).conversation;
+	assert.deepEqual(empty.messages, []);
+	assert.deepEqual(empty.sessionFiles, []);
+	assert.equal(empty.readOnly, false);
+	assert.equal(fs.existsSync(shared), true);
+});
+
+
+test("a failed conversation recycle keeps the selected conversation active", async () => {
+	const id = await fixture.createCase();
+	const first = (await runAndSettle(fixture, id, () => fixture.json(id, "chat", { message: "Earlier conversation" }))).conversation;
+	const firstPath = first.sessionFiles.find((file: any) => file.active).path;
+	const turn = first.messages.find((message: any) => message.role === "user");
+	assert.equal((await fixture.json(id, "fork", { entryId: turn.entryId })).status, 200);
+	const second = (await runAndSettle(fixture, id, () => fixture.json(id, "chat", { message: "Later conversation" }))).conversation;
+	const secondPath = second.sessionFiles.find((file: any) => file.active).path;
+	assert.equal((await fixture.json(id, "session/switch", { sessionPath: firstPath })).status, 200);
+	const older = new Date("2026-01-01"), newer = new Date("2026-01-02");
+	fs.utimesSync(firstPath, older, older);
+	fs.utimesSync(secondPath, newer, newer);
+	const blocked = path.join(fixture.config.workbenchRoot, "_trash", "conversations", id);
+	fs.mkdirSync(path.dirname(blocked), { recursive: true });
+	fs.writeFileSync(blocked, "This file blocks creation of the recycle directory.");
+
+	assert.equal((await remove(id, firstPath)).status, 500);
+	const current = (await (await fixture.json(id)).json()).conversation;
+	assert.equal(current.sessionId, first.sessionId);
+	assert.deepEqual(current.sessionFiles.map((file: any) => file.path).sort(), [firstPath, secondPath].sort());
+});
+
+test("deleting the last editable conversation opens a blank session with read-only history still available", async () => {
+	const id = await fixture.createCase(), root = fixture.app.caseService.caseRoot(id);
+	const current = (await runAndSettle(fixture, id, () => fixture.json(id, "chat", { message: "Only editable conversation" }))).conversation;
+	const active = current.sessionFiles.find((file: any) => file.active).path;
+	history(root, "readonly.jsonl", "readonly-history", "旧版只读历史", 1);
+	assert.equal((await remove(id, active)).status, 200);
+	const empty = (await (await fixture.json(id)).json()).conversation;
+	assert.equal(empty.readOnly, false);
+	assert.deepEqual(empty.messages, []);
+	assert.deepEqual(empty.sessionFiles.map((file: any) => [file.filename, file.readOnly]), [["readonly.jsonl", true]]);
+	await runAndSettle(fixture, id, () => fixture.json(id, "chat", { message: "New editable conversation" }));
+});
+
+test("HTTP deletion blocks a running project and conversation until execution is stopped", async () => {
+	let entered!: () => void, release!: () => void;
+	const started = new Promise<void>(resolve => { entered = resolve; });
+	const hold = new Promise<void>(resolve => { release = resolve; });
+	const id = await fixture.createCase(async () => { entered(); await hold; return { text: "done" }; });
+	try {
+		const response = await fixture.json(id, "chat", { message: "Test a running conversation" });
+		assert.equal(response.status, 200, await response.clone().text());
+		await started;
+		const { conversation } = await (await fixture.json(id)).json();
+		const active = conversation.sessionFiles.find((file: any) => file.active).path;
+		assert.equal((await remove(id)).status, 409);
+		assert.equal((await remove(id, active)).status, 409);
+		assert.equal(fs.existsSync(active), true);
+		assert.equal((await fixture.json(id, "session/cancel", { sessionId: conversation.sessionId })).status, 200);
+		assert.equal((await remove(id, active)).status, 200);
+	} finally { release(); }
+});
+
 test("every legacy history can be selected read-only with displayed user answers and no writes", async () => {
 	const id = "legacy-history-selection", root = fixture.app.caseService.caseRoot(id);
 	fs.mkdirSync(root, { recursive: true });
@@ -81,6 +228,8 @@ test("every legacy history can be selected read-only with displayed user answers
 	assert.equal(view.sessionFiles.find((file: any) => file.active)?.filename, "older.jsonl");
 	assert.equal(view.sessionFiles.every((file: any) => file.readOnly && !file.compatible), true);
 	assert.equal((await fixture.json(id, "session/switch", { sessionPath: older })).status, 409);
+	assert.equal((await remove(id, older)).status, 409);
+	assert.equal((await remove(id)).status, 409);
 	assert.deepEqual(projectBytes(root), original);
 	assert.equal(fs.existsSync(path.join(root, "runtime")), false);
 	assert.equal(fixture.requests.length, requestCount);
@@ -98,6 +247,7 @@ test("incompatible generic history is readable without creating or activating a 
 	assert.deepEqual(view.messages.map((message: any) => message.text), ["不兼容会话内容", "历史真实回答"]);
 	assert.equal(view.sessionFiles[0].compatible, false);
 	assert.equal((await fixture.json(id, "session/switch", { sessionPath: file })).status, 409);
+	assert.equal((await remove(id, file)).status, 409);
 	assert.deepEqual(projectBytes(root), original);
 	assert.equal(fixture.requests.length, requestCount);
 });

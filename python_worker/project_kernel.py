@@ -4,8 +4,10 @@ from __future__ import annotations
 import argparse
 import ast
 import builtins
+import inspect
 import io
 import json
+import linecache
 import math
 import os
 import re
@@ -136,6 +138,12 @@ class ProjectKernel:
         self.on_chart = None
         self.install_wrappers()
         self.init_namespace()
+        # Cache only the public chart helper for inspect; host files stay read-only
+        # and outside the project's readable roots while project code runs.
+        chart_source, first_line = inspect.getsourcelines(self.save_chart)
+        source_name = self.save_chart.__func__.__code__.co_filename
+        source_lines = ["\n"] * (first_line - 1) + chart_source
+        linecache.cache[source_name] = (sum(map(len, source_lines)), None, source_lines, source_name)
         sys.addaudithook(self.guard.audit)
 
     def install_wrappers(self) -> None:
@@ -200,7 +208,7 @@ class ProjectKernel:
         finally:
             sys.path[:] = previous
 
-    def save_chart(self, name="chart", title="", fig=None, dpi=240, *, key=None, caption="") -> str:
+    def save_chart(self, name="chart", title="", fig=None, dpi=240, *, key=None, caption="", category="") -> str:
         previous = self.guard.active
         self.guard.active = False
         figure = fig
@@ -226,6 +234,9 @@ class ProjectKernel:
             caption_text = str(caption or "").strip()
             if caption_text:
                 entry["caption"] = caption_text
+            category_text = str(category or "").strip()
+            if category_text:
+                entry["category"] = category_text
             if key is not None:
                 entry["key"] = key
             if existing is None:
@@ -260,6 +271,21 @@ class ProjectKernel:
         self.ns = {"__builtins__": builtins, "pd": pd, "np": np, "plt": plt, "json": json, "math": math, "Path": Path, "CASE_ROOT": self.root, "SCRATCH_DIR": self.scratch, "CHARTS_DIR": self.charts_dir, "load_table": self.load_table, "load_dictionary": self.load_dictionary, "list_raw_files": self.list_raw_files, "load_raw_df": lambda name: self.load_table(self.root / "inputs/raw" / Path(name).name), "save_chart": self.save_chart, "load_resource_script": self.load_resource_script}
         self.builtin_keys = set(self.ns)
 
+    def discard_failed_imports(self, error, previous_modules):
+        for frame, _ in traceback.walk_tb(error.__traceback__):
+            if frame.f_code.co_name != "<module>":
+                continue
+            name = frame.f_globals.get("__name__")
+            module = sys.modules.get(name)
+            if module is None or module is previous_modules.get(name) or getattr(module, "__dict__", None) is not frame.f_globals:
+                continue
+            source = Path(frame.f_code.co_filename).resolve()
+            if any(under(source, root) for root in [self.root, *self.guard.resources]):
+                if name in previous_modules:
+                    sys.modules[name] = previous_modules[name]
+                else:
+                    del sys.modules[name]
+
     def execute(self, code: str, label="", on_chart=None) -> dict:
         start = time.perf_counter()
         self.turn_charts = []
@@ -267,6 +293,7 @@ class ProjectKernel:
         stdout, stderr = io.StringIO(), io.StringIO()
         old_out, old_err = sys.stdout, sys.stderr
         result, error = None, None
+        previous_modules = dict(sys.modules)
         os.chdir(self.root)
         try:
             tree = ast.parse(code, filename="<python_exec>", mode="exec")
@@ -280,6 +307,7 @@ class ProjectKernel:
                     result = repr(value)
             self.flush_charts()
         except Exception as exc:
+            self.discard_failed_imports(exc, previous_modules)
             error = f"{type(exc).__name__}: {exc}"
             stderr.write("\n".join(traceback.format_exc().splitlines()[-12:]))
         finally:

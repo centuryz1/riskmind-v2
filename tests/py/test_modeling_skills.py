@@ -182,6 +182,142 @@ def test_frozen_outputs_are_not_overwritten_by_retraining(modules, inputs, tmp_p
     assert (output / "model.json").read_bytes() == before
 
 
+def test_evaluation_saves_portable_paths_and_short_directory(modules, inputs, tmp_path):
+    output = tmp_path / "scorecard"
+    fit(modules, "train_scorecard", inputs, output)
+    result = modules["shared"].evaluate(output, inputs["test"], "bad")
+    saved = json.loads(Path(result["receipt_path"]).read_text(encoding="utf8"))
+    for field in ("receipt_path", "prediction_path"):
+        assert Path(result[field]).is_absolute() and Path(result[field]).is_file()
+        assert not Path(saved[field]).is_absolute()
+        assert (output / saved[field]).resolve() == Path(result[field])
+    assert len(Path(result["prediction_path"]).relative_to(output).as_posix()) <= 45
+    assert len(saved["input_sha256"]) == 64
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+@pytest.mark.parametrize("model", ["train_scorecard", "train_xgboost"])
+def test_copied_evaluation_reuses_receipt_at_current_root(modules, inputs, tmp_path, model, legacy):
+    import shutil
+
+    shared = modules["shared"]
+    output = tmp_path / "original-model"
+    fit(modules, model, inputs, output)
+    original = shared.evaluate(output, inputs["test"], "bad")
+    receipt_path = Path(original["receipt_path"])
+    if legacy:
+        legacy_dir = output / "evaluations" / original["input_sha256"]
+        if receipt_path.parent != legacy_dir:
+            legacy_dir.parent.mkdir(exist_ok=True)
+            receipt_path.parent.rename(legacy_dir)
+        receipt_path = legacy_dir / "receipt.json"
+        saved = shared.read_json(receipt_path)
+        shared.write_json(receipt_path, {**saved, "receipt_path": str(receipt_path),
+                                        "prediction_path": str(legacy_dir / "predictions.csv")})
+    copied = tmp_path / "copied-model"
+    shutil.copytree(output, copied)
+    copied_receipt = copied / receipt_path.relative_to(output)
+    before = copied_receipt.read_bytes()
+    timestamp = copied_receipt.stat().st_mtime_ns
+    shutil.rmtree(output)
+
+    reused = shared.evaluate(copied, inputs["test"], "bad")
+    assert reused["reused"] is True
+    for field in ("model_sha256", "input_sha256", "prediction_sha256", "metrics", "evaluated_at"):
+        assert reused[field] == original[field]
+    for field in ("receipt_path", "prediction_path"):
+        path = Path(reused[field])
+        assert path.is_relative_to(copied) and path.is_file()
+    assert copied_receipt.read_bytes() == before
+    assert copied_receipt.stat().st_mtime_ns == timestamp
+
+
+def test_evaluation_avoids_windows_checkout_path_limit(modules, inputs, tmp_path):
+    # A realistic case-root length makes the old two full-hash layout exceed MAX_PATH.
+    root = tmp_path.parent / "portable-case"
+    root = root / ("r" * max(1, 91 - len(str(root)) - 1))
+    output = root / "workspace/scorecard/models" / ("a" * 32) / ("b" * 64)
+    fit(modules, "train_scorecard", inputs, output)
+    result = modules["shared"].evaluate(output, inputs["test"], "bad")
+    legacy_prediction = output / "evaluations" / result["input_sha256"] / "predictions.csv"
+    assert len(str(legacy_prediction)) >= 260
+    assert len(str(Path(result["prediction_path"]))) < 260
+    assert Path(result["prediction_path"]).is_file()
+
+
+def test_evaluation_rejects_full_hash_collision_and_path_escape(modules, inputs, tmp_path):
+    shared = modules["shared"]
+    output = tmp_path / "scorecard"
+    fit(modules, "train_scorecard", inputs, output)
+    result = shared.evaluate(output, inputs["test"], "bad")
+    receipt = Path(result["receipt_path"])
+    original = receipt.read_bytes()
+    saved = shared.read_json(receipt)
+    collision = saved["input_sha256"][:16] + ("0" if saved["input_sha256"][16] != "0" else "1") + saved["input_sha256"][17:]
+    shared.write_json(receipt, {**saved, "input_sha256": collision})
+    with pytest.raises(ValueError, match="(?i)hash|checksum|校验"):
+        shared.evaluate(output, inputs["test"], "bad")
+    receipt.write_bytes(original)
+    with pytest.raises(ValueError, match="(?i)path|路径"):
+        shared.evaluation_paths(output, {**result, "prediction_path": "../outside/predictions.csv"})
+
+
+def test_legacy_evaluation_migration_preserves_verified_content(modules, inputs, tmp_path):
+    shared = modules["shared"]
+    output = tmp_path / "scorecard"
+    fit(modules, "train_scorecard", inputs, output)
+    result = shared.evaluate(output, inputs["test"], "bad")
+    old_dir = output / "evaluations" / result["input_sha256"]
+    current_dir = Path(result["receipt_path"]).parent
+    if current_dir != old_dir:
+        old_dir.parent.mkdir(exist_ok=True)
+        current_dir.rename(old_dir)
+    saved = shared.read_json(old_dir / "receipt.json")
+    shared.write_json(old_dir / "receipt.json", {**saved, "receipt_path": str(old_dir / "receipt.json"),
+                                               "prediction_path": str(old_dir / "predictions.csv")})
+    prediction_bytes = (old_dir / "predictions.csv").read_bytes()
+    frozen_bytes = {name: (output / name).read_bytes() for name in ("freeze.json", "manifest.json", "model.json", "preprocess.json")}
+
+    receipt_path, prediction_path = shared.evaluation_paths(output, result, migrate=True)
+    migrated = shared.read_json(receipt_path)
+    assert receipt_path.parent != old_dir and not old_dir.exists()
+    assert prediction_path.read_bytes() == prediction_bytes
+    assert all((output / name).read_bytes() == content for name, content in frozen_bytes.items())
+    assert {k: v for k, v in migrated.items() if k not in ("receipt_path", "prediction_path")} == {
+        k: v for k, v in saved.items() if k not in ("receipt_path", "prediction_path")}
+    assert (output / migrated["receipt_path"]).resolve() == receipt_path
+    assert (output / migrated["prediction_path"]).resolve() == prediction_path
+    assert shared.evaluate(output, inputs["test"], "bad")["evaluated_at"] == result["evaluated_at"]
+
+
+@pytest.mark.parametrize("damaged", ["predictions", "metrics", "model"])
+def test_legacy_evaluation_migration_refuses_corruption_before_moving(modules, inputs, tmp_path, damaged):
+    shared = modules["shared"]
+    output = tmp_path / "scorecard"
+    fit(modules, "train_scorecard", inputs, output)
+    result = shared.evaluate(output, inputs["test"], "bad")
+    short_dir = Path(result["receipt_path"]).parent
+    old_dir = output / "evaluations" / result["input_sha256"]
+    old_dir.parent.mkdir(exist_ok=True)
+    short_dir.rename(old_dir)
+    saved = shared.read_json(old_dir / "receipt.json")
+    saved.update(receipt_path=str(old_dir / "receipt.json"), prediction_path=str(old_dir / "predictions.csv"))
+    if damaged == "metrics":
+        saved["metrics"]["auc"] = 1 - saved["metrics"]["auc"]
+    shared.write_json(old_dir / "receipt.json", saved)
+    if damaged == "predictions":
+        with (old_dir / "predictions.csv").open("ab") as stream:
+            stream.write(b"\n")
+    if damaged == "model":
+        with (output / "model.json").open("ab") as stream:
+            stream.write(b" ")
+    before = {p: p.read_bytes() for p in (old_dir / "receipt.json", old_dir / "predictions.csv", output / "model.json")}
+    with pytest.raises(ValueError, match="(?i)hash|checksum|校验"):
+        shared.evaluation_paths(output, result["input_sha256"], migrate=True)
+    assert old_dir.is_dir() and not short_dir.exists()
+    assert all(p.read_bytes() == content for p, content in before.items())
+
+
 def test_demo_actually_trains_both_models_on_the_same_three_splits(modules, tmp_path):
     output = tmp_path / "demo"
     result = modules["demo"].run(output)
@@ -240,15 +376,84 @@ def test_scorecard_project_recovers_verified_baseline_without_fitting_again(modu
     assert not project.verify_baseline(tmp_path, rev)["reused"]
 
 
+def test_oot_project_saves_case_relative_evaluation_paths(modules, tmp_path, inputs, project_scope, monkeypatch):
+    project = modules["scorecard_project"]
+    monkeypatch.setattr(project, "_chart_saver", None)
+    revision = project.record_scope(tmp_path, project_scope)["revision"]
+    model = project.baseline(tmp_path, revision, inputs["train"], inputs["validation"], ["amount", "utilization"])
+    project.verify_baseline(tmp_path, revision)
+    immediate = project.evaluate_oot(tmp_path, revision, inputs["test"])
+    state = json.loads((tmp_path / "workspace/scorecard/project.json").read_text(encoding="utf8"))
+    saved = state["versions"][revision]["oot_evaluation"]
+    on_disk = json.loads((tmp_path / model["path"] / "oot-report.json").read_text(encoding="utf8"))
+    assert on_disk == saved
+    assert Path(immediate["prediction_path"]).is_file()
+    for field in ("receipt_path", "prediction_path"):
+        assert not Path(saved[field]).is_absolute()
+        assert (tmp_path / saved[field]).is_file()
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+def test_copied_scorecard_project_reuses_oot_and_exports_checked_predictions(modules, tmp_path, inputs, project_scope, monkeypatch, legacy):
+    import shutil
+    import matplotlib.pyplot as plt
+
+    project = modules["scorecard_project"]
+    monkeypatch.setattr(project, "_chart_saver", None)
+    revision = project.record_scope(tmp_path, project_scope)["revision"]
+    project.baseline(tmp_path, revision, inputs["train"], inputs["validation"], ["amount", "utilization"])
+    project.verify_baseline(tmp_path, revision)
+    original = project.evaluate_oot(tmp_path, revision, inputs["test"])
+    if legacy:
+        state_path = tmp_path / "workspace/scorecard/project.json"
+        state = modules["shared"].read_json(state_path)
+        model_dir = tmp_path / state["versions"][revision]["baseline"]["path"]
+        legacy_dir = model_dir / "evaluations" / original["input_sha256"]
+        legacy_dir.parent.mkdir(exist_ok=True)
+        Path(original["receipt_path"]).parent.rename(legacy_dir)
+        legacy_paths = {"receipt_path": str(legacy_dir / "receipt.json"),
+                        "prediction_path": str(legacy_dir / "predictions.csv")}
+        receipt = modules["shared"].read_json(legacy_dir / "receipt.json")
+        modules["shared"].write_json(legacy_dir / "receipt.json", {**receipt, **legacy_paths})
+        legacy_report = {**original, **legacy_paths}
+        modules["shared"].write_json(model_dir / "oot-report.json", legacy_report)
+        state["versions"][revision]["oot_evaluation"] = legacy_report
+        modules["shared"].write_json(state_path, state)
+    copied = tmp_path.parent / f"copied-scorecard-case-{legacy}"
+    shutil.copytree(tmp_path, copied)
+    shutil.rmtree(tmp_path)
+
+    def save_chart(name, title, *, fig, key, caption="", category=""):
+        plt.close(fig)
+        return name
+
+    monkeypatch.setattr(project, "_chart_saver", save_chart)
+    assert len(project.publish_charts(copied, revision)) == 6
+    exported = project.export_report(copied, revision)
+    cutoff = pd.read_csv(copied / exported["cutoff_path"])
+    assert set(cutoff["split"]) == {"dev", "oot"}
+    reused = project.evaluate_oot(copied, revision, "test.csv")
+    assert reused["reused"] is True
+    assert reused["evaluated_at"] == original["evaluated_at"]
+    assert reused["metrics"] == original["metrics"]
+    predictions = Path(reused["prediction_path"])
+    predictions.write_bytes(predictions.read_bytes() + b"\n")
+    with pytest.warns(UserWarning, match="(?i)hash|checksum|校验"):
+        with pytest.raises(ValueError, match="(?i)hash|checksum|校验"):
+            project.export_report(copied, revision)
+
+
 def test_scorecard_publishes_development_and_oot_charts_at_their_checkpoints(modules, tmp_path, inputs, project_scope, monkeypatch):
     import matplotlib.pyplot as plt
 
     project = modules["scorecard_project"]
     charts = {}
     captions = {}
-    def save_chart(name, title, *, fig, key, caption=""):
+    categories = {}
+    def save_chart(name, title, *, fig, key, caption="", category=""):
         charts.setdefault(key, title)
         captions.setdefault(key, caption)
+        categories.setdefault(key, category)
         plt.close(fig)
         return name
 
@@ -256,13 +461,21 @@ def test_scorecard_publishes_development_and_oot_charts_at_their_checkpoints(mod
     rev = project.record_scope(tmp_path, project_scope)["revision"]
     project.baseline(tmp_path, rev, inputs["train"], inputs["validation"], ["amount", "utilization"])
     project.verify_baseline(tmp_path, rev)
-    assert list(charts.values()) == ["开发验证 · ROC 与 KS", "开发验证 · 分档坏率与分数分布"]
+    assert list(charts.values()) == ["开发验证 · ROC 与 KS", "开发验证 · 分档坏率与分数分布", "模型解释 · 特征贡献与 WOE 分箱"]
     project.evaluate_oot(tmp_path, rev, inputs["test"])
-    assert list(charts.values())[2:] == ["独立 OOT · ROC 与 KS", "独立 OOT · 分档坏率与分数分布", "跨期稳定性 · 分布与 PSI"]
-    assert len(charts) == 5
+    assert list(charts.values())[3:] == ["独立 OOT · ROC 与 KS", "独立 OOT · 分档坏率与分数分布", "跨期稳定性 · 分布与 PSI"]
+    assert len(charts) == 6
     assert all(captions[k] for k in charts)
+    assert all(categories[k] == "review" for k in charts)
 
-    # Legacy 4-arg save_chart mock without caption parameter remains supported
+    # export_report creates illustrated report + scale CSV + cutoff CSV
+    report = project.export_report(tmp_path, rev)
+    assert (tmp_path / report["scale_path"]).is_file()
+    assert (tmp_path / report["cutoff_path"]).is_file()
+    assert "BASE_POINTS" in (tmp_path / report["scale_path"]).read_text(encoding="utf-8-sig")
+    assert "approval_rate" in (tmp_path / report["cutoff_path"]).read_text(encoding="utf-8-sig")
+
+    # Legacy 4-arg save_chart mock without caption/category parameter remains supported
     legacy_charts = {}
     def legacy_save_chart(name, title, *, fig, key):
         legacy_charts.setdefault(key, title)
@@ -272,8 +485,37 @@ def test_scorecard_publishes_development_and_oot_charts_at_their_checkpoints(mod
     monkeypatch.setattr(project, "_chart_saver", legacy_save_chart, raising=False)
     (tmp_path / "scratch/charts/index.json").unlink(missing_ok=True)
     published = project.publish_charts(tmp_path, rev)
-    assert len(published) == 5
-    assert len(legacy_charts) == 5
+    assert len(published) == 6
+    assert len(legacy_charts) == 6
+
+
+def test_scorecard_report_images_resolve_relative_to_report(modules, tmp_path, inputs, project_scope, monkeypatch):
+    import re
+    import matplotlib.pyplot as plt
+
+    project = modules["scorecard_project"]
+    monkeypatch.setattr(project, "_chart_saver", None)
+    revision = project.record_scope(tmp_path, project_scope)["revision"]
+    model = project.baseline(tmp_path, revision, inputs["train"], inputs["validation"], ["amount", "utilization"])
+    project.verify_baseline(tmp_path, revision)
+
+    chart_dir = tmp_path / "scratch/charts"
+    chart_dir.mkdir(parents=True)
+    chart_path = chart_dir / "fixture.png"
+    plt.imsave(chart_path, np.zeros((2, 2, 3)))
+    (chart_dir / "index.json").write_text(json.dumps([{
+        "key": f"scorecard:{revision}:{model['model_sha256']}:dev:roc-ks:fixture",
+        "filename": chart_path.name,
+        "title": "Development ROC and KS",
+    }]), encoding="utf8")
+
+    exported = project.export_report(tmp_path, revision)
+    report_path = tmp_path / exported["report_path"]
+    references = re.findall(r"!\[[^\]]*\]\(([^)]+)\)", report_path.read_text(encoding="utf8"))
+    assert len(references) == 1
+    resolved_image = (report_path.parent / references[0]).resolve()
+    assert resolved_image.is_file()
+    assert resolved_image == chart_path.resolve()
 
 
 def test_project_comparison_requires_question_and_reuses_budget(modules, tmp_path, inputs, project_scope):

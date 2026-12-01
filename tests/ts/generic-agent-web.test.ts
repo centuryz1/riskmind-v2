@@ -13,7 +13,7 @@ function page() {
 	const { document: parsedDocument, window: domWindow } = parseHTML(readFileSync(web("index.html"), "utf8"));
 	const document: any = parsedDocument;
 	const requests: { url: string; options: any }[] = [], streams: string[] = [], closedStreams: string[] = [], errors: string[] = [];
-	const detail = { snapshot: { caseId: "project-a", goal: "分析文件", readOnly: false }, dataFiles: { rawFiles: [], scratchTables: [] },
+	const detail = { snapshot: { caseId: "project-a", goal: "分析文件", readOnly: false, instanceId: "project-instance-a" }, dataFiles: { rawFiles: [], scratchTables: [] as { relPath: string; size: number }[] },
 		charts: [] as { filename: string; title: string; url: string }[], cells: [], artifacts: [], capabilities: [] };
 	const conversation: any = { sessionId: "session-a", messages: [], sessionFiles: [] };
 	const histories = new Map<string, any>();
@@ -30,6 +30,7 @@ function page() {
 			if (assetResponses.has(url)) return assetResponses.get(url)!();
 			if (url === "/api/v2/cases" && (options as any).method === "POST") return json({ caseId: "project-a" });
 			if (url === "/api/v2/cases") return json({ cases: [detail.snapshot] });
+			if (url === "/api/v2/settings" && (options as any).method === "PUT") return json(JSON.parse((options as any).body || "{}"));
 			if (url === "/api/v2/settings") return json({ preferences: {} });
 			if (url === "/api/v2/capabilities") return json({ items: [{ id: "tabular-risk-modeling", name: "表格风险建模", description: "评分卡与 XGBoost" }] });
 			if (url.endsWith("/telemetry")) return json({ available: true, summary: { totalRuns: 2, succeededRuns: 2, failedRuns: 0, avgRunMs: 1200, totalTurns: 3, totalToolCalls: 4, errorToolCalls: 0 }, toolBreakdown: [], recentRuns: [] });
@@ -52,7 +53,7 @@ function page() {
 	}
 	const source = readFileSync(web("app.js"), "utf8").replace(/  init\(\);\s*\}\)\(\);\s*$/, `
   globalThis.webTestApp = { state, attachmentDraft, questionDraft, bindStaticEvents, openNewCaseModal, renderComposerDraft, updateStreamingUI, selectCase, renderDeliveryTab, renderExperimentsTab,
-    renderCodeTab, renderMarkdown, openFilePreview, closeFilePreview, openSettingsModal, sendMessage, controlAgent, forkAt, reloadActiveCase };
+    renderCodeTab, renderMarkdown, openFilePreview, closeFilePreview, openSettingsModal, sendMessage, controlAgent, forkAt, reloadActiveCase, renderModels };
 })();`);
 	runInNewContext(source, sandbox, { filename: web("app.js"), timeout: 5000 });
 	const stream = (type: string, data: unknown) => streamListeners.get(type)?.({ data: JSON.stringify(data) });
@@ -62,6 +63,127 @@ function page() {
 async function settled() { for (let i = 0; i < 12; i++) await new Promise(resolve => setImmediate(resolve)); }
 
 describe("generic workbench", () => {
+
+	it("requires confirmation before recycling a project and returns home after deletion", async () => {
+		const ui = page();
+		try {
+			ui.app.bindStaticEvents();
+			ui.app.state.cases = [ui.detail.snapshot];
+			await ui.app.selectCase("project-a");
+			const endpoint = "/api/v2/cases/project-a";
+			ui.assetResponses.set(endpoint, async () => json({ ok: true }));
+			ui.assetResponses.set("/api/v2/cases", async () => json({ cases: [] }));
+			const chooseDelete = () => {
+				ui.document.querySelector(".project-folder summary").click();
+				ui.document.querySelector(".project-folder .sidebar-delete-action").click();
+			};
+			chooseDelete();
+			assert.equal(ui.document.getElementById("confirmModal").hidden, false);
+			assert.match(ui.document.getElementById("confirmModalMessage").textContent, /回收/);
+			ui.document.getElementById("confirmModalCancelBtn").click();
+			await settled();
+			assert.equal(ui.requests.some(request => request.options.method === "DELETE"), false);
+
+			chooseDelete();
+			ui.document.getElementById("confirmModalOkBtn").click();
+			await settled();
+			const deleted = ui.requests.find(request => request.url === endpoint && request.options.method === "DELETE");
+			assert.equal(deleted?.options.headers["If-Match"], '"project-instance-a"');
+			assert.equal(ui.app.state.activeCaseId, null);
+			assert.equal(ui.document.querySelector(".project-folder"), null);
+		} finally { ui.app.attachmentDraft.dispose(); }
+	});
+
+	it("reopens the remaining project conversation after deleting the active one", async () => {
+		const ui = page();
+		try {
+			ui.app.bindStaticEvents();
+			ui.app.state.cases = [ui.detail.snapshot];
+			const first = "scratch/sessions/first.jsonl", second = "scratch/sessions/second.jsonl";
+			ui.conversation.sessionFiles = [{ path: second, active: true }, { path: first }];
+			await ui.app.selectCase("project-a");
+			const row = ui.document.querySelector(".branch-item.active").parentElement;
+			row.querySelector("details").setAttribute("open", "");
+			ui.app.updateStreamingUI();
+			const menu = ui.document.querySelector(".sidebar-row-menu[open]");
+			assert.ok(menu, "a sidebar refresh should preserve an open menu");
+			menu.querySelector(".sidebar-delete-action").click();
+			const endpoint = "/api/v2/cases/project-a/session?sessionPath=" + encodeURIComponent(second);
+			ui.assetResponses.set(endpoint, async () => {
+				ui.conversation.sessionId = "first";
+				ui.conversation.sessionFiles = [{ path: first, active: true }];
+				return json({ ok: true, wasActive: true });
+			});
+			ui.document.getElementById("confirmModalOkBtn").click();
+			await settled();
+			assert.ok(ui.requests.some(request => request.url === endpoint && request.options.method === "DELETE"));
+			assert.equal(ui.app.state.activeCaseId, "project-a");
+			assert.equal(ui.document.querySelector(".branch-item.active").dataset.path, first);
+			assert.equal(ui.document.querySelectorAll(".branch-item").length, 1);
+		} finally { ui.app.attachmentDraft.dispose(); }
+	});
+
+
+	it("reopens a blank editable conversation from its read-only history", async () => {
+		const ui = page();
+		try {
+			ui.app.bindStaticEvents();
+			ui.app.state.cases = [ui.detail.snapshot];
+			const path = "scratch/sessions/old.jsonl";
+			const historical = { path, readOnly: true };
+			ui.conversation.sessionFiles = [historical];
+			ui.histories.set(path, { sessionId: "history", readOnly: true, messages: [], sessionFiles: [{ ...historical, active: true }] });
+			await ui.app.selectCase("project-a");
+			const sidebarRows = () => Array.from(ui.document.querySelectorAll(".branch-item")) as any[];
+			assert.equal(sidebarRows().length, 2, "the blank conversation needs a sidebar entry");
+			assert.equal(sidebarRows()[0].getAttribute("aria-current"), "true");
+			sidebarRows()[1].click();
+			await settled();
+			assert.equal(ui.app.state.conversation.readOnly, true);
+			sidebarRows()[0].click();
+			await settled();
+			assert.equal(ui.app.state.conversation.sessionId, "session-a");
+			assert.equal(sidebarRows()[0].getAttribute("aria-current"), "true");
+		} finally { ui.app.attachmentDraft.dispose(); }
+	});
+
+	it("shows the project table picker only when an editable project has saved tables", async () => {
+		const ui = page();
+		try {
+			ui.app.bindStaticEvents();
+			await ui.app.selectCase("project-a");
+			const openProjectFiles = async () => {
+				ui.document.getElementById("caseDataBtn").click();
+				await settled();
+			};
+			const picker = ui.document.getElementById("scratchLockSection");
+			await openProjectFiles();
+			assert.equal(ui.document.getElementById("caseDataModal").hidden, false);
+			assert.equal(picker.hidden, true);
+			assert.equal(ui.document.getElementById("datasetUploadSection").hidden, false);
+
+			ui.detail.dataFiles.scratchTables.push({ relPath: "workspace/merged.csv", size: 512 });
+			await openProjectFiles();
+			assert.equal(picker.hidden, false);
+			const select = picker.querySelector("button");
+			assert.equal(select?.textContent, "作为输入表格");
+			select.click();
+			await settled();
+			const update = ui.requests.find(request => request.url === "/api/v2/cases/project-a/dataset" && request.options.method === "POST");
+			assert.deepEqual(JSON.parse(update?.options.body), { scratchPath: "workspace/merged.csv" });
+
+			ui.detail.snapshot.readOnly = true;
+			await openProjectFiles();
+			assert.equal(picker.hidden, true);
+
+			ui.detail.snapshot.readOnly = false;
+			ui.detail.dataFiles.scratchTables.length = 0;
+			await openProjectFiles();
+			assert.equal(picker.hidden, true);
+			assert.equal(picker.querySelector("button"), null);
+		} finally { ui.app.attachmentDraft.dispose(); }
+	});
+
 	it("shows a saved chart immediately and keeps it through a stale canvas refresh", async () => {
 		const ui = page();
 		try {
@@ -194,7 +316,7 @@ describe("generic workbench", () => {
 		const ui = page();
 		assert.equal(Boolean(ui.document.querySelector("#confirmDock")), false, "Old modeling approvals must leave the default page");
 		assert.equal(Boolean(ui.document.querySelector("#stab-modeling")), false);
-		assert.deepEqual((Array.from(ui.document.querySelectorAll(".dtab")) as any[]).map(n => n.textContent?.trim().replace(/\s+0$/, "")), ["图表", "文件", "运行记录", "成果"]);
+		assert.deepEqual((Array.from(ui.document.querySelectorAll(".dtab")) as any[]).map(n => n.textContent?.trim().replace(/\s+0$/, "")), ["实验台", "图表", "文件", "运行记录", "成果"]);
 		ui.app.attachmentDraft.dispose();
 	});
 
@@ -508,11 +630,12 @@ describe("generic workbench", () => {
 			const group = ui.document.querySelector(".step-group")!;
 			assert.ok(group);
 			assert.equal(ui.document.querySelectorAll(".step-group .step-row").length, 3);
-			group.querySelector(".step-group-toggle")!.click();
 			assert.equal(group.classList.contains("is-collapsed"), true);
 			ui.document.querySelector(`a[href="#${vid}"]`)!.click();
 			assert.equal(group.classList.contains("is-collapsed"), false);
 			assert.equal(ui.document.getElementById(vid)!.hasAttribute("open"), true);
+			group.querySelector(".step-group-toggle")!.click();
+			assert.equal(group.classList.contains("is-collapsed"), true);
 
 			const pane = ui.document.getElementById("tab-delivery")!;
 			assert.match(pane.querySelector(".exp-kpi-strip")?.textContent || "", /0\.812.*0\.435.*0\.031/s);
@@ -550,8 +673,17 @@ describe("generic workbench", () => {
 					filename: "002_oot.png",
 					title: "跨期稳定性 · 分布与 PSI",
 					caption: "跨期 PSI = 0.0353，判定为「分布稳定」。",
+					category: "review",
 					size: 77819,
 					url: "/api/v2/cases/project-a/charts/002_oot.png",
+				},
+				{
+					filename: "003_ceiling.png",
+					title: "上限拆解 · 模型差距归因",
+					caption: "已逼近单源天花板。",
+					category: "diagnostic",
+					size: 51200,
+					url: "/api/v2/cases/project-a/charts/003_ceiling.png",
 				},
 			];
 			(ui.detail as any).dataFiles = {
@@ -569,21 +701,31 @@ describe("generic workbench", () => {
 
 			// Academic figure plates in chronological order with Fig. badges and captions
 			const figs = Array.from(ui.document.querySelectorAll("#tab-charts .fig-card")) as any[];
-			assert.equal(figs.length, 2);
+			assert.equal(figs.length, 3);
 			assert.equal(figs[0].querySelector(".fig-badge")?.textContent, "Fig. 1");
 			assert.equal(figs[1].querySelector(".fig-badge")?.textContent, "Fig. 2");
+			assert.equal(figs[2].querySelector(".fig-badge")?.textContent, "Fig. 3");
 			assert.match(figs[0].querySelector(".fig-card-caption")?.textContent || "", /AUC = 0\.741/);
 
-			// Sort toggle flips display order while keeping Fig. 1 / Fig. 2 numbering
+			// Category filter pill filters to diagnostic charts while preserving Fig. 3 badge
+			(ui.document.querySelector('[data-chart-cat="diagnostic"]') as any).click();
+			const diagFigs = Array.from(ui.document.querySelectorAll("#tab-charts .fig-card")) as any[];
+			assert.equal(diagFigs.length, 1);
+			assert.equal(diagFigs[0].querySelector(".fig-badge")?.textContent, "Fig. 3");
+			(ui.document.querySelector('[data-chart-cat="all"]') as any).click();
+
+			// Sort toggle flips display order while keeping Fig. 1 / Fig. 2 / Fig. 3 numbering
 			(ui.document.querySelector('[data-chart-sort="desc"]') as any).click();
 			const descBadges = Array.from(ui.document.querySelectorAll("#tab-charts .fig-badge")).map((el: any) => el.textContent);
-			assert.deepEqual(descBadges, ["Fig. 2", "Fig. 1"]);
+			assert.deepEqual(descBadges, ["Fig. 3", "Fig. 2", "Fig. 1"]);
 
 			// Lightbox gallery navigation + caption + zoom
 			(ui.document.querySelector("#tab-charts .fig-card-media img") as any).click();
 			assert.equal(ui.document.getElementById("lightbox")!.hidden, false);
+			assert.equal(ui.document.getElementById("lightboxFigBadge")!.textContent, "Fig. 3");
+			assert.equal(ui.document.getElementById("lightboxCounter")!.textContent, "3 / 3");
+			ui.document.getElementById("lightboxPrevBtn")!.click();
 			assert.equal(ui.document.getElementById("lightboxFigBadge")!.textContent, "Fig. 2");
-			assert.equal(ui.document.getElementById("lightboxCounter")!.textContent, "2 / 2");
 			assert.match(ui.document.getElementById("lightboxCaption")!.textContent || "", /PSI = 0\.0353/);
 			ui.document.getElementById("lightboxPrevBtn")!.click();
 			assert.equal(ui.document.getElementById("lightboxFigBadge")!.textContent, "Fig. 1");
@@ -591,6 +733,12 @@ describe("generic workbench", () => {
 			assert.equal(ui.document.getElementById("lightboxZoomResetBtn")!.textContent, "125%");
 			ui.document.getElementById("closeLightboxBtn")!.click();
 			assert.equal(ui.document.getElementById("lightbox")!.hidden, true);
+
+			// Safe Markdown chart embedding: local scratch/charts/*.png renders figure, XSS/external stays escaped
+			const safeMd = ui.app.renderMarkdown("![ROC 图](scratch/charts/001_dev.png)\n\n![坏图](javascript:alert(1))");
+			assert.match(safeMd, /<figure class="md-figure"><img class="md-figure-img" src="\/api\/v2\/cases\/project-a\/charts\/001_dev\.png"/);
+			assert.doesNotMatch(safeMd, /src="javascript:/i);
+			assert.match(safeMd, /<p>!\[坏图\]\(javascript:alert\(1\)\)<\/p>/);
 
 			// Grouped file display: outputs/inputs/tables open, internal model artifacts collapsed with shortened SHA paths
 			const outputsGroup = ui.document.querySelector('#tab-experiments .file-group[data-file-group="outputs"]')!;
@@ -608,6 +756,351 @@ describe("generic workbench", () => {
 			const filteredInternal = ui.document.querySelector('#tab-experiments .file-group[data-file-group="internal"]')!;
 			assert.equal(filteredInternal.hasAttribute("open"), true);
 			assert.equal(ui.document.querySelectorAll("#tab-experiments .file-item-row").length, 1);
+		} finally {
+			ui.app.attachmentDraft.dispose();
+		}
+	});
+
+	it("auto-scrolls live thinking content when pinned at bottom and preserves manual upward scroll", async () => {
+		const ui = page();
+		try {
+			await ui.app.selectCase("project-a");
+			ui.stream("agent_start", {});
+			ui.stream("thinking_delta", { delta: "first line\n" });
+
+			const block = ui.document.querySelector(".thinking-block") as any;
+			const contentEl = block.querySelector(".thinking-content") as any;
+			contentEl.clientHeight = 260;
+			contentEl.scrollTop = 0;
+			Object.defineProperty(contentEl, "scrollHeight", {
+				get() {
+					const text = contentEl.textContent || "";
+					if (text.includes("fourth")) return 760;
+					if (text.includes("third")) return 640;
+					if (text.includes("second")) return 520;
+					return 260;
+				},
+				configurable: true,
+			});
+
+			ui.stream("thinking_delta", { delta: "second\n" });
+			assert.equal(contentEl.scrollTop, 520);
+
+			contentEl.scrollTop = 20;
+			ui.stream("thinking_delta", { delta: "third\n" });
+			assert.equal(contentEl.scrollTop, 20);
+
+			contentEl.scrollTop = 360;
+			ui.stream("thinking_delta", { delta: "fourth\n" });
+			assert.equal(contentEl.scrollTop, 760);
+
+			contentEl.scrollTop = 10;
+			block.open = false;
+			block.open = true;
+			block.dispatchEvent(new ui.Event("toggle"));
+			assert.equal(contentEl.scrollTop, 760);
+		} finally {
+			ui.app.attachmentDraft.dispose();
+		}
+	});
+
+	it("renders streaming status above the composer box while keeping run controls inside the composer bar", async () => {
+		const ui = page();
+		try {
+			await ui.app.selectCase("project-a");
+			const statusBar = ui.document.getElementById("composerStatusBar") as any;
+			const composerInner = ui.document.querySelector(".composer-inner") as any;
+			const composerBox = ui.document.querySelector(".composer-box") as any;
+			const streamStatus = ui.document.getElementById("streamStatus") as any;
+			const abortBtn = ui.document.getElementById("abortBtn") as any;
+			const resumeBtn = ui.document.getElementById("resumeAgentBtn") as any;
+			const controlMenu = ui.document.getElementById("agentControlMenu") as any;
+
+			assert.equal(statusBar.parentNode, composerInner);
+			assert.equal(composerBox.contains(statusBar), false);
+			assert.equal(statusBar.contains(streamStatus), true);
+			assert.equal(composerBox.contains(abortBtn), true);
+			assert.equal(composerBox.contains(resumeBtn), true);
+			assert.equal(composerBox.contains(controlMenu), true);
+			assert.equal(statusBar.hidden, true);
+
+			ui.stream("agent_start", {});
+			assert.equal(statusBar.hidden, false);
+			assert.equal(streamStatus.hidden, false);
+			assert.equal(abortBtn.hidden, false);
+
+			ui.app.state.streaming = false;
+			ui.app.state.interaction = { sessionId: "session-a", status: "paused", version: 2, request: null };
+			ui.app.updateStreamingUI();
+			assert.equal(statusBar.hidden, false);
+			assert.equal(statusBar.classList.contains("is-paused"), true);
+			assert.equal(statusBar.classList.contains("is-error"), false);
+			assert.equal(resumeBtn.hidden, false);
+
+			ui.app.state.interaction = { sessionId: "session-a", status: "failed", version: 3, request: null };
+			ui.app.updateStreamingUI();
+			assert.equal(statusBar.hidden, false);
+			assert.equal(statusBar.classList.contains("is-paused"), false);
+			assert.equal(statusBar.classList.contains("is-error"), true);
+			assert.equal(resumeBtn.hidden, false);
+
+			ui.app.state.interaction = { sessionId: "session-a", status: "idle", version: 4, request: null };
+			ui.app.updateStreamingUI();
+			assert.equal(statusBar.hidden, true);
+		} finally {
+			ui.app.attachmentDraft.dispose();
+		}
+	});
+
+	it("syncs composer thinking level when saving default preference, reloading, and starting a new chat", async () => {
+		const ui = page();
+		try {
+			// linkedom's HTMLSelectElement lacks a .value setter; polyfill standard <select> .value behavior for this test
+			for (const id of ["modelSelect", "thinkingSelect", "setDefaultModel", "setThinkingLevel", "setReportStyle"]) {
+				const el = ui.document.getElementById(id) as any;
+				if (!el) continue;
+				Object.defineProperty(el, "value", {
+					get() {
+						const opts = Array.from(el.querySelectorAll("option")) as any[];
+						const selected = opts.find((opt) => opt.hasAttribute("selected") || opt.selected) || opts[0];
+						return selected ? (selected.getAttribute("value") ?? selected.value ?? "") : "";
+					},
+					set(next: string) {
+						const opts = Array.from(el.querySelectorAll("option")) as any[];
+						for (const opt of opts) {
+							const v = opt.getAttribute("value") ?? opt.value ?? "";
+							if (v === String(next)) opt.setAttribute("selected", "");
+							else opt.removeAttribute("selected");
+						}
+					},
+					configurable: true,
+				});
+			}
+
+			ui.app.bindStaticEvents();
+			ui.app.state.models = [{ provider: "sophon", id: "deepseek", name: "DeepSeek", isDefault: true, reasoning: true, supportsImages: false }];
+			ui.app.state.settings = { preferences: { userName: "", defaultModel: "sophon/deepseek", reportStyle: "concise", thinkingLevel: "off", autoOpenDrawer: true } };
+			ui.conversation.thinkingLevel = "off";
+			ui.app.renderModels();
+			await ui.app.selectCase("project-a");
+
+			const thinkingSel = ui.document.getElementById("thinkingSelect") as any;
+			const thinkingLbl = ui.document.querySelector("#thinkingPickerBtn .picker-lbl") as any;
+			assert.equal(thinkingSel.value, "off");
+			assert.equal(thinkingLbl.textContent, "思考: 关");
+
+			// 1. Saving a new default thinking level updates the active composer immediately
+			ui.document.getElementById("setUserName")!.value = "";
+			ui.document.getElementById("setDefaultModel")!.value = "sophon/deepseek";
+			ui.document.getElementById("setThinkingLevel")!.value = "medium";
+			ui.document.getElementById("settingsForm")!.dispatchEvent(new ui.Event("submit", { cancelable: true }));
+			await settled();
+			assert.equal(ui.document.getElementById("settingsError")!.hidden, true, ui.document.getElementById("settingsError")!.textContent || "");
+			assert.equal(thinkingSel.value, "medium");
+			assert.equal(thinkingLbl.textContent, "思考: 中");
+
+			// 2. Background reloadActiveCase while backend still reports "off" does not revert the composer
+			await ui.app.reloadActiveCase();
+			assert.equal(thinkingSel.value, "medium");
+			assert.equal(thinkingLbl.textContent, "思考: 中");
+
+			// 3. Switching to "新对话" resets override and applies saved default preference
+			await ui.app.selectCase(null);
+			assert.equal(ui.app.state.thinkingOverride, null);
+			assert.equal(thinkingSel.value, "medium");
+			assert.equal(thinkingLbl.textContent, "思考: 中");
+
+			// 4. Manual picker selection ("high") is preserved when saving unrelated settings
+			const highOption = ui.document.querySelector('#thinkingPickerMenu [data-thinking-val="high"]') as any;
+			assert.ok(highOption);
+			highOption.dispatchEvent(new ui.Event("click"));
+			assert.equal(thinkingSel.value, "high");
+			assert.equal(thinkingLbl.textContent, "思考: 高");
+
+			ui.document.getElementById("setUserName")!.value = "风控同学";
+			ui.document.getElementById("setThinkingLevel")!.value = "medium";
+			ui.document.getElementById("settingsForm")!.dispatchEvent(new ui.Event("submit", { cancelable: true }));
+			await settled();
+			assert.equal(thinkingSel.value, "high");
+			assert.equal(thinkingLbl.textContent, "思考: 高");
+		} finally {
+			ui.app.attachmentDraft.dispose();
+		}
+	});
+
+	it("folds multi-step turn thinking, intermediate narration, recovered retries, and vKnow sources into one collapsed process trace", async () => {
+		const ui = page();
+		try {
+			ui.app.bindStaticEvents();
+			const vid = "vknow-11223344556677889900-1";
+			ui.conversation.messages = [
+				{ role: "user", text: "请排查数据质量并给出结论" },
+				{
+					role: "assistant",
+					thinking: "第一步先检查目录文件。",
+					text: "我先查看项目文件。",
+					toolCalls: [{ id: "t1", name: "dev_glob", args: { pattern: "*.csv" } }],
+				},
+				{ role: "toolResult", toolResult: { toolCallId: "t1", isError: false, text: "dataset.csv", details: { duration_ms: 400 } } },
+				{
+					role: "assistant",
+					thinking: "接下来运行 Python 统计。",
+					text: "现在检查字段缺失率。",
+					toolCalls: [{ id: "t2", name: "python_exec", args: { code: "print(bad_col)", label: "检查缺失率" } }],
+				},
+				{ role: "toolResult", toolResult: { toolCallId: "t2", isError: true, text: "NameError: bad_col", details: { duration_ms: 300 } } },
+				{
+					role: "assistant",
+					thinking: "列名写错了，修正后重试并查知识库。",
+					text: "修正列名后重新统计。",
+					toolCalls: [
+						{ id: "t3", name: "python_exec", args: { code: "print('ok')", label: "修正缺失率统计" } },
+						{ id: "t4", name: "search_vknow", args: { query: "缺失率规范" } },
+					],
+				},
+				{ role: "toolResult", toolResult: { toolCallId: "t3", isError: false, text: "ok", details: { duration_ms: 500 } } },
+				{ role: "toolResult", toolResult: { toolCallId: "t4", isError: false, details: { duration_ms: 200, vknowStatus: "found", vknowSources: [{ id: vid, title: "缺失率口径", excerpt: "超过 30% 需核查" }] } } },
+				{
+					role: "assistant",
+					thinking: "整理最终答复。",
+					text: "数据质量核查完毕，详情参考 [缺失率口径](#" + vid + ")。",
+				},
+			];
+			await ui.app.selectCase("project-a");
+
+			const groups = Array.from(ui.document.querySelectorAll(".step-group")) as any[];
+			assert.equal(groups.length, 1, "entire multi-step turn should fold into a single process trace");
+			const group = groups[0];
+			assert.equal(group.classList.contains("is-collapsed"), true);
+			assert.equal(group.classList.contains("is-error"), false, "recovered retries should not mark completed group as error");
+			assert.match(group.querySelector(".step-group-title")!.textContent || "", /已完成 4 个步骤（含 1 次重试）/);
+			assert.match(group.querySelector(".step-group-meta")!.textContent || "", /思考 4 次.*1\.4s/);
+
+			// No stray top-level thinking blocks outside the unified process group
+			const topLevelThinkings = Array.from(ui.document.querySelectorAll(".conversation-inner > .thinking-block"));
+			assert.equal(topLevelThinkings.length, 0);
+			assert.equal(group.querySelectorAll(".step-group-list > .thinking-block").length, 4);
+			assert.equal(group.querySelectorAll(".step-group-list > .step-note").length, 3);
+			assert.equal(group.querySelectorAll(".step-row").length, 4);
+
+			// Only the final assistant answer renders outside as a full assistant message bubble
+			const assistantBubbles = Array.from(ui.document.querySelectorAll(".msg-group:not(.is-user)")) as any[];
+			assert.equal(assistantBubbles.length, 1);
+			assert.match(assistantBubbles[0].textContent || "", /数据质量核查完毕/);
+
+			// Recovered error step card is marked recovered and starts collapsed, but can be expanded on click
+			const errCard = group.querySelectorAll(".step-card")[1] as any;
+			assert.equal(errCard.classList.contains("is-error"), true);
+			assert.equal(errCard.classList.contains("is-recovered"), true);
+			const errBody = errCard.querySelector(":scope > .step-body:not(.vknow-source)") as any;
+			assert.equal(errBody.hasAttribute("hidden"), true);
+			errCard.querySelector(".step-summary").click();
+			assert.equal(errBody.hasAttribute("hidden"), false);
+
+			// Clicking a vKnow citation in the final reply expands the collapsed group and opens the source
+			ui.document.querySelector(`a[href="#${vid}"]`)!.click();
+			assert.equal(group.classList.contains("is-collapsed"), false);
+			assert.equal(ui.document.getElementById(vid)!.hasAttribute("open"), true);
+		} finally {
+			ui.app.attachmentDraft.dispose();
+		}
+	});
+
+	it("keeps explanatory assistant text visible outside collapsed steps for ask_user and propose_experiments, and shows label on 1-step turns", async () => {
+		const ui = page();
+		try {
+			ui.app.bindStaticEvents();
+			ui.conversation.messages = [
+				{ role: "user", text: "接下来怎么优化" },
+				{
+					role: "assistant",
+					thinking: "先读实验台状态。",
+					text: "先查当前基线。",
+					toolCalls: [{ id: "r1", name: "research_state_read", args: {} }],
+				},
+				{ role: "toolResult", toolResult: { toolCallId: "r1", isError: false, text: "{}" } },
+				{
+					role: "assistant",
+					thinking: "整理三个候选方案。",
+					text: "## 优化建议\n建议先补充外部特征，再做分箱微调。",
+					toolCalls: [{ id: "p1", name: "propose_experiments", args: { proposals: [] } }],
+				},
+				{ role: "toolResult", toolResult: { toolCallId: "p1", isError: false, text: "PROPOSED" } },
+				{ role: "user", text: "只查一下缺失率" },
+				{
+					role: "assistant",
+					text: "",
+					toolCalls: [{ id: "s1", name: "python_exec", args: { code: "print(0)", label: "统计缺失率" } }],
+				},
+				{ role: "toolResult", toolResult: { toolCallId: "s1", isError: false, text: "0" } },
+				{ role: "assistant", text: "无缺失字段。" },
+			];
+			await ui.app.selectCase("project-a");
+
+			const groups = Array.from(ui.document.querySelectorAll(".step-group")) as any[];
+			assert.equal(groups.length, 2);
+			assert.equal(groups[0].classList.contains("is-collapsed"), true);
+			assert.equal(groups[1].classList.contains("is-collapsed"), true);
+			assert.match(groups[1].querySelector(".step-group-title")!.textContent || "", /已完成 1 个步骤 · 统计缺失率/);
+
+			// Both the propose_experiments explanation and the second turn final reply stay visible outside step-groups
+			const assistantBubbles = Array.from(ui.document.querySelectorAll(".msg-group:not(.is-user)")) as any[];
+			assert.equal(assistantBubbles.length, 2);
+			assert.match(assistantBubbles[0].textContent || "", /优化建议/);
+			assert.match(assistantBubbles[1].textContent || "", /无缺失字段/);
+		} finally {
+			ui.app.attachmentDraft.dispose();
+		}
+	});
+
+	it("unifies live streaming thinking, intermediate narration, retries, and auto-collapses the process trace on settle", async () => {
+		const ui = page();
+		try {
+			ui.app.bindStaticEvents();
+			await ui.app.selectCase("project-a");
+
+			// Block reloadActiveCase's transcript overwrite during agent_settled by returning the live messages
+			ui.stream("agent_start", {});
+			ui.stream("thinking_delta", { delta: "先看数据文件。" });
+			ui.stream("text_delta", { delta: "我先读取宽表。" });
+			ui.stream("tool_start", { toolCallId: "live-1", toolName: "python_exec", args: { code: "bad()", label: "初次读取" } });
+
+			// Preceding thinking + intermediate narration should be absorbed into the single live step-group
+			let groups = Array.from(ui.document.querySelectorAll(".step-group")) as any[];
+			assert.equal(groups.length, 1);
+			assert.equal(groups[0].classList.contains("is-collapsed"), false);
+			assert.equal(ui.document.querySelectorAll(".conversation-inner > .thinking-block").length, 0);
+			assert.equal(ui.document.querySelectorAll(".msg-group:not(.is-user)").length, 0);
+			assert.equal(groups[0].querySelectorAll(".step-group-list > .thinking-block").length, 1);
+			assert.equal(groups[0].querySelectorAll(".step-group-list > .step-note").length, 1);
+
+			// First tool errors -> expanded while live
+			ui.stream("tool_end", { toolCallId: "live-1", toolName: "python_exec", isError: true, textPreview: "SyntaxError", details: { duration_ms: 200 } });
+			const firstCard = ui.document.querySelector("#live-step-live-1 .step-card") as any;
+			assert.equal(firstCard.classList.contains("is-error"), true);
+			assert.equal(firstCard.classList.contains("is-expanded"), true);
+
+			// Second step runs and succeeds -> first error auto-recovers and collapses its body
+			ui.stream("thinking_delta", { delta: "换个写法重试。" });
+			ui.stream("text_delta", { delta: "修正脚本并重试。" });
+			ui.stream("tool_start", { toolCallId: "live-2", toolName: "python_exec", args: { code: "print(1)", label: "重试读取" } });
+			ui.stream("tool_end", { toolCallId: "live-2", toolName: "python_exec", isError: false, textPreview: "1", details: { duration_ms: 300 } });
+
+			assert.equal(ui.document.querySelectorAll(".step-group").length, 1);
+			assert.equal(firstCard.classList.contains("is-recovered"), true);
+			assert.equal(firstCard.classList.contains("is-expanded"), false);
+			assert.equal(firstCard.querySelector(":scope > .step-body").hasAttribute("hidden"), true);
+			assert.equal(groups[0].querySelectorAll(".step-note").length, 2);
+
+			// Final answer streams below the process group, then agent_settled collapses it immediately
+			ui.stream("text_delta", { delta: "已完成宽表核查，结果正常。" });
+			assert.equal(ui.document.querySelectorAll(".msg-group:not(.is-user)").length, 1);
+			ui.stream("agent_settled", {});
+
+			// Immediately after agent_settled (before async reload finishes), the live group is already collapsed
+			assert.equal(groups[0].classList.contains("is-collapsed"), true);
+			assert.equal(groups[0].classList.contains("is-error"), false);
+			assert.match(groups[0].querySelector(".step-group-title")!.textContent || "", /已完成 2 个步骤（含 1 次重试）/);
 		} finally {
 			ui.app.attachmentDraft.dispose();
 		}

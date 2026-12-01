@@ -32,7 +32,10 @@
     "test:ts": "node --import tsx --test tests/ts/*.test.ts",
     "test:py": "python -m pytest tests/py -q",
     "eval:smoke": "node --import tsx evals/runner.ts --mode=mock",
-    "eval:live": "node --import tsx evals/runner.ts --mode=live"
+    "eval:live": "node --import tsx evals/runner.ts --mode=live",
+    "demo:verify": "node --import tsx scripts/demo-records.ts",
+    "demo:check": "node --import tsx scripts/verify-demo-handoff.ts",
+    "demo:capture": "node --import tsx scripts/demo-records.ts --capture"
   },
   "dependencies": {
     "@earendil-works/pi-agent-core": "1.6.0",
@@ -52,6 +55,7 @@
   "overrides": {
     "exceljs": {
       "uuid": "11.1.1"
-    }
+    },
+    "cross-spawn": "7.1.2"
   }
 }

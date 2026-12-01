@@ -13,43 +13,51 @@
 - **通用插件**：接入 Pi 网页检索、公共网页与 PDF 读取、文档读取和本地执行遥测；用法、固定版本及读取范围见 [插件说明](docs/pi-plugins.md)。
 - **按任务加载能力**：Agent 根据任务选择已安装的能力包（表格风险建模、数据体检与 EDA、贷中贷后监控与策略分析），读取 Skill 后加载对应的只读脚本和声明的工具。
 - **推理、检索与记忆**：支持按模型能力切换思考深度（`off`/`low`/`medium`/`high`）并折叠展示；支持项目内安全检索（`dev_glob`/`dev_grep`）以及通过 `workspace/project-memory.md` 自动延续跨轮关键口径；支持接入本地模型资产库只读查询工具（`search_model_assets`）。
-- **成果预览与运行追踪**：右侧画布支持 Markdown、CSV/TSV、JSON、代码和图片的在线预览；提供本地 SQLite 运行追踪汇总与经验卡正文审核编辑。
+- **实验台与成果**：记录锚点、诊断、消融、父子关系、当前研究基准和证据；右侧画布支持 Markdown、CSV/TSV、JSON、代码和图片的在线预览，以及经验卡正文审核编辑。
+- **运行追踪**：本地 SQLite 保存新增运行；已归档的追踪快照可随仓库换机查看，并按运行 ID 与本机新增记录合并。
 - **历史查看**：旧项目和不兼容会话只读，可切换查看同项目的历史和下载成果；通用项目可返回兼容会话继续工作。
 
 当前代码执行范围是持久 Python 和项目文件操作，尚未提供任意 Shell 执行。文件和 Python 具有应用层路径检查、宿主状态保护、脱敏与长输出截断；这些检查不等同于操作系统沙箱。
 
 ## 快速开始（拿到仓库后三步）
 
-仓库已自带演示数据（`workbench/`：4 个示例项目及其完整聊天记录、输入数据、产出物），clone 下来即可复现演示，不用自己造数据。
+2026 年 12 月 2 日演示使用固定标签 `demo-2026-12-02`。仓库自带四个合成业务案例，以及早期示例和历史 Agent 评测。业务案例包括 **16 条实验/诊断记录、5 份原始会话、34 张图表**，并保留输入版本、Notebook、冻结模型、开发/OOT 逐笔预测、回执、经验卡草稿和长工具输出。
 
-前置：**Node.js ≥ 24.15.0**、**Python ≥ 3.10**（安装 Python 时勾选 “Add to PATH”）。
+演示环境：**Node.js ≥ 24.15.0**、**Python 3.11 或 3.12**（推荐 3.12，安装时勾选 “Add to PATH”）。Python 演示依赖固定在 `requirements-demo.lock.txt`，避免重新安装时改变计算环境。
 
-```bash
-git clone https://github.com/centuryz1/riskmind-v2.git
-cd riskmind-v2
+```powershell
+git clone -c core.longpaths=true --branch demo-2026-12-02 --single-branch https://github.com/centuryz1/riskmind-v2.git C:\rmv2
+cd C:\rmv2
 ```
 
-1. **双击 `setup_v2.cmd`** — 自动装 Node 依赖、建 `.venv`、装 Python 依赖、编译 Pi。
+> 若本地已克隆 `main` 分支，直接执行 `git pull` 即可同步相同的演示版本快照。`C:\rmv2` 应是尚未存在的新目录。Windows 建议使用这种短路径。
+
+1. **双击 `setup_v2.cmd`** — 自动装固定依赖、建 `.venv`、编译 Pi，并核对演示文件与冻结模型。
 2. **双击 `start_v2.cmd`** — 启动并打开 `http://127.0.0.1:8820/`。
-3. **看演示**：左侧项目列表里已经能看到 `DS1浏览器评分卡`、`建模`、`111`、`project-1795656998396`，点进去即可查看历史对话与成果。
+3. **看演示**：选择 `供应链订单贷-演示`、`微业贷-演示`、`票税贷-演示` 或 `科企贷-演示`，查看历史聊天、实验台、图表、模型成果和运行追踪。票税贷包含两个会话，可在历史列表切换。
 
 > 不配模型也能打开界面和浏览全部历史聊天记录；要让 Agent 真正回答问题，需要第 4 步。
 
 4. **配置模型（可选）**：复制 `config/models.example.json` 到 `%USERPROFILE%\.pi\agent\models.json`，把 `baseUrl`、`apiKey` 和 `models[0].id` 换成你自己的 OpenAI 兼容服务。改了 model id 的话，同步改 `%USERPROFILE%\.pi\agent\settings.json` 里的 `defaultModel`，或在界面里重新选一次模型。
 
-`setup_v2.cmd` 只读地检查环境、失败会停在窗口里并提示原因，不会改动系统设置。
+`setup_v2.cmd` 安装依赖并构建本地文件；校验阶段只读核对演示记录，失败会显示具体原因。它不会初始化或覆盖已有项目。详细演示路线、验证记录和已知限制见 [演示交接说明](docs/demo-handoff-2026-12-02.md)。
+
+票税贷实验台当前为用户改选的 **EXP02**；已有冻结评分卡仍为此前的 13 特征版本，尚无 EXP02 重训和独立 OOT 交付记录。微业贷锚点的 OOF 指标保留在原 Notebook/会话里，原运行未单独保存其逐笔 OOF 概率。合成案例和历史评测用于展示流程，不代表真实业务效果。
 
 ## 安装与启动（手动步骤）
 
-需要 Node.js ≥ 24.15.0 和 Python ≥ 3.10。固定版本的遥测插件使用 Node.js 内置 SQLite，最低版本与其运行要求一致。
+演示需要 Node.js ≥ 24.15.0 和 Python 3.11/3.12。固定版本的遥测插件使用 Node.js 内置 SQLite。
 
 ```powershell
-cd C:\Users\century\Desktop\abwang\riskmind_v2
+cd C:\rmv2
 npm ci --ignore-scripts
 python -m venv .venv
 $riskmindPython = (Resolve-Path '.venv\Scripts\python.exe').Path
-& $riskmindPython -m pip install -r requirements.txt
+& $riskmindPython -m pip install -r requirements-demo.lock.txt
+& $riskmindPython -m pip check
 $env:RISKMIND_V2_PYTHON = $riskmindPython
+npm run build:pi
+npm run demo:verify
 npm start
 ```
 
@@ -82,7 +90,7 @@ npm start
 
 首版评分卡交付后，成果面板会显示经验卡供审核。配置 `experimentDataset` 和具有该库写权限的 `writeKey` 后，可审核完整正文并点击「确认并发布」。具有读写权限的密钥可分别填入 `readOnlyKey` 和 `writeKey`。服务保存所审核的正文摘要和 vKnow 集合回执。若未收到有效回执，请按卡片上显示的集合名称到 vKnow 核对。
 
-基础 Python 依赖与建模依赖分开。若项目要使用建模扩展，安装到服务实际使用的解释器：
+演示锁文件已包含建模依赖。自行开发时可分别安装基础与能力包依赖，安装到服务实际使用的解释器：
 
 ```powershell
 & $riskmindPython -m pip install -r capabilities/tabular-risk-modeling/requirements.txt
@@ -173,6 +181,11 @@ npm run check:pi
 npm run test:ts
 & $riskmindPython -X utf8 -m pytest tests/py -q
 npm run eval:smoke
+npm run demo:verify
 ```
 
 真实模型端到端风控评测可使用 `npm run eval:live`（在隔离临时目录运行，报告输出至 `evals/reports/`）。集成测试使用真实 Pi 工具循环、HTTP、Python、文件与会话，只替换远程模型传输为本地脚本化提供方。建模演示使用合成数据；这些验证不等同于真实 LLM 或业务数据验收。
+
+`demo/manifest.json` 保存交接文件的 SHA256 与原会话来源。`npm run demo:verify` 核对文件、实验证据与输入版本，再重新加载冻结模型验证开发/OOT 逐笔预测、分数及指标。它不重训模型、不改写记录。维护者在有意更新演示后可执行 `npm run demo:capture`，审阅清单和文件变化再发布；同事查看或继续建模不需要执行该命令。
+
+2026 年 11 月 30 日 Agent 合成任务的历史报告和复跑入口见 [历史评测归档](evals/archive/20261130-agent-task-eval/README.md)，其中 13/13 是当时的结果，不能代替本次版本验证。

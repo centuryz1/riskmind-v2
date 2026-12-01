@@ -200,7 +200,7 @@ test("scorecard resumes after service restart and ends the turn with a verified 
     assert.equal((await download.text()).trim().split(/\r?\n/).length, 31);
     assert.equal(fs.readFileSync(freezeFile, "utf8"), before);
     assert.equal(fs.statSync(freezeFile).mtimeMs, mtime);
-    assert.equal(done.detail.charts.length, 2);
+    assert.equal(done.detail.charts.length, 3);
     assert.deepEqual(chartsDuringDelivery, [...done.detail.charts.map((chart: any) => chart.filename), "delivery-ended"]);
     const chartFile = await fetch(new URL(done.detail.charts[0].url, fixture.url));
     assert.equal(chartFile.headers.get("content-type"), "image/png");

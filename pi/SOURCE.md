@@ -29,6 +29,7 @@
 - 每个包编译前调用其安全 `clean`，删除已移除或重命名源码留下的旧产物；构建后检查根、3 个插件和 8 个 Pi workspace 的 96 次模块解析。
 - 构建完成后使用 `npm rebuild --ignore-scripts --bin-links --no-save` 仅重新链接 8 个本地 Pi 包，补建 `pi` 和 `pi-ai` 命令；关闭配置保存及安装/prepare 脚本。开发监视过滤已有目录的属性变更通知，继续响应源码编辑、删除和目录移动，避免清理构建产物造成重复重建。
 - Coding Agent 的公共 SDK 导出已有的 `configureHttpDispatcher(timeoutMs?: number): void`，RiskMind 服务静态调用一次，让嵌入式模型请求遵循代理及 NO_PROXY 配置。真实 CONNECT 代理回归核对重复初始化和 localhost 绕过，TLS 验证继续启用。
+- Coding Agent 与 MCP 的 `cross-spawn` 固定为 `7.1.2`，根依赖覆盖同步约束插件间接依赖，修复 Windows 批处理启动时的参数注入问题（GHSA-ghv9-86vm-4v8m）。
 - SDK 会话管理用例适配 Windows 的路径分隔符、提示中规范化路径与 Git Bash `pwd -W`，仍核对真实会话目录、提示和 Bash 工作目录；测试结束统一释放会话，并在已校验的临时目录内重试 Windows 文件清理。
 
 安装使用 `npm ci --ignore-scripts`，随后执行 `npm run build:pi`。正常构建和启动不会在线生成模型目录。更新模型目录需显式执行上游生成命令，核对并同时更新生成源码、JSON、manifest、本地固定校验值和本说明，经测试后提交。后续源码改动与上游同步由 RiskMind Git 提交记录维护。

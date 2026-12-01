@@ -1,1 +1,5 @@
 /pi/packages/ai/src/providers/data/*.json -text
+*.cmd text eol=crlf
+# Input, model and transcript hashes refer to the exact saved bytes.
+/workbench/** -text whitespace=cr-at-eol
+/evals/archive/** -text whitespace=cr-at-eol

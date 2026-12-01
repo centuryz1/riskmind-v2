@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <style>
+    @media (prefers-color-scheme: dark) {
+      .top { fill: #4a9b83; }
+      .lower-left { fill: #6eb6a0; }
+    }
+  </style>
+  <g transform="rotate(-8 16 16)">
+    <rect class="top" x="3.4" y="3.4" width="11.2" height="11.2" rx="1.8" fill="#0f5646"/>
+    <rect class="top" x="17.4" y="3.4" width="11.2" height="11.2" rx="1.8" fill="#0f5646"/>
+    <rect class="lower-left" x="3.4" y="17.4" width="11.2" height="11.2" rx="1.8" fill="#579d86"/>
+    <rect x="17.4" y="17.4" width="11.2" height="11.2" rx="1.8" fill="#98c2b3"/>
+  </g>
+</svg>

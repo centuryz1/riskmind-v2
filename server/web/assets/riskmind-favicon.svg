@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">
+  <style>
+    .top { fill: #3d977f; }
+    .lower-left { fill: #58a791; }
+    .lower-right { fill: #70b49f; }
+    @media (prefers-color-scheme: dark) {
+      .top { fill: #62bda4; }
+      .lower-left { fill: #83cdb7; }
+      .lower-right { fill: #a6dbca; }
+    }
+  </style>
+  <g transform="rotate(-8 8 8)">
+    <rect class="top" x="1.7" y="1.7" width="5.2" height="5.2" rx=".8"/>
+    <rect class="top" x="9.1" y="1.7" width="5.2" height="5.2" rx=".8"/>
+    <rect class="lower-left" x="1.7" y="9.1" width="5.2" height="5.2" rx=".8"/>
+    <rect class="lower-right" x="9.1" y="9.1" width="5.2" height="5.2" rx=".8"/>
+  </g>
+</svg>

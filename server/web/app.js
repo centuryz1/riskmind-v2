@@ -33,10 +33,13 @@
     activeCaseId: null,
     expandedCases: new Set(),
     caseSessions: new Map(),
+    blankCaseSessions: new Set(),
+    sidebarDeletions: new Set(),
     activeView: "chat",
     detail: null,
     liveCharts: new Map(),
     conversation: null,
+    thinkingOverride: null,
     viewedSessionPath: null,
     interaction: null,
     interactionGeneration: 0,
@@ -48,7 +51,9 @@
     streamThinkingEl: null,
     streamThinking: "",
     streamThinkingStartedAt: 0,
+    streamTurnThinkingEls: [],
     streamStepGroupEl: null,
+    streamChartStripEl: null,
     activeModalTab: "blank",
     activeDataTab: "dataset",
     activeSettingsTab: "general",
@@ -65,9 +70,13 @@
     activePreview: null,
     confirmResolver: null,
     chartSortOrder: "asc",
+    chartCategoryFilter: "all",
     lightboxGallery: null,
     fileFilterQuery: "",
     fileFilterGroup: "all",
+    research: null,
+    researchSettingsOpen: false,
+    selectedCompareIds: [],
   };
 
   const $ = (id) => document.getElementById(id);
@@ -376,7 +385,16 @@
   }
 
   function assistantAvatarHtml() {
-    return `<div class="msg-avatar" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24"><use href="#ic-brand"/></svg></div>`;
+    return `<div class="msg-avatar" aria-hidden="true">
+      <svg width="18" height="18" viewBox="0 0 18 18" fill="currentColor">
+        <g transform="rotate(-8 9 9)">
+          <rect x="2" y="2" width="6" height="6" rx="1.25" />
+          <rect x="10" y="2" width="6" height="6" rx="1.25" />
+          <rect x="2" y="10" width="6" height="6" rx="1.25" opacity=".78" />
+          <rect x="10" y="10" width="6" height="6" rx="1.25" opacity=".55" />
+        </g>
+      </svg>
+    </div>`;
   }
 
   function createAssistantMessageGroup(rawMarkdown = "") {
@@ -394,6 +412,8 @@
     return grp;
   }
 
+  const USER_INTERACTION_TOOLS = new Set(["ask_user", "propose_experiments"]);
+
   function humanToolTitle(toolName, args) {
     if (toolName === "python_exec") return args?.label?.trim() || "运行 Python 代码";
     if (toolName === "dev_read") return `读取文件：${args?.path || ""}`;
@@ -408,6 +428,10 @@
     if (toolName === "deliver_scorecard_baseline") return "交付首版评分卡";
     if (toolName === "deliver_xgboost_baseline") return "交付首版 XGBoost";
     if (toolName === "ask_user") return "询问你的选择";
+    if (toolName === "propose_experiments") return "生成实验方案供选择";
+    if (toolName === "research_state_read") return "读取实验台状态";
+    if (toolName === "research_record_experiment") return "记录实验结果";
+    if (toolName === "research_update_state") return "更新实验台状态";
     if (toolName === "search_vknow") return "查询 vKnow 知识库";
     return toolName;
   }
@@ -418,7 +442,8 @@
     if (["search_vknow", "web_search", "fetch_content", "get_search_content"].includes(toolName)) return "检索";
     if (toolName === "search_model_assets") return "资产";
     if (["deliver_scorecard_baseline", "deliver_xgboost_baseline"].includes(toolName)) return "交付";
-    if (toolName === "ask_user") return "交互";
+    if (["ask_user", "propose_experiments"].includes(toolName)) return "交互";
+    if (["research_state_read", "research_record_experiment", "research_update_state"].includes(toolName)) return "实验";
     if (toolName === "telemetry") return "追踪";
     return "工具";
   }
@@ -491,7 +516,7 @@
     return out;
   }
 
-  function stepDetailsHtml(toolName, args, resultText, isError) {
+  function stepDetailsHtml(toolName, args, resultText, expandByDefault = false) {
     const isPy = toolName === "python_exec";
     const codeText = isPy
       ? String(args?.code || "")
@@ -499,7 +524,7 @@
     const outText = String(resultText || "").trim();
     if (!codeText && !outText) return "";
     const highlighted = codeText ? highlightCode(codeText.slice(0, 3000), isPy ? "python" : "json") : "";
-    return `<div class="step-body"${isError ? "" : " hidden"}>
+    return `<div class="step-body"${expandByDefault ? "" : " hidden"}>
       ${highlighted ? `<pre class="step-code">${highlighted}</pre>` : ""}
       ${outText ? `<pre class="step-out">${esc(outText.slice(0, 2000))}</pre>` : ""}
     </div>`;
@@ -522,7 +547,14 @@
     }
   }
 
-  function createStepRowElement({ id = "", toolName, args, resultText = "", status = "ok", metaText = "", isError = false, durationMs = 0 }) {
+  function createStepNoteElement(rawMarkdown = "") {
+    const note = document.createElement("div");
+    note.className = "step-note";
+    note.innerHTML = `<div class="step-note-body">${renderMarkdown(rawMarkdown)}</div>`;
+    return note;
+  }
+
+  function createStepRowElement({ id = "", toolName, args, resultText = "", status = "ok", metaText = "", isError = false, isRecovered = false, durationMs = 0 }) {
     const row = document.createElement("div");
     row.className = "step-row";
     if (id) row.id = id;
@@ -530,10 +562,18 @@
     row.dataset.durationMs = String(Number(durationMs || 0));
     const title = humanToolTitle(toolName, args);
     const cat = toolCategory(toolName);
-    const bodyHtml = stepDetailsHtml(toolName, args, resultText, isError);
+    const expandBody = Boolean(isError && !isRecovered);
+    const bodyHtml = stepDetailsHtml(toolName, args, resultText, expandBody);
     const hasBody = Boolean(bodyHtml);
+    const cardClasses = [
+      "step-card",
+      status === "running" ? "is-running" : "",
+      isError ? "is-error" : "",
+      isError && isRecovered ? "is-recovered" : "",
+      expandBody && hasBody ? "is-expanded" : "",
+    ].filter(Boolean).join(" ");
     row.innerHTML = `
-      <div class="step-card ${status === "running" ? "is-running" : ""} ${isError ? "is-error" : ""} ${isError && hasBody ? "is-expanded" : ""}">
+      <div class="${cardClasses}">
         <div class="step-summary">
           <span class="step-left">
             <span class="step-icon">${stepStatusIconHtml(isError ? "error" : status)}</span>
@@ -557,7 +597,7 @@
       <button type="button" class="step-group-toggle" aria-expanded="${String(!collapsed)}">
         <span class="step-group-left">
           <span class="step-group-icon" aria-hidden="true"><svg width="11" height="11" viewBox="0 0 24 24"><use href="#ic-check"/></svg></span>
-          <span class="step-group-title">执行步骤</span>
+          <span class="step-group-title">执行过程</span>
         </span>
         <span class="step-group-right">
           <span class="step-group-meta"></span>
@@ -568,42 +608,102 @@
     return group;
   }
 
+  function setStepGroupCollapsed(group, collapsed) {
+    if (!group) return;
+    group.classList?.toggle?.("is-collapsed", Boolean(collapsed));
+    group.querySelector?.(".step-group-toggle")?.setAttribute?.("aria-expanded", String(!collapsed));
+  }
+
+  function markPriorErrorsRecovered(group, stopBeforeRow = null) {
+    if (!group) return;
+    const list = group.querySelector?.(".step-group-list") || group.children?.[1];
+    if (!list) return;
+    for (const child of Array.from(list.children || [])) {
+      if (stopBeforeRow && child === stopBeforeRow) break;
+      if (!child.classList?.contains?.("step-row")) continue;
+      const card = child.querySelector?.(".step-card");
+      if (!card?.classList?.contains?.("is-error") || card.classList.contains("is-recovered")) continue;
+      card.classList.add("is-recovered");
+      card.classList.remove("is-expanded");
+      const body = card.querySelector?.(":scope > .step-body:not(.vknow-source)");
+      if (body) body.hidden = true;
+      const meta = card.querySelector?.(".step-meta");
+      if (meta && meta.textContent === "遇到问题") meta.textContent = "遇到问题 · 已重试";
+    }
+  }
+
+  function hasUnresolvedErrorsInGroup(group) {
+    if (!group) return false;
+    const list = group.querySelector?.(".step-group-list") || group.children?.[1];
+    if (!list) return false;
+    for (const child of Array.from(list.children || [])) {
+      if (!child.classList?.contains?.("step-row")) continue;
+      const card = child.querySelector?.(".step-card");
+      if (card?.classList?.contains?.("is-error") && !card.classList.contains("is-recovered")) return true;
+    }
+    return false;
+  }
+
   function updateStepGroupSummary(group) {
     if (!group) return;
     const list = group.querySelector?.(".step-group-list") || group.children?.[1];
     if (!list) return;
-    const rows = Array.from(list.children || []).filter((el) => el.classList?.contains?.("step-row") || /\bstep-row\b/.test(el.className || ""));
+    const children = Array.from(list.children || []);
+    const rows = children.filter((el) => el.classList?.contains?.("step-row") || /\bstep-row\b/.test(el.className || ""));
+    const thinkingBlocks = children.filter((el) => el.classList?.contains?.("thinking-block"));
+    const activeThinking = thinkingBlocks.some((el) => el.classList?.contains?.("is-thinking"));
     let runningCount = 0;
-    let errorCount = 0;
+    let unresolvedErrorCount = 0;
+    let recoveredErrorCount = 0;
     let totalMs = 0;
     let lastRunningLabel = "";
+    let singleStepLabel = "";
     for (const row of rows) {
       const card = row.querySelector?.(".step-card") || row.children?.[0];
+      const label = row.querySelector?.(".step-label")?.textContent || "";
+      if (rows.length === 1) singleStepLabel = label;
       if (card?.classList?.contains?.("is-running")) {
         runningCount++;
-        lastRunningLabel = row.querySelector?.(".step-label")?.textContent || "";
+        lastRunningLabel = label;
       }
-      if (card?.classList?.contains?.("is-error")) errorCount++;
+      if (card?.classList?.contains?.("is-error")) {
+        if (card.classList.contains("is-recovered")) recoveredErrorCount++;
+        else unresolvedErrorCount++;
+      }
       totalMs += Number(row.dataset?.durationMs || 0);
     }
-    group.classList?.toggle?.("is-error", errorCount > 0 && runningCount === 0);
+    const isActive = runningCount > 0 || activeThinking;
+    group.classList?.toggle?.("is-error", unresolvedErrorCount > 0 && !isActive);
     const titleEl = group.querySelector?.(".step-group-title");
     const metaEl = group.querySelector?.(".step-group-meta");
     const iconEl = group.querySelector?.(".step-group-icon");
     if (titleEl) {
       if (runningCount > 0) {
         titleEl.textContent = lastRunningLabel ? `正在执行 (${rows.length}) · ${lastRunningLabel}` : `正在执行 ${rows.length} 个步骤…`;
-      } else if (errorCount > 0) {
-        titleEl.textContent = `已完成 ${rows.length} 个步骤（${errorCount} 个遇到问题）`;
-      } else {
+      } else if (activeThinking) {
+        titleEl.textContent = rows.length > 0 ? `正在思考…（已完成 ${rows.length} 个步骤）` : "正在思考…";
+      } else if (unresolvedErrorCount > 0) {
+        titleEl.textContent = `执行了 ${rows.length} 个步骤（${unresolvedErrorCount} 个遇到问题）`;
+      } else if (recoveredErrorCount > 0) {
+        titleEl.textContent = `已完成 ${rows.length} 个步骤（含 ${recoveredErrorCount} 次重试）`;
+      } else if (rows.length === 1 && singleStepLabel) {
+        titleEl.textContent = `已完成 1 个步骤 · ${singleStepLabel}`;
+      } else if (rows.length > 0) {
         titleEl.textContent = `已完成 ${rows.length} 个步骤`;
+      } else {
+        titleEl.textContent = "执行过程";
       }
     }
-    if (metaEl) metaEl.textContent = totalMs > 0 ? `${(totalMs / 1000).toFixed(1)}s` : "";
+    if (metaEl) {
+      const metaParts = [];
+      if (thinkingBlocks.length > 0) metaParts.push(thinkingBlocks.length === 1 ? "含思考" : `思考 ${thinkingBlocks.length} 次`);
+      if (totalMs > 0) metaParts.push(`${(totalMs / 1000).toFixed(1)}s`);
+      metaEl.textContent = metaParts.join(" · ");
+    }
     if (iconEl) {
-      iconEl.innerHTML = runningCount > 0
+      iconEl.innerHTML = isActive
         ? `<span class="step-spinner" aria-hidden="true"></span>`
-        : errorCount > 0
+        : unresolvedErrorCount > 0
           ? `<svg width="11" height="11" viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-alert"/></svg>`
           : `<svg width="11" height="11" viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-check"/></svg>`;
     }
@@ -633,8 +733,27 @@
     const closeQuote = () => { if (inQuote) { out.push("</blockquote>"); inQuote = false; } };
     const closeTable = () => { if (inTable) { out.push("</tbody></table></div>"); inTable = false; } };
 
+    const resolveSafeChartUrl = (rawSrc) => {
+      const s = String(rawSrc || "").trim();
+      const mLocal = s.match(/^(?:\.?\/|\.\.\/\.\.\/)?scratch\/charts\/([^/\\]+)$/i);
+      if (mLocal && state.activeCaseId) {
+        let filename;
+        try { filename = decodeURIComponent(mLocal[1]); } catch { return null; }
+        if (!/^[\w\u4e00-\u9fff .-]+\.(?:png|jpe?g|webp|gif)$/i.test(filename)) return null;
+        return `/api/v2/cases/${encodeURIComponent(state.activeCaseId)}/charts/${encodeURIComponent(filename)}`;
+      }
+      const mApi = s.match(/^\/api\/v2\/cases\/[^/]+\/charts\/([\w\u4e00-\u9fff.-]+\.(?:png|jpe?g|webp|gif))(?:\?.*)?$/i);
+      if (mApi) return s;
+      return null;
+    };
+
     const inlineFmt = (line) =>
       esc(line)
+        .replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (full, alt, rawSrc) => {
+          const safeUrl = resolveSafeChartUrl(rawSrc);
+          if (!safeUrl) return full;
+          return `<figure class="md-figure"><img class="md-figure-img" src="${esc(safeUrl)}" alt="${esc(alt)}" data-title="${esc(alt)}" loading="lazy" /><figcaption>${esc(alt)}</figcaption></figure>`;
+        })
         .replace(/`([^`]+)`/g, "<code>$1</code>")
         .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
         .replace(/~~([^~]+)~~/g, "<del>$1</del>")
@@ -672,6 +791,10 @@
         closeList(); closeQuote();
         const lvl = line.match(/^(#+)/)[1].length;
         out.push(`<h${lvl}>${inlineFmt(line.replace(/^#+\s+/, ""))}</h${lvl}>`);
+      } else if (/^\s*!\[[^\]]*\]\([^)\s]+\)\s*$/.test(line)) {
+        closeList(); closeQuote();
+        const renderedImg = inlineFmt(line.trim());
+        out.push(renderedImg.startsWith("<figure") ? renderedImg : `<p>${renderedImg}</p>`);
       } else if (/^\s*([-*_])\1{2,}\s*$/.test(line)) {
         closeList(); closeQuote();
         out.push("<hr>");
@@ -927,6 +1050,7 @@
     menu.querySelectorAll?.("[data-thinking-val]")?.forEach((item) => {
       item.addEventListener("click", () => {
         sel.value = item.dataset.thinkingVal;
+        state.thinkingOverride = sel.value;
         menu.hidden = true;
         btn.setAttribute?.("aria-expanded", "false");
         renderThinkingPicker();
@@ -968,7 +1092,7 @@
       renderThinkingPicker();
       return;
     }
-    const desired = state.conversation?.thinkingLevel || state.settings?.preferences?.thinkingLevel || "off";
+    const desired = state.thinkingOverride || state.conversation?.thinkingLevel || state.settings?.preferences?.thinkingLevel || "off";
     if (["off", "low", "medium", "high"].includes(desired)) sel.value = desired;
     renderThinkingPicker();
   }
@@ -991,6 +1115,14 @@
     return "更早";
   }
 
+  function sidebarDeleteMenu(caseId, label, instanceId, sessionPath = "") {
+    const action = sessionPath ? "删除对话" : "删除项目";
+    return `<details class="sidebar-row-menu" name="sidebar-row-actions">
+      <summary class="icon-btn sm" aria-label="${esc(label)}的更多操作" title="更多操作"><svg width="15" height="15" aria-hidden="true"><use href="#ic-more"/></svg></summary>
+      <div class="sidebar-menu-popover"><button type="button" class="sidebar-delete-action" data-case="${esc(caseId)}" data-label="${esc(label)}" data-instance-id="${esc(instanceId)}" data-session-path="${esc(sessionPath)}">${action}</button></div>
+    </details>`;
+  }
+
   function projectItemHtml(c) {
     const active = c.caseId === state.activeCaseId ? "active" : "";
     const running = c.caseId === state.activeCaseId && state.streaming;
@@ -998,31 +1130,87 @@
     const groupId = `project-conversations-${encodeURIComponent(c.caseId)}`;
     const totalOut = (c.chartCount || 0) + (c.artifactCount || 0);
     return `<div class="project-folder">
-      <button type="button" class="project-item ${active}" data-case="${esc(c.caseId)}" aria-controls="${groupId}" aria-expanded="${expanded}">
+      <div class="sidebar-project-row"><button type="button" class="project-item ${active}" data-case="${esc(c.caseId)}" aria-controls="${groupId}" aria-expanded="${expanded}">
         <svg class="project-chevron" width="12" height="12" aria-hidden="true"><use href="#ic-chevron"/></svg>
         <svg class="project-folder-icon" width="16" height="16" aria-hidden="true"><use href="#ic-project-folder"/></svg>
         <span class="proj-name" title="${esc(c.caseId)}">${esc(c.caseId)}</span>
         ${running ? '<span class="proj-dot is-running" role="img" aria-label="运行中"></span>' : ""}
         ${totalOut > 0 ? `<span class="proj-meta-badge">${totalOut}</span>` : ""}
-      </button>
+      </button>${c.readOnly ? "" : sidebarDeleteMenu(c.caseId, c.caseId, c.instanceId)}</div>
       <div class="branch-list" id="${groupId}"${expanded ? "" : " hidden"}>${expanded ? projectConversationsHtml(c) : ""}</div>
     </div>`;
+  }
+
+  function rememberCaseSessions(caseId, conversation, viewingHistory = false) {
+    const files = conversation?.sessionFiles || [];
+    state.caseSessions.set(caseId, files);
+    if (viewingHistory) return;
+    if (conversation && !conversation.readOnly && !files.some(file => file.active)) state.blankCaseSessions.add(caseId);
+    else state.blankCaseSessions.delete(caseId);
   }
 
   function projectConversationsHtml(c) {
     const current = state.activeCaseId === c.caseId;
     const files = current && state.conversation ? state.conversation.sessionFiles || [] : state.caseSessions.get(c.caseId);
     if (files === null) return '<span class="project-conversation-status" role="status">正在加载对话…</span>';
-    const sessions = files?.length ? files : [{ active: Boolean(state.conversation), readOnly: c.readOnly }];
+    const defaultRow = { active: current && Boolean(state.conversation) && !state.viewedSessionPath, readOnly: c.readOnly };
+    const showDefault = !files?.length || state.blankCaseSessions.has(c.caseId);
+    const sessions = showDefault ? [defaultRow, ...(files || [])] : files;
     return sessions.map((file, i) => {
       const selected = current && file.active;
       const readOnly = c.readOnly || file.readOnly || file.compatible === false;
       const label = file.path ? `对话 ${sessions.length - i}` : c.readOnly ? "打开项目" : "当前对话";
-      return `<button type="button" class="branch-item${selected ? " active" : ""}" data-case="${esc(c.caseId)}"${file.path ? ` data-path="${esc(file.path)}"` : ""}${selected ? ' aria-current="true"' : ""}>
+      return `<div class="sidebar-project-row"><button type="button" class="branch-item${selected ? " active" : ""}" data-case="${esc(c.caseId)}"${file.path ? ` data-path="${esc(file.path)}"` : ""}${selected ? ' aria-current="true"' : ""}>
         <svg width="14" height="14" aria-hidden="true"><use href="#ic-project-chat"/></svg>
         <span>${label}</span>${readOnly ? "<small>只读</small>" : ""}
-      </button>`;
+      </button>${file.path && !readOnly ? sidebarDeleteMenu(c.caseId, label, c.instanceId, file.path) : ""}</div>`;
     }).join("");
+  }
+
+  async function finishSidebarDeletion(caseId, sessionPath, wasActive) {
+    if (!sessionPath) {
+      state.cases = state.cases.filter(project => project.caseId !== caseId);
+      state.expandedCases.delete(caseId);
+      state.caseSessions.delete(caseId);
+      state.blankCaseSessions.delete(caseId);
+      $("projectCount").textContent = String(state.cases.length);
+      if (state.activeCaseId === caseId) {
+        closeDataModal();
+        await selectCase(null);
+      }
+      attachmentDraft.forgetCase(caseId);
+    } else {
+      const remaining = files => files.filter(file => file.path !== sessionPath);
+      const cached = state.caseSessions.get(caseId);
+      if (cached) state.caseSessions.set(caseId, remaining(cached));
+      if (state.activeCaseId === caseId) {
+        if (state.viewedSessionPath === sessionPath || (wasActive && !state.viewedSessionPath)) await selectCase(caseId);
+        else if (state.conversation?.sessionFiles) state.conversation.sessionFiles = remaining(state.conversation.sessionFiles);
+      }
+    }
+    renderCaseList();
+  }
+
+  async function deleteSidebarItem({ case: caseId, label, instanceId, sessionPath }) {
+    if (state.sidebarDeletions.has(caseId)) return;
+    const title = sessionPath ? "删除对话" : "删除项目";
+    const message = sessionPath
+      ? `将「${label}」的对话记录移入本地回收目录。项目文件和产物会保留。`
+      : `将项目「${label}」及其全部对话、文件和产物移入本地回收目录。`;
+    const confirmed = openConfirmDialog({ title, message, confirmLabel: title, tone: "danger" });
+    $("confirmModalCancelBtn")?.focus();
+    if (!await confirmed) return;
+
+    state.sidebarDeletions.add(caseId);
+    try {
+      const base = `/api/v2/cases/${encodeURIComponent(caseId)}`;
+      const endpoint = sessionPath ? `${base}/session?sessionPath=${encodeURIComponent(sessionPath)}` : base;
+      const result = await api(endpoint, { method: "DELETE", headers: { "If-Match": JSON.stringify(instanceId) } });
+      await finishSidebarDeletion(caseId, sessionPath, result.wasActive);
+      showToast(sessionPath ? "对话已移至回收站" : "项目已移至回收站", "success");
+    } finally {
+      state.sidebarDeletions.delete(caseId);
+    }
   }
 
   async function toggleProjectFolder(caseId) {
@@ -1040,7 +1228,7 @@
     renderCaseList();
     try {
       const data = await api(`/api/v2/cases/${encodeURIComponent(caseId)}`);
-      if (state.caseSessions.get(caseId) === null) state.caseSessions.set(caseId, data.conversation?.sessionFiles || []);
+      if (state.caseSessions.get(caseId) === null) rememberCaseSessions(caseId, data.conversation);
     } catch (error) {
       if (state.caseSessions.get(caseId) === null) {
         state.caseSessions.delete(caseId);
@@ -1055,6 +1243,9 @@
     if (!el) return;
     const focus = document.activeElement;
     const focusedCase = focus && el.contains(focus) ? focus.dataset?.case : null;
+    const openMenu = el.querySelector(".sidebar-row-menu[open]");
+    const openAction = openMenu?.querySelector(".sidebar-delete-action")?.dataset;
+    const menuHasFocus = openMenu?.contains(focus);
     if (!state.cases.length) { el.innerHTML = `<div class="empty-state" style="padding:18px 8px">还没有项目</div>`; return; }
     const q = String(state.caseSearchQuery || "").trim().toLowerCase();
     const list = q
@@ -1085,6 +1276,17 @@
       });
       if (focusedCase === node.dataset.case && folder === focus.classList.contains("project-item") && node.dataset.path === focus.dataset.path) node.focus();
     });
+    el.querySelectorAll(".sidebar-delete-action").forEach(button => {
+      const menu = button.closest("details");
+      if (openAction && openAction.case === button.dataset.case && openAction.sessionPath === button.dataset.sessionPath && openAction.instanceId === button.dataset.instanceId) {
+        menu.setAttribute("open", "");
+        if (menuHasFocus) (focus.tagName === "BUTTON" ? button : menu.querySelector("summary"))?.focus();
+      }
+      button.addEventListener("click", () => {
+        menu.removeAttribute("open");
+        deleteSidebarItem(button.dataset).catch(error => showToast(error.message, "error"));
+      });
+    });
   }
 
   function welcomeHeroHtml(hasProject) {
@@ -1093,7 +1295,6 @@
         <div class="welcome-hero">
           ${WELCOME_EMBLEM}
           <h1>${esc(greetingText(hasProject))}</h1>
-          <p class="welcome-sub">支持拖拽 CSV / Excel / Parquet / 图片与文档，直接完成建模、分析与报告交付</p>
         </div>
       </div>`;
   }
@@ -1109,6 +1310,7 @@
     $("exportNbBtn").hidden = true;
     closeFilePreview();
     renderComposerDraft();
+    syncThinkingSelect();
     renderChartsTab();
     renderExperimentsTab();
     renderCodeTab();
@@ -1116,6 +1318,28 @@
     const stream = $("chatStream");
     stream.classList.add("is-empty");
     stream.innerHTML = welcomeHeroHtml(false);
+  }
+
+  function resetStreamTurnState() {
+    state.streamBubbleEl = null;
+    state.streamText = "";
+    state.streamThinkingEl = null;
+    state.streamThinking = "";
+    state.streamThinkingStartedAt = 0;
+    state.streamTurnThinkingEls = [];
+    state.streamStepGroupEl = null;
+    state.streamChartStripEl = null;
+    state.streamTurnHasVisibleReply = false;
+  }
+
+  function appendChartThumbToStrip(strip, chart, cacheBust = false) {
+    const thumb = document.createElement("div");
+    thumb.className = "inline-chart-thumb";
+    const baseSrc = `/api/v2/cases/${encodeURIComponent(state.activeCaseId)}/charts/${encodeURIComponent(chart.filename)}`;
+    const src = cacheBust ? `${baseSrc}?t=${Date.now()}` : baseSrc;
+    thumb.innerHTML = `<img src="${esc(src)}" alt="${esc(chart.title)}" /><span>${esc(chart.title || "分析图表")}</span>`;
+    thumb.addEventListener("click", () => openLightbox(src, chart.title || "分析图表", { caption: chart.caption, downloadUrl: src, filename: chart.filename }));
+    strip.appendChild(thumb);
   }
 
   async function selectCase(caseId, { showChat = true } = {}) {
@@ -1127,17 +1351,17 @@
     state.liveCharts.clear();
     state.fileFilterQuery = "";
     state.fileFilterGroup = "all";
+    state.chartCategoryFilter = "all";
     state.conversation = null;
+    state.thinkingOverride = null;
     state.viewedSessionPath = null;
     state.interaction = null;
     state.streaming = false;
     state.compacting = false;
-    state.streamBubbleEl = null;
-    state.streamText = "";
-    state.streamThinkingEl = null;
-    state.streamThinking = "";
-    state.streamThinkingStartedAt = 0;
-    state.streamStepGroupEl = null;
+    state.research = null;
+    state.researchSettingsOpen = false;
+    state.selectedCompareIds = [];
+    resetStreamTurnState();
     state.autoScrollPinned = true;
     closeFilePreview();
     renderInteractionCard();
@@ -1190,7 +1414,10 @@
     if (state.interaction && state.interaction.sessionId !== data.conversation?.sessionId) state.interactionGeneration++;
     state.detail = data.detail;
     state.conversation = data.conversation;
-    state.caseSessions.set(caseId, data.conversation?.sessionFiles || []);
+    if (state.thinkingOverride && data.conversation?.thinkingLevel === state.thinkingOverride) {
+      state.thinkingOverride = null;
+    }
+    rememberCaseSessions(caseId, data.conversation, Boolean(historyQuery));
     state.interaction = data.conversation?.interaction || null;
     state.streaming = Boolean(data.conversation?.isStreaming);
     state.compacting = Boolean(data.conversation?.isCompacting);
@@ -1216,6 +1443,7 @@
     renderExperimentsTab();
     renderCodeTab();
     renderDeliveryTab();
+    await refreshResearchState();
     if ($("caseDataModal") && !$("caseDataModal").hidden) {
       renderCaseDataModal();
     }
@@ -1228,6 +1456,35 @@
     const elapsed = state.streamThinkingStartedAt ? ((Date.now() - state.streamThinkingStartedAt) / 1000).toFixed(1) : "";
     const lbl = state.streamThinkingEl.querySelector?.(".thinking-lbl") || state.streamThinkingEl.querySelector?.("summary");
     if (lbl) lbl.textContent = elapsed && Number(elapsed) > 0 ? `思考了 ${elapsed}s` : "思考过程";
+    state.streamThinkingEl = null;
+    state.streamThinking = "";
+    state.streamThinkingStartedAt = 0;
+    if (state.streamStepGroupEl) updateStepGroupSummary(state.streamStepGroupEl);
+  }
+
+  function absorbLiveBubbleIntoProcessGroup() {
+    const bubbleGroup = state.streamBubbleEl?._ownerGroup;
+    const rawText = String(state.streamText || "").trim();
+    state.streamBubbleEl = null;
+    state.streamText = "";
+    if (!bubbleGroup) return;
+    if (state.streamStepGroupEl && rawText) {
+      const list = state.streamStepGroupEl.querySelector?.(".step-group-list") || state.streamStepGroupEl;
+      list.appendChild(createStepNoteElement(rawText));
+    }
+    bubbleGroup.remove?.();
+  }
+
+  function finalizeLiveProcessGroup() {
+    if (state.streamThinkingEl) finalizeLiveThinking();
+    const group = state.streamStepGroupEl;
+    if (!group) return;
+    const hasFinalReply = Boolean(state.streamTurnHasVisibleReply || (state.streamBubbleEl && state.streamText.trim()));
+    if (hasFinalReply) markPriorErrorsRecovered(group);
+    updateStepGroupSummary(group);
+    if (!group.dataset?.userToggled && !hasUnresolvedErrorsInGroup(group)) {
+      setStepGroupCollapsed(group, true);
+    }
   }
 
   function createThinkingDetailsElement(content = "", isThinking = false) {
@@ -1236,6 +1493,12 @@
     if (isThinking) block.open = true;
     block.innerHTML = `<summary><svg width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-sparkle"/></svg><span class="thinking-lbl">${isThinking ? "正在思考…" : "查看思考过程"}</span><svg class="thinking-chev" width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-chevron"/></svg></summary><div class="thinking-content"></div>`;
     if (content) block.querySelector(".thinking-content").textContent = content;
+    block.addEventListener?.("toggle", () => {
+      if (block.open && block.classList?.contains?.("is-thinking")) {
+        const contentEl = block.querySelector(".thinking-content");
+        if (contentEl) contentEl.scrollTop = contentEl.scrollHeight || 0;
+      }
+    });
     return block;
   }
 
@@ -1254,12 +1517,7 @@
     listen("agent_start", () => {
       state.streaming = true;
       state.compacting = false;
-      state.streamText = "";
-      state.streamBubbleEl = null;
-      state.streamThinking = "";
-      state.streamThinkingEl = null;
-      state.streamThinkingStartedAt = 0;
-      state.streamStepGroupEl = null;
+      resetStreamTurnState();
       updateStreamingUI();
     });
 
@@ -1282,18 +1540,31 @@
       if (!state.streamThinkingEl) {
         state.streamThinkingStartedAt = Date.now();
         const block = createThinkingDetailsElement("", true);
-        inner.appendChild(block);
+        if (state.streamStepGroupEl) {
+          absorbLiveBubbleIntoProcessGroup();
+          const list = state.streamStepGroupEl.querySelector?.(".step-group-list") || state.streamStepGroupEl;
+          list.appendChild(block);
+          updateStepGroupSummary(state.streamStepGroupEl);
+        } else {
+          inner.appendChild(block);
+          state.streamTurnThinkingEls.push(block);
+        }
         state.streamThinkingEl = block;
       }
-      state.streamThinkingEl.querySelector(".thinking-content").textContent = state.streamThinking;
+      const contentEl = state.streamThinkingEl.querySelector(".thinking-content");
+      if (contentEl) {
+        const dist = (contentEl.scrollHeight || 0) - (contentEl.scrollTop || 0) - (contentEl.clientHeight || 0);
+        const shouldScroll = dist < 48;
+        contentEl.textContent = state.streamThinking;
+        if (shouldScroll) contentEl.scrollTop = contentEl.scrollHeight || 0;
+      }
       scrollChatBottom(false);
     });
 
     listen("text_delta", (ev) => {
       const { delta } = JSON.parse(ev.data);
       state.streamText += delta;
-      finalizeLiveThinking();
-      state.streamStepGroupEl = null;
+      if (state.streamThinkingEl) finalizeLiveThinking();
       const inner = ensureConversationInner();
       if (!state.streamBubbleEl) {
         const grp = createAssistantMessageGroup("");
@@ -1308,19 +1579,31 @@
 
     listen("tool_start", (ev) => {
       const info = JSON.parse(ev.data);
-      state.streamBubbleEl = null;
-      state.streamText = "";
-      if (state.streamThinkingEl) {
-        finalizeLiveThinking();
-        state.streamThinkingEl = null;
-        state.streamThinking = "";
-        state.streamThinkingStartedAt = 0;
-      }
+      const isUserInteractionTool = USER_INTERACTION_TOOLS.has(info.toolName);
+      if (state.streamThinkingEl) finalizeLiveThinking();
       const inner = ensureConversationInner();
+      const existingBubbleGroup = state.streamBubbleEl?._ownerGroup || null;
       if (!state.streamStepGroupEl) {
         const group = createStepGroupElement(false);
-        inner.appendChild(group);
+        const anchorEl = state.streamTurnThinkingEls.find((el) => el.parentNode === inner)
+          || (existingBubbleGroup && existingBubbleGroup.parentNode === inner ? existingBubbleGroup : null);
+        if (anchorEl && typeof inner.insertBefore === "function") inner.insertBefore(group, anchorEl);
+        else inner.appendChild(group);
         state.streamStepGroupEl = group;
+        const list = group.querySelector?.(".step-group-list") || group;
+        for (const tb of state.streamTurnThinkingEls) {
+          if (tb && tb !== group) list.appendChild(tb);
+        }
+        state.streamTurnThinkingEls = [];
+      }
+      if (existingBubbleGroup) {
+        if (!isUserInteractionTool) {
+          absorbLiveBubbleIntoProcessGroup();
+        } else {
+          if (String(state.streamText || "").trim()) state.streamTurnHasVisibleReply = true;
+          state.streamBubbleEl = null;
+          state.streamText = "";
+        }
       }
       const list = state.streamStepGroupEl.querySelector?.(".step-group-list") || state.streamStepGroupEl;
       const row = createStepRowElement({
@@ -1371,21 +1654,21 @@
         if (info.toolName === "search_vknow") appendVKnowSources(card, info.details);
 
         const group = row.closest?.(".step-group") || state.streamStepGroupEl;
-        if (group) updateStepGroupSummary(group);
+        if (group) {
+          if (!info.isError) markPriorErrorsRecovered(group, row);
+          updateStepGroupSummary(group);
+        }
 
         if (Array.isArray(info.details?.charts) && info.details.charts.length > 0) {
-          const strip = document.createElement("div");
-          strip.className = "inline-chart-strip";
-          for (const c of info.details.charts) {
-            const thumb = document.createElement("div");
-            thumb.className = "inline-chart-thumb";
-            const src = `/api/v2/cases/${encodeURIComponent(state.activeCaseId)}/charts/${encodeURIComponent(c.filename)}?t=${Date.now()}`;
-            thumb.innerHTML = `<img src="${esc(src)}" alt="${esc(c.title)}" /><span>${esc(c.title || "分析图表")}</span>`;
-            thumb.addEventListener("click", () => openLightbox(src, c.title || "分析图表", { caption: c.caption, downloadUrl: src, filename: c.filename }));
-            strip.appendChild(thumb);
+          let strip = state.streamChartStripEl;
+          if (!strip || !strip.parentNode) {
+            strip = document.createElement("div");
+            strip.className = "inline-chart-strip";
+            const anchor = group || row;
+            anchor.after ? anchor.after(strip) : row.parentNode?.appendChild?.(strip);
+            state.streamChartStripEl = strip;
           }
-          const anchor = group || row;
-          anchor.after ? anchor.after(strip) : row.parentNode?.appendChild?.(strip);
+          for (const c of info.details.charts) appendChartThumbToStrip(strip, c, true);
         }
       }
       scrollChatBottom(false);
@@ -1398,8 +1681,17 @@
       state.liveCharts.set(chart.filename, { ...chart, url });
       updateCanvasBadge();
       renderChartsTab(chart.filename);
+      renderResearchTab();
     });
     listen("case_updated", () => refreshSidePanelsOnly());
+    listen("project_deleted", () => {
+      if (!state.sidebarDeletions.has(caseId)) finishSidebarDeletion(caseId).catch(error => showToast(error.message, "error"));
+    });
+    listen("conversation_deleted", event => {
+      const { sessionPath, wasActive } = JSON.parse(event.data);
+      if (!state.sidebarDeletions.has(caseId)) finishSidebarDeletion(caseId, sessionPath, wasActive).catch(error => showToast(error.message, "error"));
+    });
+    listen("research_updated", () => refreshResearchState());
     listen("interaction_updated", (ev) => {
       const view = JSON.parse(ev.data);
       if (state.conversation && state.conversation.sessionId !== view.sessionId) return;
@@ -1413,9 +1705,8 @@
     listen("agent_settled", async () => {
       state.streaming = false;
       state.compacting = false;
-      state.streamBubbleEl = null;
-      state.streamText = "";
-      state.streamStepGroupEl = null;
+      finalizeLiveProcessGroup();
+      resetStreamTurnState();
       updateStreamingUI();
       await reloadActiveCase();
       await refreshCases();
@@ -1468,6 +1759,7 @@
       renderExperimentsTab();
       renderCodeTab();
       renderDeliveryTab();
+      refreshResearchState();
       if ($("caseDataModal") && !$("caseDataModal").hidden) {
         renderCaseDataModal();
       }
@@ -1479,16 +1771,30 @@
     const status = readOnly ? "idle" : state.interaction?.status || (state.streaming ? "running" : "idle");
     const labels = { running: "正在思考与分析…", waiting_user: "等待你的回答", pausing: "正在暂停…", paused: "已暂停", cancelling: "正在取消…", cancelled: "已取消", failed: "执行遇到问题" };
     const statusEl = $("streamStatus");
-    statusEl.hidden = !state.activeCaseId || (status === "idle" && !state.streaming);
+    const statusHidden = !state.activeCaseId || (status === "idle" && !state.streaming);
+    const isWaiting = status === "waiting_user";
+    const isPaused = status === "paused" || status === "pausing";
+    const isError = status === "failed";
+    statusEl.hidden = statusHidden;
     statusEl.textContent = status === "running" && state.compacting ? "正在整理对话，完成后自动继续…" : labels[status] || "正在思考与分析…";
     statusEl.title = state.interaction?.error || "";
-    statusEl.classList?.toggle("is-waiting", status === "waiting_user");
-    statusEl.classList?.toggle("is-paused", status === "paused" || status === "pausing");
-    statusEl.classList?.toggle("is-error", status === "failed");
-    $("abortBtn").hidden = readOnly || !state.streaming && !["running", "waiting_user"].includes(status);
+    statusEl.classList?.toggle("is-waiting", isWaiting);
+    statusEl.classList?.toggle("is-paused", isPaused);
+    statusEl.classList?.toggle("is-error", isError);
+    const abortHidden = readOnly || !state.streaming && !["running", "waiting_user"].includes(status);
+    const resumeHidden = readOnly || !["paused", "failed"].includes(status);
+    const menuHidden = readOnly || !state.activeCaseId || ["idle", "cancelled"].includes(status) && !state.streaming;
+    $("abortBtn").hidden = abortHidden;
     $("abortBtn").disabled = ["pausing", "cancelling", "cancelled"].includes(status);
-    $("resumeAgentBtn").hidden = readOnly || !["paused", "failed"].includes(status);
-    $("agentControlMenu").hidden = readOnly || !state.activeCaseId || ["idle", "cancelled"].includes(status) && !state.streaming;
+    $("resumeAgentBtn").hidden = resumeHidden;
+    $("agentControlMenu").hidden = menuHidden;
+    const statusBar = $("composerStatusBar");
+    if (statusBar) {
+      statusBar.hidden = statusHidden;
+      statusBar.classList?.toggle("is-waiting", isWaiting);
+      statusBar.classList?.toggle("is-paused", isPaused);
+      statusBar.classList?.toggle("is-error", isError);
+    }
     $("sendBtn").hidden = false;
     renderCaseList();
     renderComposerDraft();
@@ -1559,7 +1865,10 @@
     if (state.activeCaseId !== caseId || !state.conversation) await selectCase(caseId);
     if (state.activeCaseId !== caseId) return;
     if (state.activeView !== "chat") showChatView();
-    if (!sessionPath) return;
+    if (!sessionPath) {
+      if (state.viewedSessionPath) await selectCase(caseId);
+      return;
+    }
 
     const file = state.conversation?.sessionFiles?.find(item => item.path === sessionPath);
     if (!file || file.active) return;
@@ -1581,9 +1890,10 @@
     state.interaction = null;
     state.streaming = false;
     state.compacting = false;
-    state.streamBubbleEl = null;
-    state.streamText = "";
-    state.streamStepGroupEl = null;
+    state.research = null;
+    state.researchSettingsOpen = false;
+    state.selectedCompareIds = [];
+    resetStreamTurnState();
     if (state.sse) { state.sse.close(); state.sse = null; }
     await reloadActiveCase();
     if (state.activeCaseId === caseId && state.interactionGeneration === generation && !isReadOnlyProject()) {
@@ -1613,88 +1923,140 @@
       }
     }
 
+    const segments = [];
+    for (const m of msgs) {
+      if (m.role === "user") {
+        segments.push({ type: "user", message: m });
+      } else if (m.role === "assistant") {
+        const prev = segments[segments.length - 1];
+        if (prev && prev.type === "turn") prev.messages.push(m);
+        else segments.push({ type: "turn", messages: [m] });
+      }
+    }
+
     container.innerHTML = `<div class="conversation-inner"></div>`;
     const inner = container.querySelector(".conversation-inner");
     let retryMessage = null;
-    let activeStepGroup = null;
-    let pendingGroupCharts = [];
 
-    const flushStepGroup = () => {
-      if (!activeStepGroup) return;
-      updateStepGroupSummary(activeStepGroup);
-      const list = activeStepGroup.querySelector?.(".step-group-list");
-      const rows = list ? Array.from(list.children || []) : [];
-      const hasError = rows.some((r) => Boolean(r.querySelector?.(".step-card.is-error")));
-      const hasSources = rows.some((r) => Boolean(r.querySelector?.(".vknow-source")));
-      if (rows.length > 2 && !hasError && !hasSources) {
-        activeStepGroup.classList?.add?.("is-collapsed");
-        activeStepGroup.querySelector?.(".step-group-toggle")?.setAttribute?.("aria-expanded", "false");
-      }
-      if (pendingGroupCharts.length > 0) {
-        const strip = document.createElement("div");
-        strip.className = "inline-chart-strip";
-        for (const c of pendingGroupCharts) {
-          const thumb = document.createElement("div");
-          thumb.className = "inline-chart-thumb";
-          const src = `/api/v2/cases/${encodeURIComponent(state.activeCaseId)}/charts/${encodeURIComponent(c.filename)}`;
-          thumb.innerHTML = `<img src="${esc(src)}" alt="${esc(c.title)}" /><span>${esc(c.title || "分析图表")}</span>`;
-          thumb.addEventListener("click", () => openLightbox(src, c.title || "分析图表", { caption: c.caption, downloadUrl: src, filename: c.filename }));
-          strip.appendChild(thumb);
+    const renderAssistantTurn = (turnMessages, isLastTurn) => {
+      const totalToolCalls = turnMessages.reduce((sum, m) => sum + (m.toolCalls?.length || 0), 0);
+      if (totalToolCalls === 0) {
+        for (const m of turnMessages) {
+          if (m.thinking && m.thinking.trim()) inner.appendChild(createThinkingDetailsElement(m.thinking, false));
+          if (m.text && m.text.trim()) inner.appendChild(createAssistantMessageGroup(m.text));
+          if (m.errorMessage) inner.appendChild(modelFailureNode(m.errorMessage, retryMessage));
         }
-        inner.appendChild(strip);
+        return;
       }
-      activeStepGroup = null;
-      pendingGroupCharts = [];
-    };
 
-    for (const m of msgs) {
-      if (m.role === "user") {
-        flushStepGroup();
-        const userNode = userMessageNode(m.text, m.attachments || [], m.entryId);
-        retryMessage = userNode.retryMessage;
-        inner.appendChild(userNode);
-      } else if (m.role === "assistant") {
+      let lastToolMsgIndex = -1;
+      for (let i = 0; i < turnMessages.length; i++) {
+        if ((turnMessages[i].toolCalls?.length || 0) > 0) lastToolMsgIndex = i;
+      }
+
+      const isFinalTextAt = (idx) => {
+        const m = turnMessages[idx];
+        if (!m?.text || !m.text.trim()) return false;
+        if (idx > lastToolMsgIndex) return true;
+        if (
+          idx === lastToolMsgIndex &&
+          (m.toolCalls || []).some((tc) => USER_INTERACTION_TOOLS.has(tc.name)) &&
+          !turnMessages.slice(idx + 1).some((later) => later.text && later.text.trim())
+        ) {
+          return true;
+        }
+        return false;
+      };
+
+      const hasFinalText = turnMessages.some((_, idx) => isFinalTextAt(idx));
+      const lastMsgHasModelError = Boolean(turnMessages[turnMessages.length - 1]?.errorMessage);
+      const hasFinalCleanOutput = hasFinalText && !lastMsgHasModelError;
+      const msgToolStatuses = turnMessages.map((m) => {
+        const tcs = m.toolCalls || [];
+        if (!tcs.length) return "none";
+        return tcs.some((tc) => Boolean(resultsByCallId.get(tc.id)?.isError)) ? "error" : "ok";
+      });
+      const hasLaterCleanToolStep = (idx) => msgToolStatuses.slice(idx + 1).some((status) => status === "ok");
+
+      const group = createStepGroupElement(false);
+      const list = group.querySelector?.(".step-group-list") || group;
+      const turnCharts = [];
+      const finalOutputs = [];
+      let hasUnresolvedError = false;
+
+      for (let i = 0; i < turnMessages.length; i++) {
+        const m = turnMessages[i];
         if (m.thinking && m.thinking.trim()) {
-          flushStepGroup();
-          inner.appendChild(createThinkingDetailsElement(m.thinking, false));
+          list.appendChild(createThinkingDetailsElement(m.thinking, false));
         }
         if (m.text && m.text.trim()) {
-          flushStepGroup();
-          inner.appendChild(createAssistantMessageGroup(m.text));
+          if (isFinalTextAt(i)) finalOutputs.push({ type: "text", text: m.text });
+          else list.appendChild(createStepNoteElement(m.text));
         }
         for (const tc of m.toolCalls || []) {
-          if (!activeStepGroup) {
-            activeStepGroup = createStepGroupElement(false);
-            inner.appendChild(activeStepGroup);
-          }
           const tr = resultsByCallId.get(tc.id);
           const isErr = Boolean(tr?.isError);
+          const isRecovered = isErr && (hasFinalCleanOutput || hasLaterCleanToolStep(i));
+          if (isErr && !isRecovered) hasUnresolvedError = true;
           const pendingQuestion = tc.name === "ask_user" && state.interaction?.request?.status === "pending" && state.interaction.request.id === tr?.details?.requestId;
           const durationMs = Number(tr?.details?.duration_ms || 0);
-          const sec = tc.name === "ask_user" && !isErr ? pendingQuestion ? "等待回答" : "已询问" : durationMs ? `${(durationMs / 1000).toFixed(1)}s` : tr ? "已完成" : "已执行";
+          const sec = tc.name === "ask_user" && !isErr
+            ? (pendingQuestion ? "等待回答" : "已询问")
+            : durationMs ? `${(durationMs / 1000).toFixed(1)}s` : tr ? "已完成" : "已执行";
+          const metaText = isErr
+            ? (isRecovered ? "遇到问题 · 已重试" : "遇到问题")
+            : tc.name === "search_vknow" ? vknowStatus(tr?.details) || sec : sec;
           const row = createStepRowElement({
             toolName: tc.name,
             args: tc.args,
             resultText: tr?.text,
             status: isErr ? "error" : "ok",
-            metaText: tc.name === "search_vknow" ? vknowStatus(tr?.details) || sec : sec,
+            metaText,
             isError: isErr,
+            isRecovered,
             durationMs,
           });
-          const list = activeStepGroup.querySelector?.(".step-group-list") || activeStepGroup;
           list.appendChild(row);
           if (tc.name === "search_vknow") appendVKnowSources(row.querySelector(".step-card"), tr?.details);
           if (Array.isArray(tr?.details?.charts) && tr.details.charts.length > 0) {
-            pendingGroupCharts.push(...tr.details.charts);
+            turnCharts.push(...tr.details.charts);
           }
         }
         if (m.errorMessage) {
-          flushStepGroup();
-          inner.appendChild(modelFailureNode(m.errorMessage, retryMessage));
+          finalOutputs.push({ type: "error", errorMessage: m.errorMessage });
         }
       }
+
+      updateStepGroupSummary(group);
+      const isLiveTurn = isLastTurn && state.streaming;
+      setStepGroupCollapsed(group, !isLiveTurn && !hasUnresolvedError);
+      inner.appendChild(group);
+
+      if (turnCharts.length > 0) {
+        const strip = document.createElement("div");
+        strip.className = "inline-chart-strip";
+        for (const c of turnCharts) appendChartThumbToStrip(strip, c, false);
+        inner.appendChild(strip);
+      }
+
+      for (const out of finalOutputs) {
+        if (out.type === "text") inner.appendChild(createAssistantMessageGroup(out.text));
+        else if (out.type === "error") inner.appendChild(modelFailureNode(out.errorMessage, retryMessage));
+      }
+    };
+
+    for (let segIdx = 0; segIdx < segments.length; segIdx++) {
+      const seg = segments[segIdx];
+      if (seg.type === "user") {
+        const m = seg.message;
+        const userNode = userMessageNode(m.text, m.attachments || [], m.entryId);
+        retryMessage = userNode.retryMessage;
+        inner.appendChild(userNode);
+      } else {
+        renderAssistantTurn(seg.messages, segIdx === segments.length - 1);
+      }
     }
-    flushStepGroup();
+
     scrollChatBottom(true);
     syncScrollBottomBtn();
   }
@@ -1710,10 +2072,288 @@
   }
 
   function updateCanvasBadge() {
-    const total = canvasCharts().length + (state.detail?.artifacts?.length || 0);
+    const total = canvasCharts().length + (state.detail?.artifacts?.length || 0) + (state.research?.state?.runs?.length || 0);
     $("artifactTotalBadge").textContent = String(total);
     $("artifactTotalBadge").hidden = total === 0;
     if (total && autoOpenDrawerEnabled() && !state.drawerOpen && !state.userClosedDrawer) setDrawerOpen(true, false);
+  }
+
+  async function refreshResearchState() {
+    const caseId = state.activeCaseId;
+    if (!caseId) return;
+    try {
+      const data = await api(`/api/v2/cases/${encodeURIComponent(caseId)}/research`);
+      if (state.activeCaseId !== caseId || !data || !data.state) return;
+      state.research = data;
+      const validIds = new Set((data.state.runs || []).map((r) => r.id));
+      state.selectedCompareIds = (state.selectedCompareIds || []).filter((id) => validIds.has(id));
+      renderResearchTab();
+      renderProposalCard();
+      updateCanvasBadge();
+    } catch {}
+  }
+
+  function renderResearchTab() {
+    const count = state.research?.state?.runs?.length || 0;
+    if ($("tabCountResearch")) $("tabCountResearch").textContent = String(count);
+    const container = $("tab-research");
+    const rw = window.RiskMindResearchWorkbench;
+    if (!container || !rw) return;
+    const caseId = state.activeCaseId;
+    rw.renderResearchPanel(container, state.research, {
+      readOnly: isReadOnlyProject(),
+      settingsOpen: Boolean(state.researchSettingsOpen),
+      selectedCompareIds: state.selectedCompareIds,
+      charts: canvasCharts(),
+      onOpenChart: (chart, allCharts, idx) => {
+        openLightbox(chart.url, chart.title || chart.filename, { gallery: allCharts, index: idx });
+      },
+      onToggleSettings: (open) => {
+        state.researchSettingsOpen = Boolean(open);
+        renderResearchTab();
+      },
+      onQuickStart: (action) => {
+        if (executionUnavailable()) return;
+        if (action === "audit") {
+          sendMessage("请先检查当前数据集的数据质量（包括异常切片、跨期稳定性和字段可用性），并把关键问题记到实验台。");
+        } else {
+          sendMessage("请先基于当前数据跑一版基线评分卡模型，完成后把主要指标和校验结果记到实验台。");
+        }
+      },
+      onToggleCompare: (runId, checked) => {
+        const current = (state.selectedCompareIds || []).filter((id) => id !== runId);
+        if (checked) {
+          if (current.length >= 2) current.shift();
+          current.push(runId);
+        }
+        state.selectedCompareIds = current;
+        renderResearchTab();
+      },
+      onClearCompare: () => {
+        state.selectedCompareIds = [];
+        renderResearchTab();
+      },
+      onAutonomyChange: async (autonomyMode) => {
+        if (!caseId || isReadOnlyProject()) return;
+        try {
+          const res = await api(`/api/v2/cases/${encodeURIComponent(caseId)}/research/autonomy`, {
+            method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ autonomyMode }),
+          });
+          if (state.activeCaseId === caseId && res?.state) {
+            state.research = { ...state.research, state: res.state };
+            renderResearchTab();
+            showToast(autonomyMode === "stage_cruise" ? "已切换为自动推进" : "已切换为每步确认", "success");
+          }
+        } catch (err) { showToast(err.message, "error"); }
+      },
+      onOotToggle: async (nextLocked) => {
+        if (!caseId || isReadOnlyProject()) return;
+        if (!nextLocked) {
+          const ok = await openConfirmDialog({
+            title: "放开时间外样本（OOT）验证",
+            message: "时间外样本（OOT）建议只在模型基本定型后验证一次，避免调参过程中反复查看导致过拟合。确认现在放开吗？",
+            confirmLabel: "确认放开",
+          });
+          if (!ok) return;
+        }
+        try {
+          const res = await api(`/api/v2/cases/${encodeURIComponent(caseId)}/research/oot-lock`, {
+            method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ootLocked: nextLocked }),
+          });
+          if (state.activeCaseId === caseId && res?.state) {
+            state.research = { ...state.research, state: res.state };
+            renderResearchTab();
+            showToast(nextLocked ? "已重新锁定时间外样本（OOT）" : "已放开时间外样本（OOT）", "success");
+          }
+        } catch (err) { showToast(err.message, "error"); }
+      },
+      onPromoteRun: async (runId) => {
+        if (!caseId || isReadOnlyProject()) return;
+        try {
+          const res = await api(`/api/v2/cases/${encodeURIComponent(caseId)}/research/runs/${encodeURIComponent(runId)}/promote`, {
+            method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({}),
+          });
+          if (state.activeCaseId === caseId && res?.state) {
+            state.research = { ...state.research, state: res.state };
+            renderResearchTab();
+            showToast(`已将 ${runId} 设为当前采用模型`, "success");
+          }
+        } catch (err) {
+          if (String(err.message || "").includes("强制晋升")) {
+            const forceOk = await openConfirmDialog({
+              title: "未通过验收标准确认",
+              message: `${err.message}。仍要设为当前采用模型吗？`,
+              confirmLabel: "确认采用",
+              tone: "danger",
+            });
+            if (!forceOk) return;
+            try {
+              const forced = await api(`/api/v2/cases/${encodeURIComponent(caseId)}/research/runs/${encodeURIComponent(runId)}/promote`, {
+                method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ force: true, reason: "人工确认强制采用" }),
+              });
+              if (state.activeCaseId === caseId && forced?.state) {
+                state.research = { ...state.research, state: forced.state };
+                renderResearchTab();
+                showToast(`已将 ${runId} 设为当前采用模型`, "success");
+              }
+            } catch (e2) { showToast(e2.message, "error"); }
+          } else {
+            showToast(err.message, "error");
+          }
+        }
+      },
+      onDiscardRun: async (runId) => {
+        if (!caseId || isReadOnlyProject()) return;
+        try {
+          const res = await api(`/api/v2/cases/${encodeURIComponent(caseId)}/research/runs/${encodeURIComponent(runId)}/discard`, {
+            method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ reason: "在实验台人工标记放弃" }),
+          });
+          if (state.activeCaseId === caseId && res?.state) {
+            state.research = { ...state.research, state: res.state };
+            renderResearchTab();
+            showToast(`已放弃 ${runId}`, "success");
+          }
+        } catch (err) { showToast(err.message, "error"); }
+      },
+      onBranchRun: (runId) => {
+        if (executionUnavailable()) return;
+        sendMessage(`请基于版本 ${runId} 继续优化：先简述它的主要短板，再给出 2-3 个单因素调整方案供我选择。`);
+      },
+      onDiagnoseRun: (runId) => {
+        if (executionUnavailable()) return;
+        sendMessage(`请分析版本 ${runId} 的效果瓶颈或指标波动原因，并把诊断结论记到实验台。`);
+      },
+      onAddGuardrail: async ({ name, expression }) => {
+        if (!caseId || isReadOnlyProject()) return;
+        try {
+          const res = await api(`/api/v2/cases/${encodeURIComponent(caseId)}/research/guardrails`, {
+            method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, expression }),
+          });
+          if (state.activeCaseId === caseId && res?.state) {
+            state.research = { ...state.research, state: res.state };
+            renderResearchTab();
+            showToast(`已添加验收标准「${name}」并重新校验`, "success");
+          }
+        } catch (err) { showToast(err.message, "error"); }
+      },
+      onToggleGuardrail: async (ruleId, active) => {
+        if (!caseId || isReadOnlyProject()) return;
+        try {
+          const res = await api(`/api/v2/cases/${encodeURIComponent(caseId)}/research/guardrails/${encodeURIComponent(ruleId)}`, {
+            method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ active }),
+          });
+          if (state.activeCaseId === caseId && res?.state) {
+            state.research = { ...state.research, state: res.state };
+            renderResearchTab();
+          }
+        } catch (err) { showToast(err.message, "error"); }
+      },
+      onRemoveGuardrail: async (ruleId) => {
+        if (!caseId || isReadOnlyProject()) return;
+        try {
+          const res = await api(`/api/v2/cases/${encodeURIComponent(caseId)}/research/guardrails/${encodeURIComponent(ruleId)}`, {
+            method: "DELETE",
+          });
+          if (state.activeCaseId === caseId && res?.state) {
+            state.research = { ...state.research, state: res.state };
+            renderResearchTab();
+          }
+        } catch (err) { showToast(err.message, "error"); }
+      },
+      onExportReport: async () => {
+        if (!caseId || isReadOnlyProject()) return;
+        try {
+          const res = await api(`/api/v2/cases/${encodeURIComponent(caseId)}/research/report`, { method: "POST" });
+          await reloadActiveCase();
+          if (res?.reportPath) {
+            const url = projectFileUrl({ relPath: res.reportPath });
+            openFilePreview(url, res.reportPath.split("/").pop() || "review-report.md", 0);
+          }
+          showToast("已生成模型评审报告", "success");
+        } catch (err) { showToast(err.message, "error"); }
+      },
+      onDistillExperience: async () => {
+        if (!caseId || isReadOnlyProject()) return;
+        try {
+          await api(`/api/v2/cases/${encodeURIComponent(caseId)}/research/distill-experience`, { method: "POST" });
+          await reloadActiveCase();
+          showToast("已生成经验卡，可在「成果」中查看", "success");
+        } catch (err) { showToast(err.message, "error"); }
+      },
+      onOpenFile: (relPath) => {
+        const url = projectFileUrl({ relPath });
+        openFilePreview(url, relPath.split("/").pop() || relPath, 0);
+      },
+      onResolveBelief: async (beliefId) => {
+        if (!caseId || isReadOnlyProject()) return;
+        try {
+          const res = await api(`/api/v2/cases/${encodeURIComponent(caseId)}/research/beliefs/${encodeURIComponent(beliefId)}/resolve`, {
+            method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status: "resolved" }),
+          });
+          if (state.activeCaseId === caseId && res?.state) {
+            state.research = { ...state.research, state: res.state };
+            renderResearchTab();
+            showToast("已将该异常标为已解决", "success");
+          }
+        } catch (err) { showToast(err.message, "error"); }
+      },
+    });
+  }
+
+  function renderProposalCard() {
+    const dock = $("proposalDock");
+    const rw = window.RiskMindResearchWorkbench;
+    if (!dock || !rw) return;
+    const caseId = state.activeCaseId;
+    rw.renderProposalDock(dock, state.research, {
+      readOnly: isReadOnlyProject(),
+      onSubmitProposal: async (batchId, selectedIds, userNote) => {
+        if (!caseId || executionUnavailable()) return;
+        const model = selectedChatModel();
+        const thinkingSel = $("thinkingSelect");
+        const payload = {
+          selectedIds,
+          userNote,
+          ...(model?.provider && model?.id ? { provider: model.provider, modelId: model.id } : {}),
+          ...(thinkingSel && !thinkingSel.hidden ? { thinkingLevel: thinkingSel.value } : {}),
+        };
+        const res = await api(`/api/v2/cases/${encodeURIComponent(caseId)}/research/proposals/${encodeURIComponent(batchId)}/submit`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        if (state.activeCaseId === caseId && res?.state) {
+          state.research = { ...state.research, state: res.state };
+          renderProposalCard();
+          renderResearchTab();
+          if (res.chat?.accepted) {
+            state.streaming = true;
+            updateStreamingUI();
+          }
+          await reloadActiveCase();
+        }
+      },
+      onDismissProposal: async (batchId) => {
+        if (!caseId || isReadOnlyProject()) return;
+        try {
+          const res = await api(`/api/v2/cases/${encodeURIComponent(caseId)}/research/proposals/${encodeURIComponent(batchId)}/dismiss`, {
+            method: "POST",
+          });
+          if (state.activeCaseId === caseId && res?.state) {
+            state.research = { ...state.research, state: res.state };
+            renderProposalCard();
+          }
+        } catch (err) { showToast(err.message, "error"); }
+      },
+    });
+  }
+
+  function inferChartCategory(c) {
+    if (c?.category) return c.category;
+    const text = `${c?.filename || ""} ${c?.title || ""}`.toLowerCase();
+    if (/scorecard|roc|ks|psi|stability|profile|feature-diagnostics/.test(text)) return "review";
+    if (/ceiling|forest|ablation|bootstrap|diagnostic/.test(text)) return "diagnostic";
+    return "eda";
   }
 
   function renderChartsTab(newFilename) {
@@ -1721,18 +2361,43 @@
     $("tabCountCharts").textContent = String(charts.length);
     const el = $("tab-charts");
     if (charts.length === 0) {
-      el.innerHTML = `<div class="empty-state">分析过程中绘制的图表会自动沉淀在这里，点击可放大查看。</div>`;
+      el.innerHTML = `<div class="empty-state">分析生成的图表会显示在这里，点击可放大查看。</div>`;
       return;
     }
-    const items = charts.map((chart, index) => ({ chart, index, figNo: index + 1 }));
-    const ordered = state.chartSortOrder === "desc" ? items.slice().reverse() : items;
-    const toolbar = charts.length > 1
-      ? `<div class="canvas-toolbar">
-          <span class="canvas-toolbar-count">共 ${charts.length} 幅图表</span>
-          <div class="seg-mini" role="group" aria-label="图表排序">
-            <button type="button" data-chart-sort="asc" class="${state.chartSortOrder === "asc" ? "is-active" : ""}">按顺序</button>
-            <button type="button" data-chart-sort="desc" class="${state.chartSortOrder === "desc" ? "is-active" : ""}">最新优先</button>
+    const items = charts.map((chart, index) => ({
+      chart,
+      index,
+      figNo: index + 1,
+      category: inferChartCategory(chart),
+    }));
+    const catLabels = [
+      { id: "all", label: "全部" },
+      { id: "review", label: "模型评审" },
+      { id: "diagnostic", label: "实验诊断" },
+      { id: "eda", label: "探索分析" },
+    ];
+    const presentCats = new Set(items.map((it) => it.category));
+    const activeCat = presentCats.has(state.chartCategoryFilter) ? state.chartCategoryFilter : "all";
+    const filtered = activeCat === "all" ? items : items.filter((it) => it.category === activeCat);
+    const ordered = state.chartSortOrder === "desc" ? filtered.slice().reverse() : filtered;
+
+    const filterPills = presentCats.size > 1
+      ? `<div class="chart-filter-pills" role="group" aria-label="图表分类筛选">${catLabels
+          .filter((c) => c.id === "all" || presentCats.has(c.id))
+          .map((c) => `<button type="button" class="files-filter-pill${activeCat === c.id ? " is-active" : ""}" data-chart-cat="${c.id}">${c.label}</button>`)
+          .join("")}</div>`
+      : "";
+
+    const toolbar = (charts.length > 1 || presentCats.size > 1)
+      ? `<div class="canvas-toolbar-wrap">
+          <div class="canvas-toolbar">
+            <span class="canvas-toolbar-count">共 ${charts.length} 幅图表</span>
+            ${charts.length > 1 ? `<div class="seg-mini" role="group" aria-label="图表排序">
+              <button type="button" data-chart-sort="asc" class="${state.chartSortOrder === "asc" ? "is-active" : ""}">按顺序</button>
+              <button type="button" data-chart-sort="desc" class="${state.chartSortOrder === "desc" ? "is-active" : ""}">最新优先</button>
+            </div>` : ""}
           </div>
+          ${filterPills}
         </div>`
       : "";
     el.innerHTML = toolbar + `<div class="chart-stack">${ordered
@@ -1767,6 +2432,12 @@
           state.chartSortOrder = next;
           renderChartsTab();
         }
+      });
+    });
+    el.querySelectorAll("[data-chart-cat]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.chartCategoryFilter = btn.dataset.chartCat || "all";
+        renderChartsTab();
       });
     });
     const openAt = (idx) => {
@@ -1808,18 +2479,20 @@
     "project.json": "项目状态",
     "model.json": "模型参数",
     "manifest.json": "版本清单",
-    "freeze.json": "冻结回执",
+    "freeze.json": "模型冻结记录",
     "experiment.json": "实验记录",
     "preprocess.json": "预处理规则",
     "scorecard_details.json": "评分卡明细",
     "xgboost_details.json": "XGBoost 明细",
     "oot-report.json": "OOT 报告数据",
-    "development-verification.json": "开发核验回执",
+    "development-verification.json": "开发验证结果",
     "development-predictions.csv": "开发逐笔预测",
     "predictions.csv": "评估逐笔预测",
-    "receipt.json": "评估回执",
+    "receipt.json": "评估结果",
     "scorecard-comparison.md": "模型对照报告",
     "scorecard-comparison.json": "模型对照数据",
+    "review-report.md": "模型评审报告",
+    "inference_scorecard.py": "独立推理脚本",
   };
 
   function shortenArtifactPath(rawPath) {
@@ -1833,10 +2506,13 @@
   function knownArtifactLabel(file, sourceTag) {
     if (sourceTag === "dataset") return "输入宽表";
     if (sourceTag === "dictionary") return "数据字典";
-    if (sourceTag === "raw") return "原始素材";
+    if (sourceTag === "raw") return "上传文件";
     const name = String(file?.name || "").toLowerCase();
     if (KNOWN_ARTIFACT_LABELS[name]) return KNOWN_ARTIFACT_LABELS[name];
     if (/^report[_-].*\.md$/i.test(name)) return "交付报告";
+    if (/^feature_screening[_-].*\.md$/i.test(name)) return "特征筛选报告";
+    if (/^scorecard_scale[_-].*\.csv$/i.test(name)) return "评分卡刻度表";
+    if (/^strategy_cutoff[_-].*\.csv$/i.test(name)) return "策略截断测算表";
     if (name.endsWith(".py")) return "分析脚本";
     if (name.endsWith(".ipynb")) return "Notebook";
     if (name.endsWith(".zip")) return "交付包";
@@ -2087,7 +2763,7 @@
       { id: "outputs", label: "产出" },
       { id: "inputs", label: "输入" },
       { id: "tables", label: "数据表" },
-      { id: "internal", label: "模型工件" },
+      { id: "internal", label: "底层文件" },
     ].filter((g) => g.id === "all" || tagged.some((item) => item.group === g.id));
 
     const toolbar = tagged.length > 3
@@ -2136,7 +2812,7 @@
     const el = $("tab-code");
     const bar = telemetryBarHtml(state.telemetry);
     if (cells.length === 0) {
-      el.innerHTML = bar + `<div class="empty-state">对话中执行过的分析代码会自动留痕，支持一键导出可复现的 Notebook。</div>`;
+      el.innerHTML = bar + `<div class="empty-state">运行过的分析代码会记录在这里，可一键导出为 Jupyter Notebook。</div>`;
       return;
     }
     el.innerHTML =
@@ -2199,7 +2875,17 @@
     const cards = state.detail?.experienceCards || [];
     const pane = $("tab-delivery");
     const caseId = state.activeCaseId;
-    const statusLabels = { pending: "待审核", publishing: "等待发布回执", published: "已提交 vKnow", unknown: "发布状态待核对" };
+    const statusLabels = { pending: "待审核", publishing: "发布确认中", published: "已发布到 vKnow", unknown: "待核对状态" };
+    const primaryFiles = files.filter((file) => classifyProjectFile(file, "artifact") !== "internal");
+    const internalFiles = files.filter((file) => classifyProjectFile(file, "artifact") === "internal");
+    const deliveryFilesHtml = !files.length
+      ? `<div class="empty-state">生成的代码、报告和模型文件会显示在这里，可直接下载。</div>`
+      : `${primaryFiles.length ? `<div class="delivery-section-label">主要产出文件</div><div class="file-item-list">${primaryFiles.map((file) => fileRowHtml(file, { sourceTag: "artifact", compactPath: true })).join("")}</div>` : ""}`
+        + `${internalFiles.length ? `<details class="file-group is-muted" style="margin-top:${primaryFiles.length ? "10px" : "0"}">
+            <summary class="file-group-head"><span class="file-group-title">模型校验与底层文件</span><span class="file-group-right"><span class="file-group-count">${internalFiles.length}</span><svg class="file-group-chev" width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-chevron"/></svg></span></summary>
+            <div class="file-item-list">${internalFiles.map((file) => fileRowHtml(file, { sourceTag: "artifact", compactPath: true })).join("")}</div>
+          </details>` : ""}`;
+
     pane.innerHTML = cards.map((card, index) => {
       const kpis = extractExperienceKpis(card.text);
       const kpiHtml = kpis.length
@@ -2222,14 +2908,14 @@
           <div role="status" class="experience-card-feedback"></div>
         </div>
       </details>`;
-    }).join("") + fileListHtml(files, "生成的代码、报告和模型文件会显示在这里，可直接下载。");
+    }).join("") + deliveryFilesHtml;
     pane.querySelectorAll("[data-experience-index]").forEach(button => {
       button.addEventListener("click", async () => {
         if (button.disabled || caseId !== state.activeCaseId || isReadOnlyProject()) return;
         const card = cards[Number(button.dataset.experienceIndex)];
         const ok = await openConfirmDialog({
-          title: "发布经验卡到 vKnow",
-          message: "确认将上面审核的经验卡正文发布到 vKnow 历史案例库？",
+          title: "发布经验卡",
+          message: "确认将这份经验卡发布到历史案例库（vKnow）？",
           confirmLabel: "确认并发布",
         });
         if (!ok) return;
@@ -2517,12 +3203,14 @@
     $("currentDictInfo").innerHTML = fileListHtml(df.dictionary ? [df.dictionary] : [], "数据字典为可选项，可用于解释字段。");
     $("datasetUploadSection").hidden = readOnly;
     $("dictionaryUploadSection").hidden = readOnly;
-    $("scratchLockSection").hidden = readOnly;
+    const scratchTables = df.scratchTables || [];
+    const canSelectProjectTable = !readOnly && scratchTables.length > 0;
+    $("scratchLockSection").hidden = !canSelectProjectTable;
     $("rawUploadSection").hidden = readOnly;
     $("askJoinRawBtn").hidden = readOnly || !df.rawFiles?.length;
-    $("scratchTablesList").innerHTML = !df.scratchTables?.length ? `<div class="empty-state">项目中保存的表格会显示在这里。</div>` : `<div class="file-item-list">${df.scratchTables.map(file => `<div class="file-item-row">
+    $("scratchTablesList").innerHTML = canSelectProjectTable ? `<div class="file-item-list">${scratchTables.map(file => `<div class="file-item-row">
       <div class="file-item-meta"><div class="file-item-name">${esc(file.relPath)}</div><div class="file-item-sub">${formatBytes(file.size)}</div></div>
-      <button type="button" class="ghost-btn sm use-table-btn" data-path="${esc(file.relPath)}">作为输入表格</button></div>`).join("")}</div>`;
+      <button type="button" class="ghost-btn sm use-table-btn" data-path="${esc(file.relPath)}">作为输入表格</button></div>`).join("")}</div>` : "";
     $("scratchTablesList").querySelectorAll(".use-table-btn").forEach(btn => btn.addEventListener("click", async () => {
       if (executionUnavailable()) return;
       btn.disabled = true;
@@ -2547,6 +3235,10 @@
       });
       $("rawFilesList").querySelectorAll(".file-item-row")[index].appendChild(btn);
     });
+  }
+
+  function closeDataModal() {
+    $("caseDataModal").hidden = true;
   }
 
   async function openCaseDataModal(initialTab = "dataset") {
@@ -2592,11 +3284,11 @@
       : "暂无记录";
     $("settingsAboutBody").innerHTML = `
       <div class="about-row"><span>对话模型</span><strong>${esc(state.models.map(m => m.name || m.id).join("、") || "未配置")}</strong></div>
-      <div class="about-row"><span>已安装能力</span><strong>${esc(caps)}</strong></div>
-      <div class="about-row"><span>当前项目遥测</span><strong>${esc(telText)}</strong></div>
+      <div class="about-row"><span>可用建模模块</span><strong>${esc(caps)}</strong></div>
+      <div class="about-row"><span>项目运行统计</span><strong>${esc(telText)}</strong></div>
       <div class="about-row"><span>模型配置</span><code>${esc(env.modelsConfigPath || "~/.pi/agent/models.json")}</code></div>
       <div class="about-row"><span>项目目录</span><code>${esc(env.workbenchRoot || "-")}</code></div>
-      <div class="about-row"><span>运行方式</span><strong>Pi Agent · 持久 Python · 项目文件</strong></div>`;
+      <div class="about-row"><span>运行方式</span><strong>本地 Python 环境 · 独立项目目录</strong></div>`;
   }
 
   async function openSettingsModal() {
@@ -2672,6 +3364,7 @@
         if (group) {
           const collapsed = group.classList.toggle("is-collapsed");
           groupToggle.setAttribute("aria-expanded", String(!collapsed));
+          group.dataset.userToggled = "1";
         }
         return;
       }
@@ -2694,6 +3387,11 @@
       const previewMeta = event.target.closest?.(".file-item-meta[data-preview-url]");
       if (previewMeta) {
         openFilePreview(previewMeta.dataset.previewUrl, previewMeta.dataset.previewName, Number(previewMeta.dataset.previewSize || 0));
+        return;
+      }
+      const mdImg = event.target.closest?.(".md-figure-img");
+      if (mdImg) {
+        openLightbox(mdImg.src, mdImg.dataset.title || mdImg.alt || "图表预览", { downloadUrl: mdImg.src });
       }
     });
     $("closeDrawerPreviewBtn")?.addEventListener("click", closeFilePreview);
@@ -2891,6 +3589,8 @@
     });
     document.addEventListener("click", (event) => {
       if (!$("composerNewBtn").parentElement.contains(event.target)) setAddMenuOpen(false);
+      const sidebarMenu = $("caseList").querySelector(".sidebar-row-menu[open]");
+      if (sidebarMenu && !sidebarMenu.contains(event.target)) sidebarMenu.open = false;
     });
     $("composerAddMenu").addEventListener("keydown", (event) => {
       if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
@@ -2960,7 +3660,6 @@
       }
     });
 
-    const closeDataModal = () => { $("caseDataModal").hidden = true; };
     $("closeDataModalBtn")?.addEventListener("click", closeDataModal);
     $("closeDataModalFootBtn")?.addEventListener("click", closeDataModal);
     $("caseDataModal")?.addEventListener("click", (e) => {
@@ -3098,12 +3797,23 @@
             autoOpenDrawer: $("setAutoOpenDrawer").checked,
           },
         };
+        const prevDefaultThinking = state.settings?.preferences?.thinkingLevel || "off";
         const updated = await api("/api/v2/settings", {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload),
         });
         state.settings = updated;
+        const nextDefaultThinking = updated?.preferences?.thinkingLevel || "off";
+        const currentThinking = $("thinkingSelect")?.value || "off";
+        if (
+          !state.streaming &&
+          !isReadOnlyProject() &&
+          ["off", "low", "medium", "high"].includes(nextDefaultThinking) &&
+          (nextDefaultThinking !== prevDefaultThinking || (currentThinking === "off" && nextDefaultThinking !== "off"))
+        ) {
+          state.thinkingOverride = nextDefaultThinking;
+        }
         renderModels();
         refreshWelcomeGreetingIfVisible();
         $("settingsSavedHint").textContent = "✓ 已保存并生效";
@@ -3140,6 +3850,11 @@
         if (!$("composerAddMenu").hidden) {
           setAddMenuOpen(false);
           $("composerNewBtn").focus();
+        }
+        const sidebarMenu = $("caseList").querySelector(".sidebar-row-menu[open]");
+        if (sidebarMenu) {
+          sidebarMenu.open = false;
+          sidebarMenu.querySelector("summary")?.focus();
         }
         if ($("confirmModal") && !$("confirmModal").hidden) settleConfirmDialog(false);
         if (!$("settingsModal").hidden) closeSettings();

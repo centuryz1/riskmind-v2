@@ -28,10 +28,15 @@ if "!PYCMD!"=="" (
   where py >nul 2>&1 && set PYCMD=py -3
 )
 if "!PYCMD!"=="" (
-  echo [FAIL] Python not found. Install Python 3.10 or newer and tick "Add to PATH".
+  echo [FAIL] Python not found. Install Python 3.11 or 3.12 and tick "Add to PATH".
   goto :fail
 )
 for /f "delims=" %%v in ('!PYCMD! -c "import sys;print(sys.version.split()[0])"') do set PYVER=%%v
+!PYCMD! -c "import sys;sys.exit(0 if (3,11) <= sys.version_info[:2] < (3,13) else 1)" >nul 2>&1
+if errorlevel 1 (
+  echo [FAIL] The pinned demos need Python 3.11 or 3.12. Python 3.12 is recommended.
+  goto :fail
+)
 echo [OK] Python !PYVER!
 
 REM ---------- 3. Node dependencies ----------
@@ -52,18 +57,20 @@ set VENVPY=%CD%\.venv\Scripts\python.exe
 echo.
 echo [3/4] Installing Python dependencies ...
 "%VENVPY%" -m pip install --upgrade pip --quiet
-"%VENVPY%" -m pip install -r requirements.txt
 if errorlevel 1 goto :fail
-if exist "capabilities\tabular-risk-modeling\requirements.txt" (
-  echo        installing modeling dependencies ...
-  "%VENVPY%" -m pip install -r capabilities\tabular-risk-modeling\requirements.txt
-  if errorlevel 1 goto :fail
-)
+"%VENVPY%" -m pip install -r requirements-demo.lock.txt
+if errorlevel 1 goto :fail
+"%VENVPY%" -m pip check
+if errorlevel 1 goto :fail
 
 REM ---------- 5. Build Pi ----------
 echo.
 echo [4/4] Building bundled Pi agent ...
 call npm run build:pi
+if errorlevel 1 goto :fail
+
+echo        verifying bundled demo records ...
+call npm run demo:verify
 if errorlevel 1 goto :fail
 
 REM ---------- 6. Model config ----------

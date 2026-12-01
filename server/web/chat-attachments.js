@@ -68,6 +68,15 @@
       notify();
     }
 
+    function forgetCase(caseId) {
+      const draft = drafts.get(caseId);
+      if (!draft) return;
+      drafts.delete(caseId);
+      draft.items.forEach(retire);
+      if (draft === current) selectCase(null);
+      else releaseUnusedUrls();
+    }
+
     function setText(text) {
       const value = String(text ?? "");
       if (value === current.text) return;
@@ -271,6 +280,7 @@
     return {
       getState,
       selectCase,
+      forgetCase,
       setText,
       stageFiles,
       remove,

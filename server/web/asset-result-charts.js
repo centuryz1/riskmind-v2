@@ -268,7 +268,7 @@ function modelChartsHtml(row, splitId, { featureLabels = {} } = {}) {
     metrics:{...validation.metrics, calibration:diagnostics.calibration}, stability:diagnostics.stability}} : row;
   const controls = options.length > 1 ? `<div class="feature-metric-tabs" role="group" aria-label="校准及稳定性数据分区">${options.map(option=>
     `<button type="button" data-model-diagnostic-split="${esc(option.id)}" class="${option===split?"on":""}" aria-pressed="${option===split}">${esc(option.label)}</button>`).join("")}</div>` : "";
-  return `<div class="model-chart-board">${controls}<div class="model-chart-grid">${performance(row)}${rocCurve(assessed)}${ksCurve(assessed)}${decileLift(assessed)}${calibration(assessed)}${distribution(assessed,split)}${featurePsi(assessed,featureLabels)}</div></div>`;
+  return `<div class="model-chart-board">${controls}<div class="model-chart-grid">${performance(row)}${rocCurve(assessed)}${ksCurve(assessed)}${decileLift(assessed)}${assessed.validation?.metrics?.calibration?.length ? calibration(assessed) : ""}${assessed.validation?.stability?.pd_psi?.bins?.length ? distribution(assessed,split) : ""}${Object.keys(assessed.validation?.stability?.feature_psi || {}).length ? featurePsi(assessed,featureLabels) : ""}</div></div>`;
 }
 
   window.RiskMindResultCharts = {

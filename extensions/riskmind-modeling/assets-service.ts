@@ -5,6 +5,7 @@ import * as path from "node:path";
 import * as readline from "node:readline";
 import { CaseServiceError } from "../../server/case-service.ts";
 import type { SampleDatasetPreset } from "../../server/config.ts";
+import { currentModelSummary } from "../model-assets/current-results.ts";
 
 export interface ModelAssetsConfig {
 	pythonExe: string;
@@ -627,6 +628,7 @@ export class AssetsService {
 				const d = this.caseService.getCaseDetail(c.caseId);
 				const hasAnyResult =
 					(d.experiments?.length || 0) > 0 ||
+					(d.research?.runs?.length || 0) > 0 ||
 					Boolean(d.validation) ||
 					Boolean(d.delivery?.hasBundle);
 				if (!hasAnyResult) continue;
@@ -662,11 +664,14 @@ export class AssetsService {
 					valPsi,
 					featureCount: best?.feature_count ?? d.planSummary?.featureCount ?? null,
 					validated: d.snapshot.validated,
+					models: (d.currentModels || []).map(currentModelSummary),
+					research: d.research ? { championRunId: d.research.championRunId, runCount: d.research.runs.length } : null,
+					resultWarnings: d.resultWarnings || [],
 					hasBundle: Boolean(d.delivery?.hasBundle),
 					bundleUrl: d.delivery?.bundleUrl || null,
 					hasReport: Boolean(d.delivery?.reportMarkdown),
 					reportMarkdown: d.delivery?.reportMarkdown || null,
-					experiments: d.experiments || [],
+					experiments: (d.experiments || []).filter((e: any) => !e.family),
 					scoringFiles: d.scoringFiles || [],
 					createdAt: c.createdAt,
 				});

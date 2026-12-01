@@ -17,6 +17,10 @@ interface InputFile {
 }
 interface InputManifest { files: InputFile[]; versions: InputFile[] }
 const TABLE_EXTENSIONS = new Set([".csv", ".tsv", ".txt", ".xlsx", ".xlsm", ".xls", ".parquet", ".json"]);
+function projectInstance(root: string): string {
+    const file = fs.statSync(projectPath(root, "case.json"), { bigint: true });
+    return crypto.createHash("sha256").update([file.dev, file.ino, file.birthtimeNs].join(":")).digest("hex");
+}
 function sha(file: string): string { return crypto.createHash("sha256").update(fs.readFileSync(file)).digest("hex"); }
 function safeName(raw: string): string { return path.basename(raw).replace(/[^\w\u4e00-\u9fff.-]+/g, "_").replace(/^\.+/, "") || "file"; }
 export function sanitizeCaseId(raw: string): string { return raw.trim().replace(/[^\w\u4e00-\u9fff-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 48) || `project-${Date.now()}`; }
@@ -35,6 +39,44 @@ export class CaseService {
         return root;
     }
     assertMutable(caseId: string): string { const root = this.existing(caseId); assertMutableProject(root); return root; }
+    assertRecyclable(caseId: string, ifMatch: string | undefined): string {
+        const root = this.assertMutable(caseId);
+        const entry = path.join(realPath(this.config.workbenchRoot), caseId);
+        if (entry !== root || !fs.lstatSync(entry, { throwIfNoEntry: false })?.isDirectory()) {
+            throw new CaseServiceError(403, "请选择工作台中的原始项目目录");
+        }
+        if (!ifMatch) throw new CaseServiceError(428, "请在项目列表中重新确认删除。");
+        if (ifMatch !== JSON.stringify(projectInstance(root))) {
+            throw new CaseServiceError(412, "项目已变更，请刷新列表后重新确认删除。");
+        }
+        return root;
+    }
+
+    recycle(caseId: string, ifMatch: string | undefined, sessionFilename?: string): void {
+        const root = this.assertRecyclable(caseId, ifMatch);
+        let source = root;
+        if (sessionFilename !== undefined) {
+            if (sessionFilename !== path.basename(sessionFilename) || !sessionFilename.endsWith(".jsonl")) {
+                throw new CaseServiceError(400, "无效的对话文件");
+            }
+            source = path.join(root, "scratch", "sessions", sessionFilename);
+            if (projectPath(root, path.relative(root, source)) !== source || !fs.lstatSync(source, { throwIfNoEntry: false })?.isFile()) {
+                throw new CaseServiceError(403, "请选择当前项目中的对话文件");
+            }
+        }
+        const trash = path.join(realPath(this.config.workbenchRoot), "_trash");
+        const parent = sessionFilename === undefined ? path.join(trash, "projects") : path.join(trash, "conversations", caseId);
+        if (realPath(parent) !== parent) throw new CaseServiceError(403, "回收目录不可使用链接");
+        fs.mkdirSync(parent, { recursive: true });
+        const entry = fs.mkdtempSync(path.join(parent, "deleted-"));
+        try {
+            fs.renameSync(source, path.join(entry, path.basename(source)));
+        } catch (error) {
+            fs.rmdirSync(entry);
+            throw error;
+        }
+    }
+
     projectFile(caseId: string, relative: string): string { return projectPath(this.existing(caseId), relative); }
     private manifest(root: string): InputManifest { return readJson(projectPath(root, "manifests/input-files.json")) || { files: [], versions: [] }; }
     private async prepare(source: string, original?: string) {
@@ -162,7 +204,7 @@ export class CaseService {
         const cells: any[] = [];
         if (fs.existsSync(cellPath)) for (const line of fs.readFileSync(cellPath, "utf8").split(/\r?\n/)) { try { if (line.trim()) cells.push(JSON.parse(line)); } catch { /* Preserve readable history around a corrupt line. */ } }
         const capabilities = legacy ? [] : resolveCapabilities(discoverCapabilities(this.config.capabilityDir), meta.capability_ids).items.map(({ id, name, description }) => ({ id, name, description }));
-        const snapshot = { exists: true, caseId, goal: meta.goal || "", createdAt: meta.created_at || "", runtimeProfile: meta.runtime_profile || "legacy", readOnly: legacy, hasDataset: Boolean(dataset), datasetName: dataset?.name || null, hasDictionary: Boolean(dictionary), dictionaryName: dictionary?.name || null, rawFileCount: rawFiles.length, rawFiles: rawFiles.map(item => item.name), chartCount: charts.length, cellCount: cells.length, artifactCount: artifacts.length };
+        const snapshot = { exists: true, caseId, instanceId: legacy ? null : projectInstance(root), goal: meta.goal || "", createdAt: meta.created_at || "", runtimeProfile: meta.runtime_profile || "legacy", readOnly: legacy, hasDataset: Boolean(dataset), datasetName: dataset?.name || null, hasDictionary: Boolean(dictionary), dictionaryName: dictionary?.name || null, rawFileCount: rawFiles.length, rawFiles: rawFiles.map(item => item.name), chartCount: charts.length, cellCount: cells.length, artifactCount: artifacts.length };
         const report = artifacts.find(item => item.path.startsWith("reports/") && item.path.endsWith(".md"));
         const bundle = artifacts.find(item => item.path.startsWith("delivery/") && item.path.endsWith(".zip"));
         return { snapshot, dataFiles: { dataset, dictionary, rawFiles, scratchTables: listProjectFiles(root, ["scratch", "workspace"]).filter(item => TABLE_EXTENSIONS.has(path.extname(item.path))) }, charts, cells, artifacts, capabilities,

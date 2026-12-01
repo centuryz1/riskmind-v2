@@ -292,10 +292,10 @@
     const kpiHtml = isGlobal
       ? `<div class="asset-kpi-grid">
           <button type="button" class="asset-kpi-card ${astate.indFilter === "all" ? "is-active" : ""}" data-ind-flt="all">
-            <span>企业指标底库</span><b>${Number(d.global_total || 0).toLocaleString()}</b>
+            <span>标准指标库</span><b>${Number(d.global_total || 0).toLocaleString()}</b>
           </button>
           <button type="button" class="asset-kpi-card ${astate.indFilter === "tested" ? "is-active" : ""}" data-ind-flt="tested">
-            <span>已体检</span><b>${Number(d.tested_count || 0).toLocaleString()}</b>
+            <span>已分析</span><b>${Number(d.tested_count || 0).toLocaleString()}</b>
           </button>
           <button type="button" class="asset-kpi-card ${astate.indFilter === "selected" ? "is-active" : ""}" data-ind-flt="selected">
             <span>曾入模</span><b>${Number(d.selected_count || 0).toLocaleString()}</b>
@@ -321,7 +321,7 @@
 
     const projectPickerHtml = !isGlobal
       ? `<select id="indCaseSelect" class="asset-select">
-          <option value="">全部 v2 项目</option>
+          <option value="">全部项目</option>
           ${(d.projects || [])
             .map(
               (p) =>
@@ -334,14 +334,14 @@
     const tableRows =
       items.length === 0
         ? `<tr><td colspan="8" class="asset-empty-cell">${
-            isGlobal ? "没有符合筛选条件的指标，试试放宽关键词或切换业务域。" : "当前 v2 项目尚未运行数据体检（data audit），运行后字段与 IV 会自动汇总到这里。"
+            isGlobal ? "没有符合筛选条件的指标，试试放宽关键词或切换业务域。" : "当前项目还没做过字段分析，运行后各字段的 IV 和缺失率会汇总到这里。"
           }</td></tr>`
         : items
             .map((it) => {
               const badge = it.selected
                 ? `<span class="tag tag-formal">已入模</span>`
                 : it.tested
-                  ? `<span class="tag tag-explore">已体检</span>`
+                  ? `<span class="tag tag-explore">已分析</span>`
                   : `<span class="tag tag-mute">主数据</span>`;
               const psiCls = typeof it.psi === "number" && it.psi >= 0.25 ? "is-warn-txt" : "";
               return `<tr class="asset-row-click" data-field="${esc(it.field_name)}" data-case="${esc(it.case_id || "")}">
@@ -369,7 +369,7 @@
 
     renderWorkspace(`
       <div class="asset-inner">
-        ${pageHead("指标池", `<div class="seg-tabs asset-seg"><button type="button" class="stab ${isGlobal ? "active" : ""}" data-ind-scope="global">企业底库</button><button type="button" class="stab ${!isGlobal ? "active" : ""}" data-ind-scope="project">项目指标</button></div>`)}
+        ${pageHead("指标池", `<div class="seg-tabs asset-seg"><button type="button" class="stab ${isGlobal ? "active" : ""}" data-ind-scope="global">标准库</button><button type="button" class="stab ${!isGlobal ? "active" : ""}" data-ind-scope="project">项目指标</button></div>`)}
 
         ${kpiHtml}
         ${domainBarHtml}
@@ -379,7 +379,7 @@
           ${projectPickerHtml}
           <select id="indFilterSelect" class="asset-select">
             <option value="all" ${astate.indFilter === "all" ? "selected" : ""}>全部状态</option>
-            <option value="tested" ${astate.indFilter === "tested" ? "selected" : ""}>${isGlobal ? "已体检指标" : "已测 IV"}</option>
+            <option value="tested" ${astate.indFilter === "tested" ? "selected" : ""}>${isGlobal ? "已分析指标" : "已测 IV"}</option>
             <option value="selected" ${astate.indFilter === "selected" ? "selected" : ""}>已入模</option>
             ${
               isGlobal
@@ -538,7 +538,7 @@
         ${
           snap
             ? `<div class="detail-block">
-                <h4>最近体检快照 (${esc(snap.run_id)})</h4>
+                <h4>最近分析结果 (${esc(snap.run_id)})</h4>
                 <div class="asset-kpi-grid is-compact">
                   <div class="asset-kpi-card"><span>IV</span><b>${fmtNum(snap.iv, 4)}</b></div>
                   <div class="asset-kpi-card"><span>AUC / KS</span><b>${fmtNum(snap.auc, 3)} / ${fmtNum(snap.ks, 3)}</b></div>
@@ -872,7 +872,7 @@
             <tbody>
               ${
                 projs.length === 0
-                  ? `<tr><td colspan="7" class="asset-empty-cell">还没有 v2 项目，可从左侧「新建项目」或切换到「标准可复用样本」一键发起。</td></tr>`
+                  ? `<tr><td colspan="7" class="asset-empty-cell">还没有项目，可在左侧「新建项目」，或从「标准样本」直接创建。</td></tr>`
                   : projs
                       .map(
                         (p) => `<tr>
@@ -1382,7 +1382,7 @@
         ${
           members.length > 0
             ? `<div class="detail-block">
-                <h4>包含的原子经验记录 (${members.length} 条)</h4>
+                <h4>包含的经验明细 (${members.length} 条)</h4>
                 <div class="file-item-list">${members
                   .map(
                     (m) => `<div class="file-item-row">
@@ -1434,10 +1434,10 @@
           <div class="detail-kv"><span>更新时间</span><b>${esc(String(rec.updated_at || "").slice(0, 19))}</b></div>
         </div>
         ${rec.summary ? `<div class="detail-block"><h4>结论摘要</h4><p>${esc(rec.summary)}</p></div>` : ""}
-        <div class="detail-block"><h4>结构化内容</h4><pre class="detail-code">${esc(JSON.stringify(payload, null, 2))}</pre></div>
+        <div class="detail-block"><h4>详细内容</h4><pre class="detail-code">${esc(JSON.stringify(payload, null, 2))}</pre></div>
         ${
           rels.length > 0
-            ? `<div class="detail-block"><h4>关联知识图谱 (${rels.length})</h4><div class="asset-chip-bar">${rels
+            ? `<div class="detail-block"><h4>关联经验 (${rels.length})</h4><div class="asset-chip-bar">${rels
                 .slice(0, 16)
                 .map((r) => {
                   const target = r.record_id || (r.to_id === rec.record_id ? r.from_id : r.to_id);

@@ -460,8 +460,10 @@ def evaluate_oot(case_root: str | Path, revision: str, oot_path: str | Path, spe
             if period:
                 window = " 至 ".join(period[k].removesuffix("T00:00:00+00:00") for k in ("min", "max"))
         report = {**ev, "oot_path": oot_file.relative_to(root).as_posix(), "window": window, "psi": psi, "score_bands": bands}
-        write_atomic(model_dir / "oot-report.json", report)
-        version["oot_evaluation"] = report
+        portable_report = {**report, **{field: within(root, report[field]).relative_to(root).as_posix()
+                                       for field in ("receipt_path", "prediction_path")}}
+        write_atomic(model_dir / "oot-report.json", portable_report)
+        version["oot_evaluation"] = portable_report
         write_atomic(path, state)
         return report
 

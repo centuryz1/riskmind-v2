@@ -3,6 +3,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import type { ImageContent } from "@earendil-works/pi-ai";
 import { resizeImage } from "@earendil-works/pi-coding-agent";
+import { MODEL_TOTAL_IMAGE_BUDGET } from "../extensions/agent-workspace/context-budget.ts";
 import { assertWorkspaceReadAllowed } from "../extensions/agent-workspace/guardrails.ts";
 import { assertMutableProject, projectPath } from "./project-storage.ts";
 import { CaseService, CaseServiceError, type FileInputSpec } from "./case-service.ts";
@@ -208,7 +209,7 @@ export class ChatAttachmentService {
 		return filename;
 	}
 
-	preparePrompt(caseId: string, message: string, attachmentIds: unknown): { prompt: string; text: string; attachments: ChatAttachment[]; images: ImageContent[] } {
+	async preparePrompt(caseId: string, message: string, attachmentIds: unknown): Promise<{ prompt: string; text: string; attachments: ChatAttachment[]; images: ImageContent[] }> {
 		if (attachmentIds !== undefined && (!Array.isArray(attachmentIds) || attachmentIds.some((id) => typeof id !== "string"))) throw new CaseServiceError(400, "附件参数无效");
 		const ids = [...new Set((attachmentIds || []) as string[])];
 		if (ids.length > CHAT_ATTACHMENT_LIMITS.maxFiles) throw new CaseServiceError(400, "每条消息最多携带 10 个附件");
@@ -217,13 +218,21 @@ export class ChatAttachmentService {
 		assertMutableProject(root);
 		const text = message.trim() || (attachments.every((attachment) => attachment.kind === "image") ? "请分析这些图片。" : attachments.every((attachment) => attachment.kind === "data") ? "请读取并分析这些数据文件。" : "请结合图片和数据文件进行分析。");
 		if (!message.trim() && !attachments.length) throw new CaseServiceError(400, "消息不能为空");
+		const imageCount = attachments.filter((attachment) => attachment.kind === "image").length;
+		const perImageMaxBytes = Math.max(64 * 1024, Math.floor(MODEL_TOTAL_IMAGE_BUDGET / Math.max(1, imageCount)));
 		const images: ImageContent[] = [];
 		for (const attachment of attachments) {
 			const filename = this.filePath(caseId, attachment);
 			if (attachment.kind === "image") {
 				const bytes = fs.readFileSync(filename);
 				if (bytes.length > CHAT_ATTACHMENT_LIMITS.maxImageBytes || !imageMatches(bytes.subarray(0, 12), attachment.mimeType)) throw new CaseServiceError(400, `图片已变化或不可读取：${attachment.name}`);
-				images.push({ type: "image", mimeType: attachment.mimeType, data: bytes.toString("base64") });
+				const resized = await resizeImage(bytes, attachment.mimeType, {
+					maxWidth: 1600,
+					maxHeight: 1600,
+					maxBytes: perImageMaxBytes,
+				});
+				if (!resized) throw new CaseServiceError(400, `图片已损坏或无法压缩：${attachment.name}`);
+				images.push({ type: "image", mimeType: resized.mimeType, data: resized.data });
 			} else if (!assertWorkspaceReadAllowed({ caseRoot: root, resourceRoots: [] }, filename).allowed) throw new CaseServiceError(409, "当前项目的附件路径不可读取");
 		}
 		let prompt = text;
@@ -236,7 +245,7 @@ export class ChatAttachmentService {
 		return { prompt, text, attachments, images };
 	}
 
-	rememberPrompt(caseId: string, prepared: ReturnType<ChatAttachmentService["preparePrompt"]>): void {
+	rememberPrompt(caseId: string, prepared: Awaited<ReturnType<ChatAttachmentService["preparePrompt"]>>): void {
 		if (!prepared.attachments.length) return;
 		const index = this.readIndex(caseId);
 		index.prompts[promptKey(prepared.prompt)] = { prompt: prepared.prompt, text: prepared.text, attachmentIds: prepared.attachments.map((attachment) => attachment.id) };

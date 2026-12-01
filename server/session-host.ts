@@ -18,6 +18,7 @@ import { assertMutableProject, isLegacyProject, GENERIC_RUNTIME_PROFILE, readPro
 import { discoverCapabilities, loadCapabilityExtensions, resolveCapabilities } from "./capabilities.ts";
 import { realPath, isWithin } from "../extensions/agent-workspace/guardrails.ts";
 import { createAgentInteractionsExtension } from "../extensions/agent-interactions/index.ts";
+import { createResearchWorkbenchExtension } from "../extensions/research-workbench/index.ts";
 import { createPiPluginsExtension } from "../extensions/pi-plugins/index.ts";
 import { createVKnowExtension } from "../extensions/vknow/index.ts";
 import { saveExperienceDraft } from "../extensions/vknow/experience-cards.ts";
@@ -36,6 +37,7 @@ const RISKMIND_V2_SYSTEM_PROMPT = `你是 RiskMind v2，一个通用代码与分
 使用项目工具读取输入，代码和结果保存到 workspace/，临时文件保存到 scratch/。如实区分已执行结果、推测、合成示例与真实业务结论。
 核对文件时，用具体文件与章节支撑关键结论。字段可用时点只用于判断能否在当时使用，字段与结果的关系要有实测证据。涉及数值推导、规则适用或完成状态时，先核对必要前提，缺少证据就写明条件或待确认事项。用户要求一页中文说明且未指定字数时，以约 500 到 700 字为目标，从短清单或对照表中选一种，最多列五条，不重复汇总。交付前核对出处与篇幅。
 跨多轮分析或长任务时，可将已核实的业务口径、数据排雷结论与未决事项记录到 workspace/project-memory.md，便于压缩和重启后延续。
+开展多轮建模迭代、诊断归因、消融对比或边界反证时，使用 research_state_read、research_record_experiment、research_update_state 与 propose_experiments 维护外部化研究总账、动态红线与证据绑定认知，严格控制单变量变更并接受自动 Critic 审计。
 先用上下文和工具解决技术细节。只有缺失信息影响结果且无法自行核实时才调用 ask_user；收到 WAITING_USER 后停止执行，等待用户真实回答。
 尊重暂停、取消和会话归属；恢复时读取适用的 Skill、已保存的决定和任务产物，核对进度后继续原任务，不代用户回答。用清晰简洁的中文交流。`;
 
@@ -66,6 +68,7 @@ export class SessionHost {
 	private readonly getPreferences?: () => UserPreferences;
 	private readonly sessions = new Map<string, ManagedCaseSession>();
 	private readonly sessionLoads = new Map<string, Promise<ManagedCaseSession>>();
+	private readonly sessionRestarts = new Map<string, string | null>();
 	private disposal: Promise<void> | null = null;
 	private modelRuntimePromise: Promise<ModelRuntime> | null = null;
 	private readonly attachmentService: ChatAttachmentService;
@@ -199,6 +202,14 @@ export class SessionHost {
 		const compatible = available.find((model) => this.modelUsesConfiguredAuthEndpoint(model));
 		if (!compatible && available.length) throw new CaseServiceError(400, "尚未配置匹配的模型接口，请检查接口和凭据后再试。");
 		return compatible;
+	}
+
+	broadcastResearchUpdate(caseId: string): void {
+		this.broadcast(caseId, "research_updated", { caseId });
+	}
+
+	broadcastCaseUpdate(caseId: string): void {
+		this.broadcast(caseId, "case_updated", { caseId });
 	}
 
 	private broadcast(caseId: string, eventName: string, data: unknown): void {
@@ -445,6 +456,15 @@ export class SessionHost {
 					extensionFactories: [
 						{ name: "agent-workspace", factory: extFactory },
 						{ name: "agent-interactions", factory: createAgentInteractionsExtension(interactions, (sessionId) => this.broadcast(caseId, "interaction_updated", interactions.view(sessionId))) },
+						{
+							name: "research-workbench",
+							factory: createResearchWorkbenchExtension({
+								caseRoot,
+								caseId,
+								onResearchUpdate: (cid) => this.broadcast(cid, "research_updated", { caseId: cid }),
+								onCaseUpdate: (cid) => this.broadcast(cid, "case_updated", { caseId: cid }),
+							}),
+						},
 						{ name: "pi-plugins", factory: createPiPluginsExtension(caseRoot, resourceRoots) },
 						...(this.config.vknow ? [{ name: "vknow", factory: createVKnowExtension(this.config.vknow) }] : []),
 						...(this.getModelAssets && hasModelAssetsConfig(this.config.repoRoot)
@@ -479,10 +499,11 @@ export class SessionHost {
 		// Resume latest session in this case if one exists, otherwise create a fresh persistent session
 		const existingFiles = this.listSessionFiles(caseId).filter(file => file.compatible).map(file => file.path);
 
-		const sessionManager =
-			existingFiles.length > 0
-				? SessionManager.open(existingFiles[0], sessionDir)
-				: SessionManager.create(caseRoot, sessionDir);
+		const previousSession = this.sessionRestarts.get(caseId);
+		const selectedFile = previousSession && existingFiles.includes(previousSession) ? previousSession : existingFiles[0];
+		const sessionManager = selectedFile
+			? SessionManager.open(selectedFile, sessionDir, caseRoot)
+			: SessionManager.create(caseRoot, sessionDir);
 
 		if (!existingFiles.length) sessionManager.appendCustomEntry("generic_agent_runtime", { runtime_profile: GENERIC_RUNTIME_PROFILE, capability_ids: meta.capability_ids, resource_roots: [...pinned.resourceRoots, ...extraRoots] });
 		const runtime = await createAgentSessionRuntime(createRuntime, {
@@ -519,6 +540,7 @@ export class SessionHost {
 		runtime.setRebindSession(rebind);
 		await rebind(runtime.session);
 		this.sessions.set(caseId, managed);
+		this.sessionRestarts.delete(caseId);
 		return managed;
 	}
 
@@ -575,7 +597,7 @@ export class SessionHost {
 		opts?: { streamingBehavior?: "steer" | "followUp"; provider?: string; modelId?: string; thinkingLevel?: ThinkingLevelPref; attachmentIds?: unknown },
 		binding?: { session: AgentSession; valid: () => boolean },
 	): Promise<{ accepted: boolean; streaming: boolean }> {
-		const prepared = this.attachmentService.preparePrompt(caseId, message, opts?.attachmentIds);
+		const prepared = await this.attachmentService.preparePrompt(caseId, message, opts?.attachmentIds);
 		const managed = await this.ensureSession(caseId);
 		const session = binding?.session ?? managed.runtime.session;
 		const valid = binding?.valid ?? (() => managed.runtime.session === session);
@@ -760,7 +782,7 @@ export class SessionHost {
 		const root = this.caseService.caseRoot(caseId);
 		const files = this.listSessionFiles(caseId);
 		if (sessionPath !== undefined) return this.readHistoryConversation(caseId, files, this.selectHistoryFile(files, sessionPath).path);
-		if (isLegacyProject(root) || (!this.sessions.has(caseId) && files.length && !files.some(file => file.compatible))) {
+		if (isLegacyProject(root) || (!this.sessions.has(caseId) && !this.sessionRestarts.has(caseId) && files.length && !files.some(file => file.compatible))) {
 			return this.readHistoryConversation(caseId, files, files[0]?.path);
 		}
 		const managed = await this.ensureSession(caseId);
@@ -928,9 +950,74 @@ export class SessionHost {
 		const selected = this.selectHistoryFile(this.listSessionFiles(caseId), sessionPath);
 		if (!selected.compatible) throw new CaseServiceError(409, "INCOMPATIBLE_SESSION: 此历史会话不能在当前配置下执行");
 		const managed = await this.ensureSession(caseId);
-		const result = await managed.runtime.switchSession(selected.path);
+		const result = await managed.runtime.switchSession(selected.path, { cwdOverride: this.caseService.caseRoot(caseId) });
 		this.broadcast(caseId, "case_updated", { caseId });
 		return result;
+	}
+
+	async deleteCase(caseId: string, ifMatch: string | undefined): Promise<void> {
+		const root = this.caseService.assertRecyclable(caseId, ifMatch);
+		const sessions = [...this.sessions.values()].filter(session => session.caseRoot === root);
+		sessions.forEach(session => this.assertSessionCanBeDeleted(session));
+		await this.recycle(caseId, ifMatch, sessions, { projectRoot: root });
+	}
+
+	async deleteConversation(caseId: string, sessionPath: string, ifMatch: string | undefined): Promise<{ wasActive: boolean }> {
+		const root = this.caseService.assertRecyclable(caseId, ifMatch);
+		const selected = this.selectHistoryFile(this.listSessionFiles(caseId), sessionPath);
+		if (!selected.compatible) throw new CaseServiceError(409, "此历史对话为只读");
+		const sessions = [...this.sessions.values()].filter(managed => {
+			const file = managed.runtime.session.sessionFile;
+			return managed.caseRoot === root && file && path.resolve(file) === selected.path;
+		});
+		sessions.forEach(session => this.assertSessionCanBeDeleted(session));
+		await this.recycle(caseId, ifMatch, sessions, { session: selected });
+		return { wasActive: sessions.length > 0 };
+	}
+
+	private assertSessionCanBeDeleted(managed: ManagedCaseSession): void {
+		const session = managed.runtime.session;
+		const status = managed.interactions.view(session.sessionId).status;
+		if (session.isStreaming || session.isCompacting || managed.stopping || managed.promptPreflights.size || managed.continuations.size
+			|| ["running", "pausing", "cancelling"].includes(status)) {
+			throw new CaseServiceError(409, "请先停止正在运行的任务，再删除。");
+		}
+	}
+
+	private async recycle(
+		caseId: string,
+		ifMatch: string | undefined,
+		sessions: ManagedCaseSession[],
+		target: { projectRoot: string } | { session: { filename: string; path: string } },
+	): Promise<void> {
+		for (const managed of sessions) this.sessionRestarts.set(managed.caseId, managed.runtime.session.sessionFile ?? null);
+		try {
+			const closures = await Promise.allSettled(sessions.map(managed => managed.runtime.dispose()));
+			for (const closure of closures) if (closure.status === "rejected") throw closure.reason;
+			if ("projectRoot" in target) {
+				await this.kernelManager.disposeCase(target.projectRoot);
+				this.caseService.recycle(caseId, ifMatch);
+				this.sessionRestarts.delete(caseId);
+				for (const managed of sessions) {
+					this.sessionRestarts.delete(managed.caseId);
+					this.broadcast(managed.caseId, "project_deleted", { caseId });
+				}
+			} else {
+				this.caseService.recycle(caseId, ifMatch, target.session.filename);
+				for (const managed of sessions) this.sessionRestarts.set(managed.caseId, null);
+				const root = this.caseService.caseRoot(caseId);
+				for (const managed of this.sessions.values()) {
+					if (managed.caseRoot === root) this.broadcast(managed.caseId, "conversation_deleted", { sessionPath: target.session.path, wasActive: sessions.includes(managed) });
+				}
+			}
+		} finally {
+			for (const managed of sessions) {
+				managed.unsubscribe();
+				this.sessions.delete(managed.caseId);
+				for (const client of managed.clients) client.end();
+				managed.clients.clear();
+			}
+		}
 	}
 
 	async notifyDataChanged(caseId: string, invalidateKernelCache = true): Promise<void> {

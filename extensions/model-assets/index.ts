@@ -26,15 +26,16 @@ export function hasModelAssetsConfig(repoRoot: string): boolean {
 
 export function createModelAssets(config: AppConfig, projects: CaseService): ModelAssetsReader {
   const configFile = path.join(config.repoRoot, "config/model-assets.local.json");
-  if (!fs.existsSync(configFile)) throw new ProjectStorageError(503, "尚未配置模型资产来源");
+  let sourceError = "";
+  if (!fs.existsSync(configFile)) sourceError = "尚未配置模型资产来源";
   let local: { sourceRoot?: string; pythonExe?: string };
-  try { local = JSON.parse(fs.readFileSync(configFile, "utf8")); }
-  catch { throw new ProjectStorageError(503, "模型资产来源配置无法读取"); }
-  if (!local.sourceRoot || !local.pythonExe) throw new ProjectStorageError(503, "模型资产来源缺少目录或 Python 配置");
-  const sourceRoot = path.resolve(config.repoRoot, local.sourceRoot);
-  if (!fs.existsSync(sourceRoot) || !fs.statSync(sourceRoot).isDirectory()) throw new ProjectStorageError(503, "模型资产来源目录不存在");
+  try { local = sourceError ? {} : JSON.parse(fs.readFileSync(configFile, "utf8")); }
+  catch { local = {}; sourceError = "模型资产来源配置无法读取"; }
+  if (!sourceError && (!local.sourceRoot || !local.pythonExe)) sourceError = "模型资产来源缺少目录或 Python 配置";
+  const sourceRoot = local.sourceRoot ? path.resolve(config.repoRoot, local.sourceRoot) : undefined;
+  if (!sourceError && (!sourceRoot || !fs.existsSync(sourceRoot) || !fs.statSync(sourceRoot).isDirectory())) sourceError = "模型资产来源目录不存在";
   const reader = new ModelAssetProjects(projects);
-  const service = new AssetsService({ v1Root: sourceRoot, pythonExe: local.pythonExe,
+  const service = new AssetsService({ v1Root: sourceError ? undefined : sourceRoot, pythonExe: local.pythonExe || config.pythonExe,
     assetsBridgeScriptPath: fileURLToPath(new URL("../../python_worker/assets_bridge.py", import.meta.url)),
     presets: discoverPresets() }, reader);
   return {
@@ -43,6 +44,8 @@ export function createModelAssets(config: AppConfig, projects: CaseService): Mod
       const q = url.searchParams;
       const str = (key: string) => q.get(key) || "";
       const params = Object.fromEntries(q.entries());
+      if (sourceError && route !== "results" && !(route === "projects/detail" && str("caseId")))
+        throw new ProjectStorageError(503, sourceError);
       switch (route) {
         case "summary": return service.getSummary();
         case "projects": return service.getProjects();

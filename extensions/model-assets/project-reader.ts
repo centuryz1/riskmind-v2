@@ -3,6 +3,7 @@ import * as path from "node:path";
 import type { CaseService } from "../../server/case-service.ts";
 import { projectPath, readJson } from "../../server/project-storage.ts";
 import type { ModelAssetProjectReader } from "../riskmind-modeling/assets-service.ts";
+import { currentModelSummary, readCurrentModelAssets } from "./current-results.ts";
 
 /** Read existing aggregate model records without constructing the old runtime. */
 export class ModelAssetProjects implements ModelAssetProjectReader {
@@ -25,6 +26,7 @@ export class ModelAssetProjects implements ModelAssetProjectReader {
     const split = read("manifests/split-manifest.json");
     const validation = read("validation/report.json");
     const selectedModelId = metadata?.selected_model_id ?? validation?.model?.model_id ?? null;
+    const currentModels = readCurrentModelAssets(root, current.artifacts);
     const experiments: any[] = [];
     const experimentsRoot = projectPath(root, "experiments");
     if (fs.existsSync(experimentsRoot)) {
@@ -49,6 +51,7 @@ export class ModelAssetProjects implements ModelAssetProjectReader {
     }
     const exploratory = read("scratch/exploratory_experiments.json");
     if (Array.isArray(exploratory)) experiments.push(...exploratory.map((item) => ({ ...item, kind: "EXPLORATORY", frozen: false, selected: false })));
+    experiments.push(...currentModels.models.map(currentModelSummary));
     const snapshot = { ...current.snapshot, phase: metadata?.phase ?? "",
       selectedModelId, validated: Boolean(validation), splitLocked: Boolean(split),
       formalExpCount: experiments.filter((item) => item.kind === "FORMAL").length,
@@ -65,7 +68,12 @@ export class ModelAssetProjects implements ModelAssetProjectReader {
       planSummary: plan ? { algorithm: plan.model_spec?.algorithm, features: plan.features ?? [], featureCount: plan.features?.length ?? 0 } : null,
       splitSummary: split ? { rows: split.rows, badRate: split.label?.positive_rate } : null,
       features: featureItems.map((feature: any) => ({ ...feature, feature_id: feature.feature_id || feature.name || feature.feature || feature.column })),
-      records: [], frozen_models: [], scoringFiles: current.artifacts.filter((file) => file.path.startsWith("scoring/") && file.name.endsWith(".csv")),
+      currentModels: currentModels.models, research: currentModels.research, resultWarnings: currentModels.warnings,
+      records: [], frozen_models: currentModels.models.filter((model) => model.frozen).map((model) => ({
+        algorithm: model.algorithm, model_sha: model.model_sha256,
+        experiment: { experiment_id: model.model_id, algorithm: model.algorithm, selected_features: model.selected_features,
+          params: model.params }, features: model.feature_details,
+      })), scoringFiles: current.artifacts.filter((file) => file.path.startsWith("scoring/") && file.name.endsWith(".csv")),
     };
   }
 }

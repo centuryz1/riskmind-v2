@@ -99,3 +99,24 @@ test("python_exec explains helper imports and recovers through same-kernel scrip
 	assert.equal(fs.readFileSync(path.join(root, "workspace/prepared.txt"), "utf8"), "prepared");
 });
 
+test("python_exec retains all original charts and bounds their previews in the model request", async () => {
+	const caseId = await fixture.createCase((_body, step) => step < 2 ? {
+		tools: [{ name: "python_exec", args: { code: [
+			"rng = np.random.default_rng(23)",
+			"for i in range(3):",
+			"    fig, ax = plt.subplots(figsize=(6, 6))",
+			"    ax.imshow(rng.random((220, 220, 3)))",
+			"    save_chart(f'preview_{i}', f'图表 {i}', fig=fig, dpi=120)",
+		].join("\n") } }],
+	} : { text: "图表已保存。" });
+	await runAndSettle(fixture, caseId, () => fixture.json(caseId, "chat", {
+		message: "生成图表", provider: "interaction-fixture", modelId: "interaction-vision",
+	}));
+	const charts = path.join(fixture.app.caseService.caseRoot(caseId), "scratch/charts");
+	assert.equal(fs.readdirSync(charts).filter((name) => name.endsWith(".png")).length, 6);
+	const payload = JSON.stringify(fixture.requests.filter((r) => r.caseId === caseId).at(-1)?.body.messages);
+	const previews = Array.from(payload.matchAll(/data:image\/\w+;base64,([A-Za-z0-9+/=]+)/g), (m) => m[1].length);
+	assert.ok(previews.length > 0);
+	assert.ok(previews.reduce((a, b) => a + b, 0) <= 192 * 1024, String(previews));
+});
+

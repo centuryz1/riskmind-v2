@@ -1,0 +1,28 @@
+# Verified demo environment: CPython 3.12.4 on Windows, also installable on 3.11.
+# Includes the transitive Python dependencies needed by the bundled demos.
+colorama==0.4.6
+contourpy==1.3.3
+cycler==0.12.1
+et-xmlfile==1.1.0
+fonttools==4.62.1
+iniconfig==1.1.1
+joblib==1.5.3
+kiwisolver==1.5.0
+matplotlib==3.10.8
+numpy==1.26.4
+openpyxl==3.1.2
+packaging==26.1
+pandas==2.1.4
+pillow==12.2.0
+pluggy==1.0.0
+pyarrow==14.0.2
+pyparsing==3.3.2
+pytest==7.4.4
+python-dateutil==2.9.0.post0
+pytz==2026.1.post1
+scikit-learn==1.8.0
+scipy==1.11.4
+six==1.17.0
+threadpoolctl==3.6.0
+tzdata==2026.1
+xgboost==3.1.1

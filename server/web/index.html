@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>RiskMind · 代码与分析助手</title>
+  <title>RiskMind · 风控建模助手</title>
   <script>(function(){try{var t=localStorage.getItem("riskmind.theme")||"light";if(t==="system")t=window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";if(t==="dark")document.documentElement.dataset.theme="dark";}catch(e){}})();</script>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231f6b54'/%3E%3Ctext x='16' y='22' font-family='Arial' font-size='16' font-weight='bold' fill='white' text-anchor='middle'%3ER%3C/text%3E%3C/svg%3E" />
+  <link rel="icon" type="image/svg+xml" href="/assets/riskmind-favicon.svg" />
   <link rel="stylesheet" href="/styles.css" />
   <link rel="stylesheet" href="/asset-results.css" />
   <link rel="stylesheet" href="/model-assets-shell.css" />
@@ -77,13 +77,6 @@
       <symbol id="ic-know" viewBox="0 0 24 24">
         <path d="M4 5.6A1.6 1.6 0 0 1 5.6 4h4.2A2.2 2.2 0 0 1 12 6.2 2.2 2.2 0 0 1 14.2 4h4.2A1.6 1.6 0 0 1 20 5.6v11.8A1.6 1.6 0 0 1 18.4 19h-4.6A1.8 1.8 0 0 0 12 20.4 1.8 1.8 0 0 0 10.2 19H5.6A1.6 1.6 0 0 1 4 17.4z" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round"/>
         <path d="M12 6.2v14.2" fill="none" stroke="currentColor" stroke-width="1.65"/>
-      </symbol>
-      <symbol id="ic-brand" viewBox="0 0 24 24">
-        <rect x="4" y="10" width="2.4" height="6" rx="1.2" fill="currentColor" opacity="0.45"/>
-        <rect x="8" y="7" width="2.4" height="11" rx="1.2" fill="currentColor" opacity="0.72"/>
-        <rect x="12" y="4" width="2.6" height="15" rx="1.3" fill="currentColor"/>
-        <rect x="16.2" y="7" width="2.4" height="11" rx="1.2" fill="currentColor" opacity="0.72"/>
-        <rect x="20" y="10" width="2.2" height="6" rx="1.1" fill="currentColor" opacity="0.45"/>
       </symbol>
       <symbol id="ic-chevron" viewBox="0 0 24 24">
         <polyline points="6 9 12 15 18 9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
@@ -207,9 +200,10 @@
     <aside class="sidebar" id="sidebar" aria-label="项目导航">
       <div class="sidebar-head">
         <div class="brand">
+          <img class="brand-logo" src="/assets/riskmind-logo.svg" width="26" height="26" alt="" />
           <div class="brand-copy">
             <b>RiskMind</b>
-            <small>代码与分析助手</small>
+            <small>风控建模助手</small>
           </div>
         </div>
         <button id="newCaseBtn" class="compose-btn" type="button">
@@ -297,9 +291,9 @@
               <svg width="14" height="14" viewBox="0 0 24 24"><use href="#ic-download"/></svg>
               <span>导出代码</span>
             </button>
-            <button id="drawerToggleBtn" class="ghost-btn" type="button" title="展开或收起右侧成果画布">
+            <button id="drawerToggleBtn" class="ghost-btn" type="button" title="展开或收起右侧结果面板">
               <svg width="15" height="15" viewBox="0 0 24 24"><use href="#ic-panel"/></svg>
-              <span>成果画布</span>
+              <span>结果面板</span>
               <span id="artifactTotalBadge" class="count-dot" hidden>0</span>
             </button>
           </div>
@@ -325,6 +319,10 @@
                 <span>回到底部</span>
               </button>
               <div class="ask-dock" id="askDock" hidden></div>
+              <div class="proposal-dock" id="proposalDock" hidden></div>
+              <div id="composerStatusBar" class="composer-status-bar" hidden>
+                <span id="streamStatus" class="stream-status" hidden></span>
+              </div>
               <div class="composer-box">
                 <div id="chatAttachmentDrafts" class="attachment-drafts" aria-label="待发送附件" hidden></div>
                 <input id="chatAttachmentInput" type="file" multiple accept=".png,.jpg,.jpeg,.webp,.gif,.csv,.tsv,.txt,.xlsx,.xlsm,.xls,.parquet,.json,.csv.gz,.tsv.gz,.pdf,.docx,.pptx" hidden />
@@ -370,7 +368,6 @@
                       </button>
                       <div id="thinkingPickerMenu" class="picker-menu picker-menu-sm" role="listbox" aria-label="思考深度" hidden></div>
                     </div>
-                    <span id="streamStatus" class="stream-status" hidden></span>
                   </div>
                   <div class="composer-bar-right">
                     <span class="enter-hint">Enter 发送 · Shift+Enter 换行</span>
@@ -392,18 +389,20 @@
 
         <!-- Slide-over Right Artifact Canvas (Closed by default until opened or artifacts arrive) -->
         <aside class="artifact-drawer" id="artifactDrawer" hidden>
-          <div id="drawerResizer" class="drawer-resizer" role="separator" aria-orientation="vertical" aria-label="调整成果画布宽度"></div>
+          <div id="drawerResizer" class="drawer-resizer" role="separator" aria-orientation="vertical" aria-label="调整结果面板宽度"></div>
           <div class="drawer-head">
             <div class="drawer-tabs" role="tablist">
+              <button class="dtab" data-tab="research" type="button">实验台 <span id="tabCountResearch" class="dtab-n">0</span></button>
               <button class="dtab active" data-tab="charts" type="button">图表 <span id="tabCountCharts" class="dtab-n">0</span></button>
               <button class="dtab" data-tab="experiments" type="button">文件 <span id="tabCountExps" class="dtab-n">0</span></button>
               <button class="dtab" data-tab="code" type="button">运行记录 <span id="tabCountCells" class="dtab-n">0</span></button>
               <button class="dtab" data-tab="delivery" type="button">成果</button>
             </div>
-            <button id="drawerCloseBtn" class="icon-btn" type="button" title="收起画布" aria-label="收起画布"><svg width="15" height="15" viewBox="0 0 24 24"><use href="#ic-close"/></svg></button>
+            <button id="drawerCloseBtn" class="icon-btn" type="button" title="收起面板" aria-label="收起面板"><svg width="15" height="15" viewBox="0 0 24 24"><use href="#ic-close"/></svg></button>
           </div>
 
           <div class="drawer-body">
+            <div id="tab-research" class="dpanel"></div>
             <div id="tab-charts" class="dpanel active"></div>
             <div id="tab-experiments" class="dpanel"></div>
             <div id="tab-code" class="dpanel"></div>
@@ -447,7 +446,7 @@
           <label class="field"><span>其他文件（可多选）</span><input type="file" id="rawFilesInput" multiple /></label>
         </div>
         <label class="field"><span>项目名称（可选）</span><input type="text" id="caseIdInput" placeholder="例如：客户数据分析" /></label>
-        <label class="field"><span>项目目标（可选）</span><textarea id="goalInput" rows="2" placeholder="描述想完成的代码任务或分析问题…"></textarea></label>
+        <label class="field"><span>项目目标（可选）</span><textarea id="goalInput" rows="2" placeholder="说明本次分析或建模目标…"></textarea></label>
         <div id="createCaseError" class="error-banner" hidden></div>
         <div class="modal-foot"><button type="button" id="cancelModalBtn" class="ghost-btn">取消</button><button type="submit" id="submitCaseBtn" class="pri-btn">创建项目</button></div>
       </form>
@@ -468,7 +467,7 @@
             <label class="field"><span>数据字典（可选）</span><input type="file" id="attachDatasetDictInput" accept=".csv,.tsv,.xlsx,.xlsm,.xls,.parquet,.json" /></label>
             <div class="inline-actions"><button type="button" id="uploadDatasetBtn" class="pri-btn sm">上传表格</button></div>
           </div>
-          <div id="scratchLockSection" class="set-section"><div class="set-sec-title">从项目中选择表格</div><div id="scratchTablesList"></div></div>
+          <div id="scratchLockSection" class="set-section" hidden><div class="set-sec-title">从项目中选择表格</div><div id="scratchTablesList"></div></div>
         </div>
         <div id="dtab-dictionary" class="mpanel data-panel"><div id="currentDictInfo"></div>
           <div id="dictionaryUploadSection" class="set-section"><label class="field"><span>上传或更新数据字典</span><input type="file" id="attachDictOnlyInput" accept=".csv,.tsv,.xlsx,.xlsm,.xls,.parquet,.json" /></label>
@@ -504,7 +503,7 @@
           <label class="field"><span>你的称呼</span><input type="text" id="setUserName" maxlength="24" /></label>
           <div class="set-grid-2"><label class="field"><span>默认对话模型</span><select id="setDefaultModel"></select></label><label class="field"><span>回复风格</span><select id="setReportStyle"><option value="concise">简洁</option><option value="detailed">详细</option></select></label></div>
           <label class="field"><span>默认思考深度</span><select id="setThinkingLevel"><option value="off">关闭</option><option value="low">低</option><option value="medium">中</option><option value="high">高</option></select></label>
-          <label class="toggle-row"><div><strong>自动展开成果画布</strong><small>生成图表或文件时展开右侧画布</small></div><input type="checkbox" id="setAutoOpenDrawer" class="toggle-input" checked /></label>
+          <label class="toggle-row"><div><strong>自动展开结果面板</strong><small>生成图表或文件时自动展开右侧面板</small></div><input type="checkbox" id="setAutoOpenDrawer" class="toggle-input" checked /></label>
         </div>
         <div id="stab-about" class="mpanel set-panel"><div id="settingsAboutBody" class="about-list"></div></div>
         <div id="settingsError" class="error-banner" hidden></div>
@@ -602,6 +601,7 @@
   <script src="/asset-results.js"></script>
   <script src="/asset-projects.js"></script>
   <script src="/assets.js"></script>
+  <script src="/research-workbench.js"></script>
   <script src="/app.js"></script>
 </body>
 </html>

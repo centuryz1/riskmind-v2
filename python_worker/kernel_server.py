@@ -321,7 +321,7 @@ class ModelingKernel:
             json.dumps(items, ensure_ascii=False, indent=2), encoding="utf-8"
         )
 
-    def _save_chart(self, name: str = "chart", title: str = "", fig: Any = None, dpi: int = 240, caption: str = "") -> str:
+    def _save_chart(self, name: str = "chart", title: str = "", fig: Any = None, dpi: int = 240, caption: str = "", category: str = "") -> str:
         was_user = self.guard.in_user_exec
         self.guard.in_user_exec = False
         try:
@@ -347,6 +347,9 @@ class ModelingKernel:
             caption_text = str(caption or "").strip()
             if caption_text:
                 entry["caption"] = caption_text
+            category_text = str(category or "").strip()
+            if category_text:
+                entry["category"] = category_text
             self._append_chart_index(entry)
             self._turn_charts.append(entry)
             return str(out_path)

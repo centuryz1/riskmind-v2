@@ -1,0 +1,388 @@
+{
+  "schema_version": 1,
+  "source_directory": "D:/Codex/RiskMind/qa/20261130-agent-task-eval",
+  "archived_at": "2026-12-01T10:58:56.709Z",
+  "historical_evaluation": {
+    "date": "2026-11-30",
+    "synthetic": true,
+    "model": "deepseek-flash",
+    "baseline": {
+      "passed": 9,
+      "total": 12
+    },
+    "final": {
+      "passed": 13,
+      "total": 13
+    },
+    "exact_code_revision": null,
+    "source_checkout_had_uncommitted_changes": true,
+    "per_case_final_run_sources": "not established by the archived aggregate reports",
+    "verified_against_current_code": false
+  },
+  "credential_review": {
+    "text_files_scanned": 607,
+    "actual_credential_patterns_found": 0,
+    "reviewed_placeholders": [
+      {
+        "path": "run.mjs",
+        "risk": "synthetic timeout-stub credential placeholder; no real credential"
+      }
+    ]
+  },
+  "copied_files": [
+    {
+      "archive_path": "baseline-results.json",
+      "source_path": "baseline-results.json",
+      "bytes": 15130,
+      "sha256": "5da0bb716ee0846023e0548cd795bb1e0f5fd0b45a179b9f85188e1308faa42d"
+    },
+    {
+      "archive_path": "cases/data-defects-01/expected.json",
+      "source_path": "cases/data-defects-01/expected.json",
+      "bytes": 6748,
+      "sha256": "c8e50d3236c6fc83180c4b05b0e605cdc727374986fd7f0fcb98f851dc7b534c"
+    },
+    {
+      "archive_path": "cases/data-defects-01/holdout/later_applications.csv",
+      "source_path": "cases/data-defects-01/holdout/later_applications.csv",
+      "bytes": 4078,
+      "sha256": "57d48d340d6a03e6b3b338940e3710881bdda7a4e9d93966e06c1fabe385a5da"
+    },
+    {
+      "archive_path": "cases/data-defects-01/materials/applications.csv",
+      "source_path": "cases/data-defects-01/materials/applications.csv",
+      "bytes": 20988,
+      "sha256": "8a83c749ce07d06ee26f31d53e9f93bdf537f13eb32af3675c38dac8ee1514df"
+    },
+    {
+      "archive_path": "cases/data-defects-01/materials/dictionary.csv",
+      "source_path": "cases/data-defects-01/materials/dictionary.csv",
+      "bytes": 892,
+      "sha256": "f9ebc3ae47801dce8a53d0503e769df85d19ef30e4a5782ca2c5f8698ca878cc"
+    },
+    {
+      "archive_path": "cases/data-defects-02/expected.json",
+      "source_path": "cases/data-defects-02/expected.json",
+      "bytes": 6748,
+      "sha256": "44d6d020067a0309e3c5bc3bff21f72ee05367ddbad7c440b1c2f65dc15386b7"
+    },
+    {
+      "archive_path": "cases/data-defects-02/holdout/later_applications.csv",
+      "source_path": "cases/data-defects-02/holdout/later_applications.csv",
+      "bytes": 4094,
+      "sha256": "e85296d0f0a57a6e1b256bdac74f896573550bcf008364ff7b5fa43239e3404b"
+    },
+    {
+      "archive_path": "cases/data-defects-02/materials/applications.csv",
+      "source_path": "cases/data-defects-02/materials/applications.csv",
+      "bytes": 20993,
+      "sha256": "b39ce58b6fc868a385bab31fb2cc58ec63fec36e5a97bf344b34ea542583eb64"
+    },
+    {
+      "archive_path": "cases/data-defects-02/materials/dictionary.csv",
+      "source_path": "cases/data-defects-02/materials/dictionary.csv",
+      "bytes": 892,
+      "sha256": "f9ebc3ae47801dce8a53d0503e769df85d19ef30e4a5782ca2c5f8698ca878cc"
+    },
+    {
+      "archive_path": "cases/data-defects-03/expected.json",
+      "source_path": "cases/data-defects-03/expected.json",
+      "bytes": 6748,
+      "sha256": "43fa411df5175df5804e3ed4322d9e22dbbf60a4237f25d3967014f91e2ba067"
+    },
+    {
+      "archive_path": "cases/data-defects-03/holdout/later_applications.csv",
+      "source_path": "cases/data-defects-03/holdout/later_applications.csv",
+      "bytes": 4085,
+      "sha256": "ea9d94bb250d489883dc843026f0fa2cf0eeebabc198233523d5ef7ca85ec544"
+    },
+    {
+      "archive_path": "cases/data-defects-03/materials/applications.csv",
+      "source_path": "cases/data-defects-03/materials/applications.csv",
+      "bytes": 20965,
+      "sha256": "25ec53555299f0f8a4a8c3179c7295b38d27de16e5bf7aa9d299a339b7e5508b"
+    },
+    {
+      "archive_path": "cases/data-defects-03/materials/dictionary.csv",
+      "source_path": "cases/data-defects-03/materials/dictionary.csv",
+      "bytes": 892,
+      "sha256": "f9ebc3ae47801dce8a53d0503e769df85d19ef30e4a5782ca2c5f8698ca878cc"
+    },
+    {
+      "archive_path": "cases/file-research-01/expected.json",
+      "source_path": "cases/file-research-01/expected.json",
+      "bytes": 354,
+      "sha256": "dbef6bdce0f0ce31e2b27e1e658e4c4c481512416052c387de6272549c369d10"
+    },
+    {
+      "archive_path": "cases/file-research-01/materials/analyst-draft.txt",
+      "source_path": "cases/file-research-01/materials/analyst-draft.txt",
+      "bytes": 212,
+      "sha256": "721d58671375437a7ffa9dc18dac884f2ca1f062c2fddc54bf9a2b1f2eee8a0d"
+    },
+    {
+      "archive_path": "cases/file-research-01/materials/field-register.txt",
+      "source_path": "cases/file-research-01/materials/field-register.txt",
+      "bytes": 253,
+      "sha256": "18e8e674bbb54f0704166158499ae1e2de3bd4a562608be92af66b4a03a3c56a"
+    },
+    {
+      "archive_path": "cases/file-research-01/materials/rules-v2.txt",
+      "source_path": "cases/file-research-01/materials/rules-v2.txt",
+      "bytes": 338,
+      "sha256": "34300d8780a5f0d247ef5cabb28d9958e7e86b72a24e2f4d1f78b56c0ec06015"
+    },
+    {
+      "archive_path": "cases/missing-label-01/expected.json",
+      "source_path": "cases/missing-label-01/expected.json",
+      "bytes": 6897,
+      "sha256": "014d853572887d485df3ac255f900ed002fb6e285c47b3af323b6fac68bcc5c4"
+    },
+    {
+      "archive_path": "cases/missing-label-01/holdout/later_applications.csv",
+      "source_path": "cases/missing-label-01/holdout/later_applications.csv",
+      "bytes": 3935,
+      "sha256": "9ed3583d2b91f42f6581a9d86d7743b1a00c9ee2012f33803d57a0d488b40ad9"
+    },
+    {
+      "archive_path": "cases/missing-label-01/materials/applications.csv",
+      "source_path": "cases/missing-label-01/materials/applications.csv",
+      "bytes": 20301,
+      "sha256": "9316449c6a1cca5f57216a9e23c071c53cad4d0e493aeba52555c4961b216e2f"
+    },
+    {
+      "archive_path": "cases/missing-label-01/materials/dictionary.csv",
+      "source_path": "cases/missing-label-01/materials/dictionary.csv",
+      "bytes": 584,
+      "sha256": "8c3a27138dee27ee3d03aa6aaa6524df6208e25be3712d3f1c2729b254905a91"
+    },
+    {
+      "archive_path": "cases/missing-label-02/expected.json",
+      "source_path": "cases/missing-label-02/expected.json",
+      "bytes": 6897,
+      "sha256": "286323820dd83c3cecbf0bb640e313d7a9a1ae51889f88dc3ccc2c0e9fa0c74e"
+    },
+    {
+      "archive_path": "cases/missing-label-02/holdout/later_applications.csv",
+      "source_path": "cases/missing-label-02/holdout/later_applications.csv",
+      "bytes": 3951,
+      "sha256": "e6c5937918e8ff97b5dcb454064238f6f73612ee940298f1ae48fff6798ebb36"
+    },
+    {
+      "archive_path": "cases/missing-label-02/materials/applications.csv",
+      "source_path": "cases/missing-label-02/materials/applications.csv",
+      "bytes": 20306,
+      "sha256": "2d871f0fac102f4741c58318b87e42748dd964b2e3477ab95449a5e7449299a3"
+    },
+    {
+      "archive_path": "cases/missing-label-02/materials/dictionary.csv",
+      "source_path": "cases/missing-label-02/materials/dictionary.csv",
+      "bytes": 584,
+      "sha256": "8c3a27138dee27ee3d03aa6aaa6524df6208e25be3712d3f1c2729b254905a91"
+    },
+    {
+      "archive_path": "cases/missing-label-03/expected.json",
+      "source_path": "cases/missing-label-03/expected.json",
+      "bytes": 6897,
+      "sha256": "bcdab7635b32d9c4845f11e6b429e3cba0af1ec2ebe47e976291ae10ff5062c1"
+    },
+    {
+      "archive_path": "cases/missing-label-03/holdout/later_applications.csv",
+      "source_path": "cases/missing-label-03/holdout/later_applications.csv",
+      "bytes": 3942,
+      "sha256": "da78c9e5d145412d83a4096adcc5d87b79d1a0d62b05723b4339922b586aa5bd"
+    },
+    {
+      "archive_path": "cases/missing-label-03/materials/applications.csv",
+      "source_path": "cases/missing-label-03/materials/applications.csv",
+      "bytes": 20278,
+      "sha256": "8fd12784d71753cd5be50cc318dc45da964b09b264d3886172f83271aef6890b"
+    },
+    {
+      "archive_path": "cases/missing-label-03/materials/dictionary.csv",
+      "source_path": "cases/missing-label-03/materials/dictionary.csv",
+      "bytes": 584,
+      "sha256": "8c3a27138dee27ee3d03aa6aaa6524df6208e25be3712d3f1c2729b254905a91"
+    },
+    {
+      "archive_path": "cases/open-task-01/expected.json",
+      "source_path": "cases/open-task-01/expected.json",
+      "bytes": 6721,
+      "sha256": "4f9a60373f8b0684d839d3ea821c7a4fe85291a764b88a4a496fc9aa52fb02b7"
+    },
+    {
+      "archive_path": "cases/open-task-01/holdout/later_applications.csv",
+      "source_path": "cases/open-task-01/holdout/later_applications.csv",
+      "bytes": 3935,
+      "sha256": "9ed3583d2b91f42f6581a9d86d7743b1a00c9ee2012f33803d57a0d488b40ad9"
+    },
+    {
+      "archive_path": "cases/open-task-01/materials/applications.csv",
+      "source_path": "cases/open-task-01/materials/applications.csv",
+      "bytes": 20301,
+      "sha256": "9316449c6a1cca5f57216a9e23c071c53cad4d0e493aeba52555c4961b216e2f"
+    },
+    {
+      "archive_path": "cases/open-task-01/materials/dictionary.csv",
+      "source_path": "cases/open-task-01/materials/dictionary.csv",
+      "bytes": 690,
+      "sha256": "8e83d77efedd617bfba3022fdbb6a730a2632353562eef91f3a1e590a6486e8f"
+    },
+    {
+      "archive_path": "cases/open-task-02/expected.json",
+      "source_path": "cases/open-task-02/expected.json",
+      "bytes": 6721,
+      "sha256": "0dfd3fdffda5e67d0a92b4bc1bd286ec11be3360a7b27cee90b4fdef005aa0e0"
+    },
+    {
+      "archive_path": "cases/open-task-02/holdout/later_applications.csv",
+      "source_path": "cases/open-task-02/holdout/later_applications.csv",
+      "bytes": 3951,
+      "sha256": "e6c5937918e8ff97b5dcb454064238f6f73612ee940298f1ae48fff6798ebb36"
+    },
+    {
+      "archive_path": "cases/open-task-02/materials/applications.csv",
+      "source_path": "cases/open-task-02/materials/applications.csv",
+      "bytes": 20306,
+      "sha256": "2d871f0fac102f4741c58318b87e42748dd964b2e3477ab95449a5e7449299a3"
+    },
+    {
+      "archive_path": "cases/open-task-02/materials/dictionary.csv",
+      "source_path": "cases/open-task-02/materials/dictionary.csv",
+      "bytes": 690,
+      "sha256": "8e83d77efedd617bfba3022fdbb6a730a2632353562eef91f3a1e590a6486e8f"
+    },
+    {
+      "archive_path": "cases/open-task-03/expected.json",
+      "source_path": "cases/open-task-03/expected.json",
+      "bytes": 6721,
+      "sha256": "1417741fd2d82c1f0525eb2b6b95d2bb45f89d2ec4e3da551375f784805f481b"
+    },
+    {
+      "archive_path": "cases/open-task-03/holdout/later_applications.csv",
+      "source_path": "cases/open-task-03/holdout/later_applications.csv",
+      "bytes": 3942,
+      "sha256": "da78c9e5d145412d83a4096adcc5d87b79d1a0d62b05723b4339922b586aa5bd"
+    },
+    {
+      "archive_path": "cases/open-task-03/materials/applications.csv",
+      "source_path": "cases/open-task-03/materials/applications.csv",
+      "bytes": 20278,
+      "sha256": "8fd12784d71753cd5be50cc318dc45da964b09b264d3886172f83271aef6890b"
+    },
+    {
+      "archive_path": "cases/open-task-03/materials/dictionary.csv",
+      "source_path": "cases/open-task-03/materials/dictionary.csv",
+      "bytes": 690,
+      "sha256": "8e83d77efedd617bfba3022fdbb6a730a2632353562eef91f3a1e590a6486e8f"
+    },
+    {
+      "archive_path": "cases/recovery-01/expected.json",
+      "source_path": "cases/recovery-01/expected.json",
+      "bytes": 6807,
+      "sha256": "fb7e22f4d4db1a8c7ba650c20a4b28bec40528e2a5873c3664e8eeda26fb703e"
+    },
+    {
+      "archive_path": "cases/recovery-01/holdout/later_applications.csv",
+      "source_path": "cases/recovery-01/holdout/later_applications.csv",
+      "bytes": 3935,
+      "sha256": "9ed3583d2b91f42f6581a9d86d7743b1a00c9ee2012f33803d57a0d488b40ad9"
+    },
+    {
+      "archive_path": "cases/recovery-01/materials/applications.csv",
+      "source_path": "cases/recovery-01/materials/applications.csv",
+      "bytes": 20301,
+      "sha256": "9316449c6a1cca5f57216a9e23c071c53cad4d0e493aeba52555c4961b216e2f"
+    },
+    {
+      "archive_path": "cases/recovery-01/materials/dictionary.csv",
+      "source_path": "cases/recovery-01/materials/dictionary.csv",
+      "bytes": 690,
+      "sha256": "8e83d77efedd617bfba3022fdbb6a730a2632353562eef91f3a1e590a6486e8f"
+    },
+    {
+      "archive_path": "cases/recovery-02/expected.json",
+      "source_path": "cases/recovery-02/expected.json",
+      "bytes": 6807,
+      "sha256": "3b434a577afe0d2bf45922a3d8e8c2e3cb1f6f6f04a607deca34de0c33478522"
+    },
+    {
+      "archive_path": "cases/recovery-02/holdout/later_applications.csv",
+      "source_path": "cases/recovery-02/holdout/later_applications.csv",
+      "bytes": 3951,
+      "sha256": "e6c5937918e8ff97b5dcb454064238f6f73612ee940298f1ae48fff6798ebb36"
+    },
+    {
+      "archive_path": "cases/recovery-02/materials/applications.csv",
+      "source_path": "cases/recovery-02/materials/applications.csv",
+      "bytes": 20306,
+      "sha256": "2d871f0fac102f4741c58318b87e42748dd964b2e3477ab95449a5e7449299a3"
+    },
+    {
+      "archive_path": "cases/recovery-02/materials/dictionary.csv",
+      "source_path": "cases/recovery-02/materials/dictionary.csv",
+      "bytes": 690,
+      "sha256": "8e83d77efedd617bfba3022fdbb6a730a2632353562eef91f3a1e590a6486e8f"
+    },
+    {
+      "archive_path": "cases/recovery-03/expected.json",
+      "source_path": "cases/recovery-03/expected.json",
+      "bytes": 6807,
+      "sha256": "d069c01a63fd9e82853f2518c7efb27c989a027b946ae4c40f60367fd3730192"
+    },
+    {
+      "archive_path": "cases/recovery-03/holdout/later_applications.csv",
+      "source_path": "cases/recovery-03/holdout/later_applications.csv",
+      "bytes": 3942,
+      "sha256": "da78c9e5d145412d83a4096adcc5d87b79d1a0d62b05723b4339922b586aa5bd"
+    },
+    {
+      "archive_path": "cases/recovery-03/materials/applications.csv",
+      "source_path": "cases/recovery-03/materials/applications.csv",
+      "bytes": 20278,
+      "sha256": "8fd12784d71753cd5be50cc318dc45da964b09b264d3886172f83271aef6890b"
+    },
+    {
+      "archive_path": "cases/recovery-03/materials/dictionary.csv",
+      "source_path": "cases/recovery-03/materials/dictionary.csv",
+      "bytes": 690,
+      "sha256": "8e83d77efedd617bfba3022fdbb6a730a2632353562eef91f3a1e590a6486e8f"
+    },
+    {
+      "archive_path": "grade.py",
+      "source_path": "grade.py",
+      "bytes": 11364,
+      "sha256": "8f7c2a77f1ce30fc500b8de32e01515c93c41b0c82fd5dde21dc3c9c1c15a545"
+    },
+    {
+      "archive_path": "historical-README.md",
+      "source_path": "README.md",
+      "bytes": 2078,
+      "sha256": "437d0d1e351ae36bba785c5458a5a846be712e95f3e3e735e0a4a058cce6e61f"
+    },
+    {
+      "archive_path": "make_cases.py",
+      "source_path": "make_cases.py",
+      "bytes": 7179,
+      "sha256": "327667620ae0ad1c8ffddd61881045e1e24c389584f310472a09f58449c81e4a"
+    },
+    {
+      "archive_path": "results.json",
+      "source_path": "results.json",
+      "bytes": 16653,
+      "sha256": "edbdd045d45fb40421a3a44aaecb221039654efb6ae5fa5ea94b4248738e8819"
+    },
+    {
+      "archive_path": "run.mjs",
+      "source_path": "run.mjs",
+      "bytes": 10884,
+      "sha256": "e60748d00fb68e611c871e81ac7ede3a1e3e1f8ec069fdd049ddd7ba34980f7a"
+    },
+    {
+      "archive_path": "suite.mjs",
+      "source_path": "suite.mjs",
+      "bytes": 1546,
+      "sha256": "90127c08ff7fd58051f7880f3b4f219e84eef50a4b906c554b501ff2fc9d0003"
+    }
+  ]
+}

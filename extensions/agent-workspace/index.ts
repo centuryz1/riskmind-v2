@@ -1,9 +1,10 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import type { ImageContent, TextContent } from "@earendil-works/pi-ai";
-import { formatSkillsForPrompt, type ExtensionFactory } from "@earendil-works/pi-coding-agent";
+import { formatSkillsForPrompt, resizeImage, type ExtensionFactory } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { assertWorkspaceReadAllowed, assertWorkspaceWriteAllowed, sanitizeToolOutput, realPath, isWithin } from "./guardrails.ts";
+import { MODEL_CHART_IMAGE_BUDGET, pruneContextForPayloadLimit } from "./context-budget.ts";
 import { KernelManager } from "./python-kernel-client.ts";
 
 export const CAPABILITY_LOADED_ENTRY = "riskmind_capability_loaded";
@@ -95,6 +96,9 @@ export function createAgentWorkspaceExtension(options: AgentWorkspaceOptions): E
 	const manager = options.kernelManager ?? new KernelManager(options.pythonExe, options.workerScriptPath);
 	const blocked = (reason: string) => ({ content: [{ type: "text" as const, text: reason }], details: { blocked: true } as Record<string, unknown>, isError: true });
 	return pi => {
+		pi.on("context", (event) => ({
+			messages: pruneContextForPayloadLimit(event.messages),
+		}));
 		pi.on("before_agent_start", event => {
 			// Pi 1.6 only emits its built-in Skill section when read/bash is active.
 			// This host uses a scoped reader; expose the actual loaded Skills here.
@@ -122,12 +126,13 @@ export function createAgentWorkspaceExtension(options: AgentWorkspaceOptions): E
 			description: [
 				"在当前项目的持久 Python 内核执行代码。load_table(path)、load_dictionary()、list_raw_files()、load_raw_df(name)、save_chart(name, title) 与 load_resource_script(path) 都是内核预置的全局函数，直接调用，无需 import。",
 				"例如 df = load_table('inputs/dataset.csv')；使用 load_resource_script(path) 加载已启用能力的只读 Python 脚本。",
+				"load_resource_script 返回字典，使用 script['函数名'](...)，无需通过 importlib 或 sys.modules 手工装载。",
 				`项目脚本在当前内核中执行，例如 ${RUN_PROJECT_SCRIPT}。内核禁止启动外部子进程或运行 shell 命令。`,
 				"save_chart(name, title) 或 plt.show() 自动记录图表。代码和结果写入 workspace/，临时文件写入 scratch/。输入和宿主记录只读。",
 			].join("\n"),
 			promptSnippet: "Execute stateful project Python code, tables, charts and enabled resource scripts",
 			parameters: Type.Object({ code: Type.String(), label: Type.Optional(Type.String()), timeout_seconds: Type.Optional(Type.Number()) }),
-			async execute(_id, params, signal, onUpdate) {
+			async execute(_id, params, signal, onUpdate, ctx) {
 				const timeout = Math.min(Math.max((params.timeout_seconds ?? 120) * 1000, 1000), 300000);
 				const result = await manager.get(caseRoot, options.resourceRoots).exec(params.code, params.label ?? "", timeout, signal, options.resourceRoots,
 					(chart) => onUpdate?.({ content: [], details: { chart } }));
@@ -142,10 +147,20 @@ export function createAgentWorkspaceExtension(options: AgentWorkspaceOptions): E
 					...result.charts.map(c => `${c.title}: ${c.rel_path}`)].filter(Boolean).join("\n\n");
 				const clean = sanitizeToolOutput(raw, caseRoot, "python_exec");
 				const content: (TextContent | ImageContent)[] = [{ type: "text", text: clean.text }];
-				for (const chart of result.charts.slice(0, 3)) {
-					const check = assertWorkspaceReadAllowed(guards, chart.path);
-					if (check.allowed && check.resolvedPath && fs.existsSync(check.resolvedPath) && fs.statSync(check.resolvedPath).size <= 2 * 1024 * 1024) {
-						content.push({ type: "image", data: fs.readFileSync(check.resolvedPath).toString("base64"), mimeType: "image/png" });
+				if (ctx.model?.input.includes("image")) {
+					for (const chart of result.charts.slice(0, 3)) {
+						const check = assertWorkspaceReadAllowed(guards, chart.path);
+						if (!check.allowed || !check.resolvedPath) continue;
+						try {
+							const stat = fs.statSync(check.resolvedPath);
+							if (!stat.isFile() || stat.size > 2 * 1024 * 1024) continue;
+							const image = await resizeImage(fs.readFileSync(check.resolvedPath), "image/png", {
+								maxWidth: 1000, maxHeight: 1000, maxBytes: Math.floor(MODEL_CHART_IMAGE_BUDGET / 3),
+							});
+							if (image) content.push({ type: "image", data: image.data, mimeType: image.mimeType });
+						} catch {
+							// The full chart remains available through its project path.
+						}
 					}
 				}
 				options.onCaseUpdate?.(options.caseId);

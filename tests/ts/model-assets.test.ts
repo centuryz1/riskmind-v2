@@ -23,6 +23,9 @@ test("model assets report an unconfigured source while generic project assets re
   const managed = await fixture.app.sessionHost.ensureSession(caseId);
   assert.equal(managed.runtime.session.getActiveToolNames().includes("search_model_assets"), false);
   assert.equal(fixture.requests.length, 0);
+  const models = await fetch(`${fixture.url}/api/v2/model-assets/results`);
+  assert.equal(models.status, 200);
+  assert.deepEqual((await models.json()).v2, []);
 });
 
 test("model asset routes accept reads and reject write requests", async () => {

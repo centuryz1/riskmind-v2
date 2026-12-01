@@ -8,6 +8,25 @@ from pathlib import Path
 from typing import Any
 
 
+def _recorded_chart_path(case_root: Path, chart: dict[str, Any]) -> Path | None:
+    # The record keeps its original machine path for provenance. Resolve the
+    # project-relative copy first, even if that old absolute path still exists.
+    for key in ("rel_path", "path"):
+        value = chart.get(key)
+        if not isinstance(value, str) or not value:
+            continue
+        try:
+            candidate = Path(value)
+            if not candidate.is_absolute():
+                candidate = case_root / candidate
+            candidate = candidate.resolve()
+            if case_root in candidate.parents and candidate.is_file():
+                return candidate
+        except (OSError, ValueError):
+            continue
+    return None
+
+
 def build_notebook(case_root: Path, include_failed: bool = False) -> dict[str, Any]:
     case_root = Path(case_root).resolve()
     case_meta: dict[str, Any] = {}
@@ -64,7 +83,7 @@ def build_notebook(case_root: Path, include_failed: bool = False) -> dict[str, A
                 "        sys.path.insert(0, str(p.parent))\n",
                 "        return runpy.run_path(str(p), init_globals={'save_chart': save_chart}, run_name='_capability_resource')\n",
                 "    finally: sys.path[:] = previous\n",
-                "def save_chart(name='chart', title='', fig=None, dpi=240, *, key=None, caption=''):\n",
+                "def save_chart(name='chart', title='', fig=None, dpi=240, *, key=None, caption='', category=''):\n",
                 "    CHARTS_DIR.mkdir(parents=True, exist_ok=True)\n",
                 "    p = CHARTS_DIR / (Path(name).name + '.png')\n",
                 "    figure = fig if fig is not None else plt.gcf()\n",
@@ -113,10 +132,8 @@ def build_notebook(case_root: Path, include_failed: bool = False) -> dict[str, A
                     "data": {"text/plain": rec["result_repr"].splitlines(keepends=True)},
                 })
             for chart in rec.get("charts") or []:
-                chart_path = Path(chart.get("path", ""))
-                if not chart_path.exists() and chart.get("rel_path"):
-                    chart_path = case_root / chart["rel_path"]
-                if chart_path.exists() and case_root in chart_path.resolve().parents:
+                chart_path = _recorded_chart_path(case_root, chart)
+                if chart_path is not None:
                     b64 = base64.b64encode(chart_path.read_bytes()).decode("ascii")
                     outputs.append({
                         "output_type": "display_data",

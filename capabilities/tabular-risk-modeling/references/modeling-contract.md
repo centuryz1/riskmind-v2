@@ -46,7 +46,9 @@ test_result = helpers["evaluate"](model_dir, test_path, target)
 
 预测只要求冻结模型的特征，不要求实时样本具有标签或主体时间字段。评估必须提供完整的标签与已声明主体/时间字段，先核对冻结模型 SHA256，再拒绝与两份开发数据重叠或时序冲突的样本。
 
-评估生成 `evaluations/<测试输入SHA256>/predictions.csv` 与 `receipt.json`，记录实际 AUC、KS、输入和模型 SHA256。重复调用同一模型与测试文件会验证预测和指标并复用原回执，不覆盖时间记录。修改模型、预处理、清单或已有评估内容会导致校验失败。
+新评估生成模型目录内的 `eval/<测试输入SHA256前16位>/predictions.csv` 与 `receipt.json`，回执仍记录并核对完整输入 SHA256、模型与预测 SHA256 及实际 AUC、KS。短目录遇到完整哈希不一致时拒绝复用。回执路径相对模型目录保存；`evaluate` 的即时返回使用当前模型目录下的绝对路径，复制或换机后可直接访问。项目 `project.json` 和 `oot-report.json` 的评估路径相对项目根目录保存。
+
+重复调用同一模型与测试文件会验证预测和指标并复用原回执，不覆盖时间记录。`shared.evaluation_paths(model_dir, evaluation, *, case_root=None, migrate=False)` 返回经过核对的 `(receipt_path, prediction_path)`，兼容旧 `evaluations/<完整SHA256>` 目录和旧绝对回执；`evaluation` 可为完整输入 SHA256 或回执/项目报告，项目相对路径需传入 `case_root`。显式指定 `migrate=True` 可将已验证的旧目录移至短目录，并将回执路径改为模型相对路径，保留原模型、预测内容、哈希、指标与 `evaluated_at`。图表和报告通过此解析器读取预测。修改模型、预处理、清单或已有评估内容会导致校验失败。
 
 这些校验防止常见的误用与版本混淆，文件哈希本身不是密码签名或不可篡改存储。模型选择完成后再开展最终测试；测试结果不用于本轮调参。
 

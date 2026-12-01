@@ -15,7 +15,7 @@ export function createAgentInteractionsExtension(store: AgentInteractionStore, o
 				context: Type.Optional(Type.String({ maxLength: 2000 })),
 				questions: Type.Array(Type.Object({
 					id: Type.String({ minLength: 1, maxLength: 64 }),
-					question: Type.String({ minLength: 1, maxLength: 1000 }),
+					question: Type.String({ minLength: 1, maxLength: 1000, description: "必填，用户看到的完整问题，即使提供了 options 也要填写。" }),
 					options: Type.Optional(Type.Array(Type.String({ minLength: 1, maxLength: 300 }), { minItems: 1, maxItems: 6 })),
 				}), { minItems: 1, maxItems: 3 }),
 			}),

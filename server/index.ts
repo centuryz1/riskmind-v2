@@ -9,11 +9,13 @@ import { CaseService, CaseServiceError, type FileInputSpec } from "./case-servic
 import { CHAT_ATTACHMENT_LIMITS, ChatAttachmentService } from "./chat-attachments.ts";
 import { type AppConfig, loadAppConfig } from "./config.ts";
 import { SessionHost } from "./session-host.ts";
+import { readProjectTelemetry } from "./telemetry.ts";
 import { DEFAULT_PREFERENCES, SettingsService } from "./settings-service.ts";
 import { discoverCapabilities, resolveCapabilities } from "./capabilities.ts";
 import { ProjectStorageError, projectPath } from "./project-storage.ts";
 import { initializePiHttpTransport } from "./http-runtime.ts";
-import { listExperienceCards, publishExperienceCard, updateExperienceDraft } from "../extensions/vknow/experience-cards.ts";
+import { BUILTIN_ANTI_PATTERNS, ResearchStateStore } from "./research-state.ts";
+import { listExperienceCards, publishExperienceCard, saveResearchExperienceDraft, updateExperienceDraft } from "../extensions/vknow/experience-cards.ts";
 
 const MIME_TYPES: Record<string, string> = {
 	".html": "text/html; charset=utf-8",
@@ -153,7 +155,13 @@ export function createRiskMindServer(config: AppConfig) {
 		.catch((error) => { modelAssetsLoading = null; throw error; });
 	const sessionHost = new SessionHost(effectiveConfig, caseService, () => settingsService.getSettings().preferences, attachmentService, getModelAssets);
 
+	// Destructive operations must not overlap requests that can load or write the same project.
+	const caseRequests = new Map<string, number>();
+	const deletingCases = new Set<string>();
+
 	const server = http.createServer(async (req, res) => {
+		let releaseCaseRequest: (() => void) | undefined;
+		let isCaseEventStream = false;
 		try {
 			const url = new URL(req.url || "/", `http://${req.headers.host || "127.0.0.1"}`);
 			const pathname = url.pathname;
@@ -307,6 +315,33 @@ export function createRiskMindServer(config: AppConfig) {
 			if (caseMatch) {
 				const caseId = decodeURIComponent(caseMatch[1]);
 				const rest = caseMatch[2] || "";
+				const caseRoot = caseService.caseRoot(caseId);
+				if (deletingCases.has(caseRoot)) throw new CaseServiceError(409, "正在删除，请稍后重试。");
+
+				if (method === "DELETE" && (rest === "" || rest === "session")) {
+					if (req.headers.origin && req.headers.origin !== url.origin) {
+						throw new CaseServiceError(403, "请在当前工作台确认删除。");
+					}
+					if (caseRequests.has(caseRoot)) throw new CaseServiceError(409, "项目正在处理请求，请稍后重试。");
+					deletingCases.add(caseRoot);
+					releaseCaseRequest = () => { deletingCases.delete(caseRoot); };
+					if (rest === "session") {
+						const sessionPath = url.searchParams.get("sessionPath");
+						if (!sessionPath) throw new CaseServiceError(400, "请选择要删除的对话。");
+						sendJson(res, 200, { ok: true, ...await sessionHost.deleteConversation(caseId, sessionPath, req.headers["if-match"]) });
+					} else {
+						await sessionHost.deleteCase(caseId, req.headers["if-match"]);
+						sendJson(res, 200, { ok: true });
+					}
+					return;
+				}
+
+				caseRequests.set(caseRoot, (caseRequests.get(caseRoot) || 0) + 1);
+				releaseCaseRequest = () => {
+					const count = caseRequests.get(caseRoot)!;
+					if (count === 1) caseRequests.delete(caseRoot);
+					else caseRequests.set(caseRoot, count - 1);
+				};
 
 				if (rest === "" && method === "GET") {
 					const detail = caseService.getCaseDetail(caseId);
@@ -334,6 +369,7 @@ export function createRiskMindServer(config: AppConfig) {
 				}
 
 				if (rest === "events" && method === "GET") {
+					isCaseEventStream = true;
 					await sessionHost.subscribeSse(caseId, res);
 					return;
 				}
@@ -343,65 +379,7 @@ export function createRiskMindServer(config: AppConfig) {
 					return;
 				}
 				if (rest === "telemetry" && method === "GET") {
-					const dbPath = projectPath(caseService.caseRoot(caseId), "runtime/telemetry.db");
-					if (!fs.existsSync(dbPath)) {
-						sendJson(res, 200, { available: false, summary: null, toolBreakdown: [], recentRuns: [] });
-						return;
-					}
-					const { DatabaseSync } = await import("node:sqlite");
-					let db: InstanceType<typeof DatabaseSync> | null = null;
-					try {
-						db = new DatabaseSync(dbPath, { readOnly: true });
-						const runAgg = db.prepare(`
-							SELECT COUNT(*) AS totalRuns,
-								COALESCE(SUM(CASE WHEN success = 1 THEN 1 ELSE 0 END), 0) AS succeededRuns,
-								COALESCE(SUM(CASE WHEN success = 0 THEN 1 ELSE 0 END), 0) AS failedRuns,
-								AVG(CASE WHEN ended_at IS NOT NULL THEN ended_at - started_at END) AS avgRunMs
-							FROM runs
-						`).get() as any;
-						const turnAgg = db.prepare("SELECT COUNT(*) AS totalTurns FROM turns").get() as any;
-						const toolAgg = db.prepare(`
-							SELECT COUNT(*) AS totalToolCalls,
-								COALESCE(SUM(CASE WHEN is_error = 1 THEN 1 ELSE 0 END), 0) AS errorToolCalls
-							FROM tool_calls
-						`).get() as any;
-						const toolBreakdown = db.prepare(`
-							SELECT tool_name AS toolName,
-								COUNT(*) AS count,
-								COALESCE(SUM(CASE WHEN is_error = 1 THEN 1 ELSE 0 END), 0) AS errors,
-								AVG(CASE WHEN ended_at IS NOT NULL THEN ended_at - started_at END) AS avgMs
-							FROM tool_calls
-							GROUP BY tool_name
-							ORDER BY count DESC, tool_name ASC
-							LIMIT 20
-						`).all();
-						const recentRuns = db.prepare(`
-							SELECT id, started_at AS startedAt, ended_at AS endedAt,
-								model_provider AS provider, model_id AS modelId,
-								success, error_message AS errorMessage
-							FROM runs
-							ORDER BY started_at DESC
-							LIMIT 10
-						`).all();
-						sendJson(res, 200, {
-							available: true,
-							summary: {
-								totalRuns: Number(runAgg?.totalRuns || 0),
-								succeededRuns: Number(runAgg?.succeededRuns || 0),
-								failedRuns: Number(runAgg?.failedRuns || 0),
-								avgRunMs: runAgg?.avgRunMs != null ? Math.round(Number(runAgg.avgRunMs)) : null,
-								totalTurns: Number(turnAgg?.totalTurns || 0),
-								totalToolCalls: Number(toolAgg?.totalToolCalls || 0),
-								errorToolCalls: Number(toolAgg?.errorToolCalls || 0),
-							},
-							toolBreakdown,
-							recentRuns,
-						});
-					} catch {
-						sendJson(res, 200, { available: false, summary: null, toolBreakdown: [], recentRuns: [] });
-					} finally {
-						try { db?.close(); } catch { /* ignore */ }
-					}
+					sendJson(res, 200, await readProjectTelemetry(caseService.caseRoot(caseId)));
 					return;
 				}
 				const answerMatch = rest.match(/^interactions\/([^/]+)\/answer$/);
@@ -652,6 +630,161 @@ export function createRiskMindServer(config: AppConfig) {
 					serveFile(res, csvPath, filename);
 					return;
 				}
+
+				if (rest === "research" && method === "GET") {
+					caseService.projectFile(caseId, "case.json");
+					const store = new ResearchStateStore(caseService.caseRoot(caseId));
+					sendJson(res, 200, { state: store.read(), builtinAntiPatterns: BUILTIN_ANTI_PATTERNS });
+					return;
+				}
+
+				const promoteMatch = rest.match(/^research\/runs\/([^/]+)\/promote$/);
+				if (promoteMatch && method === "POST") {
+					const caseRoot = caseService.assertMutable(caseId);
+					const body = await readJsonBody(req);
+					const store = new ResearchStateStore(caseRoot);
+					const result = store.promoteRun(decodeURIComponent(promoteMatch[1]), body?.reason, body?.force);
+					sessionHost.broadcastResearchUpdate(caseId);
+					sendJson(res, 200, result);
+					return;
+				}
+
+				const discardMatch = rest.match(/^research\/runs\/([^/]+)\/discard$/);
+				if (discardMatch && method === "POST") {
+					const caseRoot = caseService.assertMutable(caseId);
+					const body = await readJsonBody(req);
+					const store = new ResearchStateStore(caseRoot);
+					const result = store.discardRun(decodeURIComponent(discardMatch[1]), body?.reason || "未通过对比或已证伪", body?.recordBelief);
+					sessionHost.broadcastResearchUpdate(caseId);
+					sendJson(res, 200, result);
+					return;
+				}
+
+				if (rest === "research/compare" && method === "GET") {
+					caseService.projectFile(caseId, "case.json");
+					const a = url.searchParams.get("a") || "";
+					const b = url.searchParams.get("b") || "";
+					const store = new ResearchStateStore(caseService.caseRoot(caseId));
+					sendJson(res, 200, store.compareRuns(a, b));
+					return;
+				}
+
+				if (rest === "research/guardrails" && method === "POST") {
+					const caseRoot = caseService.assertMutable(caseId);
+					const body = await readJsonBody(req);
+					const store = new ResearchStateStore(caseRoot);
+					const result = store.addGuardrail({
+						id: body?.id,
+						name: body?.name,
+						category: body?.category,
+						expression: body?.expression,
+						description: body?.description,
+						source: "user",
+					});
+					sessionHost.broadcastResearchUpdate(caseId);
+					sendJson(res, 201, result);
+					return;
+				}
+
+				const guardrailMatch = rest.match(/^research\/guardrails\/([^/]+)$/);
+				if (guardrailMatch && method === "PATCH") {
+					const caseRoot = caseService.assertMutable(caseId);
+					const body = await readJsonBody(req);
+					const store = new ResearchStateStore(caseRoot);
+					const state = store.toggleGuardrail(decodeURIComponent(guardrailMatch[1]), body?.active);
+					sessionHost.broadcastResearchUpdate(caseId);
+					sendJson(res, 200, { state });
+					return;
+				}
+				if (guardrailMatch && method === "DELETE") {
+					const caseRoot = caseService.assertMutable(caseId);
+					const store = new ResearchStateStore(caseRoot);
+					const state = store.removeGuardrail(decodeURIComponent(guardrailMatch[1]));
+					sessionHost.broadcastResearchUpdate(caseId);
+					sendJson(res, 200, { state });
+					return;
+				}
+
+				if (rest === "research/autonomy" && method === "POST") {
+					const caseRoot = caseService.assertMutable(caseId);
+					const body = await readJsonBody(req);
+					const store = new ResearchStateStore(caseRoot);
+					const state = store.setAutonomyMode(body?.autonomyMode);
+					sessionHost.broadcastResearchUpdate(caseId);
+					sendJson(res, 200, { state });
+					return;
+				}
+
+				if (rest === "research/oot-lock" && method === "POST") {
+					const caseRoot = caseService.assertMutable(caseId);
+					const body = await readJsonBody(req);
+					const store = new ResearchStateStore(caseRoot);
+					const state = store.setOotLocked(body?.ootLocked, body?.reason);
+					sessionHost.broadcastResearchUpdate(caseId);
+					sendJson(res, 200, { state });
+					return;
+				}
+
+				const proposalSubmitMatch = rest.match(/^research\/proposals\/([^/]+)\/submit$/);
+				if (proposalSubmitMatch && method === "POST") {
+					const caseRoot = caseService.assertMutable(caseId);
+					const body = await readJsonBody(req);
+					const store = new ResearchStateStore(caseRoot);
+					const submitted = store.submitProposalBatch(
+						decodeURIComponent(proposalSubmitMatch[1]),
+						Array.isArray(body?.selectedIds) ? body.selectedIds.map(String) : [],
+						typeof body?.userNote === "string" ? body.userNote : undefined,
+					);
+					sessionHost.broadcastResearchUpdate(caseId);
+					const chat = await sessionHost.sendChat(caseId, submitted.instruction, {
+						streamingBehavior: "followUp",
+						provider: body?.provider,
+						modelId: body?.modelId,
+						thinkingLevel: body?.thinkingLevel,
+					});
+					sendJson(res, 200, { state: submitted.state, batch: submitted.batch, chat });
+					return;
+				}
+
+				const proposalDismissMatch = rest.match(/^research\/proposals\/([^/]+)\/dismiss$/);
+				if (proposalDismissMatch && method === "POST") {
+					const caseRoot = caseService.assertMutable(caseId);
+					const store = new ResearchStateStore(caseRoot);
+					const state = store.dismissProposalBatch(decodeURIComponent(proposalDismissMatch[1]));
+					sessionHost.broadcastResearchUpdate(caseId);
+					sendJson(res, 200, { state });
+					return;
+				}
+
+				if (rest === "research/report" && method === "POST") {
+					const caseRoot = caseService.assertMutable(caseId);
+					const store = new ResearchStateStore(caseRoot);
+					const report = store.generateReviewReport(caseId);
+					sessionHost.broadcastResearchUpdate(caseId);
+					sessionHost.broadcastCaseUpdate(caseId);
+					sendJson(res, 200, report);
+					return;
+				}
+
+				if (rest === "research/distill-experience" && method === "POST") {
+					const caseRoot = caseService.assertMutable(caseId);
+					const store = new ResearchStateStore(caseRoot);
+					const card = saveResearchExperienceDraft(caseRoot, caseId, store.read());
+					sessionHost.broadcastCaseUpdate(caseId);
+					sendJson(res, 200, { card, experienceCards: listExperienceCards(caseRoot, config.vknow) });
+					return;
+				}
+
+				const beliefResolveMatch = rest.match(/^research\/beliefs\/([^/]+)\/resolve$/);
+				if (beliefResolveMatch && method === "POST") {
+					const caseRoot = caseService.assertMutable(caseId);
+					const body = await readJsonBody(req);
+					const store = new ResearchStateStore(caseRoot);
+					const state = store.resolveBelief(decodeURIComponent(beliefResolveMatch[1]), body?.status || "resolved");
+					sessionHost.broadcastResearchUpdate(caseId);
+					sendJson(res, 200, { state });
+					return;
+				}
 			}
 
 			// ---- Static frontend files ----
@@ -668,6 +801,13 @@ export function createRiskMindServer(config: AppConfig) {
 			const status = err instanceof ProjectStorageError ? err.status : err instanceof SyntaxError || (err instanceof Error && err.message.startsWith("CAPABILITY_")) ? 400 : 500;
 			const msg = err instanceof Error ? err.message : String(err);
 			sendJson(res, status, { error: msg });
+		} finally {
+			if (releaseCaseRequest && !isCaseEventStream && res.headersSent && !res.writableEnded && !res.destroyed) {
+				// A case download still owns an open file after its handler returns.
+				res.once("close", releaseCaseRequest);
+			} else {
+				releaseCaseRequest?.();
+			}
 		}
 	});
 

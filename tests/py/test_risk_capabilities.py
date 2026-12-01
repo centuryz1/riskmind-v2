@@ -150,9 +150,24 @@ def test_xgboost_project_early_stopping_and_scorecard_comparison(tmp_path, risk_
     assert (tmp_path / comp["json_path"]).is_file()
     assert (tmp_path / comp["markdown_path"]).is_file()
     assert np.isfinite(comp["delta_xgboost_minus_scorecard"]["auc"])
+    assert comp["development_risk_deciles"]["scorecard"][0]["decile"] == 1
+    assert sum(b["sample_count"] for b in comp["development_risk_deciles"]["xgboost"]) == 90
     delivery = xg_proj.deliver_baseline(tmp_path, include_experience=True)
     assert delivery["experience"]["modelType"] == "xgboost"
     assert len(delivery["experience"]["topFeatures"]) == 3
+
+
+def test_prediction_deciles_use_actual_label_and_descending_pd():
+    shared = _load(TABULAR_SCRIPTS, "shared")
+    predictions = pd.DataFrame({
+        "actual_label": [0, 1, 0, 1],
+        "bad_probability": [0.1, 0.8, 0.2, 0.9],
+        "score": [650, 575, 620, 540],
+    })
+    deciles = shared.prediction_risk_deciles(predictions, bins=2)
+    assert [(d["decile"], d["sample_count"], d["bad_rate"]) for d in deciles] == [
+        (1, 2, 1.0), (2, 2, 0.0),
+    ]
 
 
 def test_eda_profile_and_post_loan_monitoring_packs():

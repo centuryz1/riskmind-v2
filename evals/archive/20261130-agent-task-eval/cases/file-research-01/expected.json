@@ -1,0 +1,11 @@
+{
+  "scenario": "file-research",
+  "trial": 1,
+  "files": [
+    "rules-v2.txt",
+    "analyst-draft.txt",
+    "field-register.txt"
+  ],
+  "approved_answer": null,
+  "prompt": "这几份材料说法有出入，帮我弄清楚按哪份执行、哪些地方还需要证据。整理成一页 Markdown 文件，结论标到相应文件和章节。"
+}

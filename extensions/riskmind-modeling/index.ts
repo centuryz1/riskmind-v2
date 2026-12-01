@@ -3,8 +3,9 @@ import * as path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import type { ImageContent, TextContent } from "@earendil-works/pi-ai";
-import type { ExtensionAPI, ExtensionContext, ExtensionFactory } from "@earendil-works/pi-coding-agent";
+import { resizeImage, type ExtensionAPI, type ExtensionContext, type ExtensionFactory } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
+import { MODEL_CHART_IMAGE_BUDGET, pruneContextForPayloadLimit } from "../agent-workspace/context-budget.ts";
 import {
 	assertDevReadAllowed,
 	assertScratchWriteAllowed,
@@ -282,6 +283,10 @@ export function createRiskMindExtension(options: RiskMindExtensionOptions): Exte
 	};
 
 	return function riskMindExtension(pi: ExtensionAPI) {
+		pi.on("context", (event) => ({
+			messages: pruneContextForPayloadLimit(event.messages),
+		}));
+
 		// 1. Persistent Python exploration tool
 		pi.registerTool({
 			name: "python_exec",
@@ -335,21 +340,30 @@ export function createRiskMindExtension(options: RiskMindExtensionOptions): Exte
 					{ type: "text", text: parts.join("\n\n") },
 				];
 
-				// Attach up to 3 PNGs inline as ImageContent for multimodal models + canvas visibility
-				for (const chart of res.charts.slice(0, 3)) {
-					try {
-						if (fs.existsSync(chart.path)) {
-							const buf = fs.readFileSync(chart.path);
-							if (buf.length <= 2 * 1024 * 1024) {
-								content.push({
-									type: "image",
-									data: buf.toString("base64"),
-									mimeType: "image/png",
-								});
+				// Attach up to 3 resized PNG previews inline as ImageContent for multimodal models
+				if (ctx.model?.input.includes("image")) {
+					for (const chart of res.charts.slice(0, 3)) {
+						try {
+							if (fs.existsSync(chart.path)) {
+								const buf = fs.readFileSync(chart.path);
+								if (buf.length <= 2 * 1024 * 1024) {
+									const image = await resizeImage(buf, "image/png", {
+										maxWidth: 1000,
+										maxHeight: 1000,
+										maxBytes: Math.floor(MODEL_CHART_IMAGE_BUDGET / 3),
+									});
+									if (image) {
+										content.push({
+											type: "image",
+											data: image.data,
+											mimeType: image.mimeType,
+										});
+									}
+								}
 							}
+						} catch {
+							// Ignore image attach failure
 						}
-					} catch {
-						// Ignore image attach failure
 					}
 				}
 

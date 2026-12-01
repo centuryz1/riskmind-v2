@@ -272,6 +272,60 @@ const resultFixture = { v2: [], v1: [
     experiments: [], validations: [] },
 ], counts: { v1: 2, v2: 0 } };
 
+function currentResultFixture(differentSample = false) {
+  const models = ["scorecard", "xgboost"].map((family, index) => ({ model_id: `model-${family}`, family,
+    algorithm: index ? "XGBOOST" : "WOE_LR", title: "基线", revision: `r${index + 1}`, activeScope: true,
+    frozen: true, verified: true, evidenceWarnings: [], model_sha256: `sha-${family}`, scopeFingerprint: "same-scope",
+    selected_features: index ? ["turnover", "balance"] : ["turnover"], feature_count: index ? 2 : 1,
+    params: {}, terms: { target: "bad", label_definition: "bad=1", sample_unit: "application" },
+    development: { auc: index ? .81 : .71, ks: .3, rows: 1200, sample_count: 1200 },
+    feature_details: [{ feature_id: "turnover", iv: .2, importance: index ? 5 : undefined }],
+    evaluations: [
+      { id: "development", label: "开发验证", verified: true, sampleFingerprint: differentSample && index ? "other-sample" : "same-sample",
+        metrics: { auc: index ? .81 : .71, ks: .3, sample_count: 1200, roc_curve: [{ fpr: 0, tpr: 0 }, { fpr: 1, tpr: 1 }] }, stability: {} },
+      { id: "oot", label: "独立 OOT", verified: true, sampleFingerprint: "oot-sample", metrics: { auc: index ? .8 : .7, ks: .29, sample_count: 300 }, stability: { pd_psi: { psi: .02 } } },
+    ], artifacts: [{ name: "model.json", path: `workspace/${family}/model.json`, size: 200, url: `/api/v2/cases/current/files?path=workspace/${family}/model.json` }],
+  }));
+  return { models, data: { v1: [], v2: [{ caseId: "current", models }] },
+    detail: { currentModels: models, experiments: [], research: { championRunId: "EXP01", runs: [{ id: "EXP01", title: "锚点", hypothesis: "实体隔离", changeSummary: "开发验证", metrics: { oof_auc: .73 }, decision: "promoted" }] } } };
+}
+
+test("current version dashboards switch evaluation samples and expose that version's downloads", async () => {
+  const fixture = currentResultFixture();
+  const browser = resultBrowser(async (url) => url.endsWith("/results") ? fixture.data : fixture.detail, true);
+  await browser.results.show();
+  assert.match(browser.workspace.innerHTML, /result-table/);
+  await browser.click(".result-open-model", 1);
+  assert.match(browser.workspace.innerHTML, /ROC 曲线/);
+  assert.match(browser.workspace.innerHTML, /<dt>AUC<\/dt><dd>0\.8100/);
+  await browser.click(".result-evaluation-button", 1);
+  assert.match(browser.workspace.innerHTML, /<dt>AUC<\/dt><dd>0\.8000/);
+  assert.doesNotMatch(browser.workspace.innerHTML, /0\.7100|0\.7000/);
+  await browser.click(".result-section-button", 3);
+  assert.match(browser.workspace.innerHTML, /workspace\/xgboost\/model\.json/);
+  assert.doesNotMatch(browser.workspace.innerHTML, /workspace\/scorecard\/model\.json/);
+  const summary = browser.workspace.innerHTML.match(/download="[^"]*模型摘要\.md" href="data:text\/plain;charset=utf-8,([^"]+)"/)?.[1];
+  assert.ok(summary);
+  assert.match(decodeURIComponent(summary), /sha-xgboost/);
+  assert.doesNotMatch(decodeURIComponent(summary), /sha-scorecard/);
+});
+
+test("model comparison calculates differences only for verified identical samples and scopes", async () => {
+  for (const differentSample of [false, true]) {
+    const fixture = currentResultFixture(differentSample);
+    const browser = resultBrowser(async () => fixture.data);
+    await browser.results.show();
+    await browser.click(".result-compare-toggle", 0);
+    await browser.click(".result-compare-toggle", 1);
+    await browser.click(".result-compare-open");
+    if (differentSample) assert.doesNotMatch(browser.workspace.innerHTML, /开发 AUC<\/th><td>0\.7100<\/td><td>0\.8100<small>/);
+    else assert.match(browser.workspace.innerHTML, /较首列 \+0\.1000/);
+    assert.match(browser.workspace.innerHTML, /导出对比/);
+    await browser.click(".result-compare-back");
+    assert.match(browser.workspace.innerHTML, /已选 2 个模型/);
+  }
+});
+
 test("project results expose each model and keep unfinished tasks without empty metric cards", async () => {
   const browser = resultBrowser(async () => resultFixture);
   await browser.results.show();

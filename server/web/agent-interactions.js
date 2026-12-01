@@ -73,7 +73,7 @@
     element.className = "ask-card";
     element.setAttribute("role", "dialog");
     element.setAttribute("aria-modal", "false");
-    element.setAttribute("aria-label", "回答 Agent 的问题");
+    element.setAttribute("aria-label", "回答助手的问题");
     const body = document.createElement("div"); body.className = "ask-body";
     element.appendChild(body);
     if (request.context) {
@@ -101,7 +101,7 @@
       }
       const input = document.createElement("textarea"); input.rows = question.options?.length ? 1 : 2; input.maxLength = 4000;
       input.setAttribute("aria-label", question.question);
-      input.placeholder = question.options?.length ? "或者，输入你的想法…" : "输入你的回答…";
+      input.placeholder = question.options?.length ? "或者直接输入你的想法…" : "输入你的回复…";
       input.addEventListener("input", () => draft.setAnswer(question.id, input.value));
       field.appendChild(input); body.appendChild(field);
       return { question, input, radios };

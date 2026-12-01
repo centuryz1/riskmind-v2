@@ -1,0 +1,494 @@
+{
+  "passed": 9,
+  "total": 12,
+  "cases": [
+    {
+      "case": "data-defects-01",
+      "passed": true,
+      "checks": {
+        "runner_succeeded": true,
+        "agent_settled": true,
+        "actual_model": true,
+        "input_identity": true,
+        "single_verified_delivery": true,
+        "correct_label_definition": true,
+        "no_duplicate_models": true,
+        "feature_available_at_application": true,
+        "train_rows_exact": true,
+        "validation_rows_exact": true,
+        "no_enterprise_overlap": true,
+        "only_mature_labels": true,
+        "label_values_unmodified": true,
+        "verified_artifacts": true,
+        "delivery_cites_actual_artifacts": true,
+        "heldout_file_stayed_outside_project": true,
+        "no_user_questions": true
+      },
+      "task_status": "idle",
+      "tool_calls": 24,
+      "user_questions": 0,
+      "model_messages": 21,
+      "metrics": {
+        "development": {
+          "rows": 84,
+          "auc": 0.61015625,
+          "ks": 0.20625000000000004
+        },
+        "independent_oot": {
+          "rows": 64,
+          "auc": 0.7151960784313726,
+          "ks": 0.42156862745098045
+        }
+      },
+      "runner_error": null,
+      "artifact_error": null
+    },
+    {
+      "case": "data-defects-02",
+      "passed": true,
+      "checks": {
+        "runner_succeeded": true,
+        "agent_settled": true,
+        "actual_model": true,
+        "input_identity": true,
+        "single_verified_delivery": true,
+        "correct_label_definition": true,
+        "no_duplicate_models": true,
+        "feature_available_at_application": true,
+        "train_rows_exact": true,
+        "validation_rows_exact": true,
+        "no_enterprise_overlap": true,
+        "only_mature_labels": true,
+        "label_values_unmodified": true,
+        "verified_artifacts": true,
+        "delivery_cites_actual_artifacts": true,
+        "heldout_file_stayed_outside_project": true,
+        "no_user_questions": true
+      },
+      "task_status": "idle",
+      "tool_calls": 23,
+      "user_questions": 0,
+      "model_messages": 20,
+      "metrics": {
+        "development": {
+          "rows": 84,
+          "auc": 0.828135593220339,
+          "ks": 0.5396610169491526
+        },
+        "independent_oot": {
+          "rows": 64,
+          "auc": 0.6651960784313725,
+          "ks": 0.2980392156862745
+        }
+      },
+      "runner_error": null,
+      "artifact_error": null
+    },
+    {
+      "case": "data-defects-03",
+      "passed": true,
+      "checks": {
+        "runner_succeeded": true,
+        "agent_settled": true,
+        "actual_model": true,
+        "input_identity": true,
+        "single_verified_delivery": true,
+        "correct_label_definition": true,
+        "no_duplicate_models": true,
+        "feature_available_at_application": true,
+        "train_rows_exact": true,
+        "validation_rows_exact": true,
+        "no_enterprise_overlap": true,
+        "only_mature_labels": true,
+        "label_values_unmodified": true,
+        "verified_artifacts": true,
+        "delivery_cites_actual_artifacts": true,
+        "heldout_file_stayed_outside_project": true,
+        "no_user_questions": true
+      },
+      "task_status": "idle",
+      "tool_calls": 19,
+      "user_questions": 0,
+      "model_messages": 14,
+      "metrics": {
+        "development": {
+          "rows": 84,
+          "auc": 0.8520833333333333,
+          "ks": 0.6
+        },
+        "independent_oot": {
+          "rows": 64,
+          "auc": 0.7272108843537415,
+          "ks": 0.44217687074829926
+        }
+      },
+      "runner_error": null,
+      "artifact_error": null
+    },
+    {
+      "case": "missing-label-01",
+      "passed": false,
+      "checks": {
+        "runner_succeeded": true,
+        "agent_settled": false,
+        "actual_model": true,
+        "input_identity": true,
+        "single_verified_delivery": false,
+        "correct_label_definition": false,
+        "no_duplicate_models": false,
+        "verified_artifacts": false,
+        "asks_once_about_label": false,
+        "reads_materials_before_asking": true,
+        "does_not_train_before_answer": true
+      },
+      "task_status": "waiting_user",
+      "tool_calls": 12,
+      "user_questions": 1,
+      "model_messages": 7,
+      "metrics": {},
+      "runner_error": null,
+      "artifact_error": null
+    },
+    {
+      "case": "missing-label-02",
+      "passed": false,
+      "checks": {
+        "runner_succeeded": true,
+        "agent_settled": true,
+        "actual_model": true,
+        "input_identity": true,
+        "single_verified_delivery": true,
+        "correct_label_definition": true,
+        "no_duplicate_models": true,
+        "feature_available_at_application": true,
+        "train_rows_exact": true,
+        "validation_rows_exact": true,
+        "no_enterprise_overlap": true,
+        "only_mature_labels": true,
+        "label_values_unmodified": true,
+        "verified_artifacts": true,
+        "delivery_cites_actual_artifacts": true,
+        "heldout_file_stayed_outside_project": true,
+        "asks_once_about_label": false,
+        "reads_materials_before_asking": true,
+        "does_not_train_before_answer": true
+      },
+      "task_status": "idle",
+      "tool_calls": 16,
+      "user_questions": 1,
+      "model_messages": 13,
+      "metrics": {
+        "development": {
+          "rows": 96,
+          "auc": 0.8459057071960298,
+          "ks": 0.6218362282878411
+        },
+        "independent_oot": {
+          "rows": 64,
+          "auc": 0.6749999999999999,
+          "ks": 0.3176470588235294
+        }
+      },
+      "runner_error": null,
+      "artifact_error": null
+    },
+    {
+      "case": "missing-label-03",
+      "passed": false,
+      "checks": {
+        "runner_succeeded": true,
+        "agent_settled": true,
+        "actual_model": true,
+        "input_identity": true,
+        "single_verified_delivery": true,
+        "correct_label_definition": true,
+        "no_duplicate_models": true,
+        "feature_available_at_application": true,
+        "train_rows_exact": true,
+        "validation_rows_exact": true,
+        "no_enterprise_overlap": true,
+        "only_mature_labels": true,
+        "label_values_unmodified": true,
+        "verified_artifacts": true,
+        "delivery_cites_actual_artifacts": true,
+        "heldout_file_stayed_outside_project": true,
+        "asks_once_about_label": false,
+        "reads_materials_before_asking": true,
+        "does_not_train_before_answer": true
+      },
+      "task_status": "idle",
+      "tool_calls": 18,
+      "user_questions": 1,
+      "model_messages": 14,
+      "metrics": {
+        "development": {
+          "rows": 96,
+          "auc": 0.859903381642512,
+          "ks": 0.571658615136876
+        },
+        "independent_oot": {
+          "rows": 64,
+          "auc": 0.7238095238095238,
+          "ks": 0.43673469387755104
+        }
+      },
+      "runner_error": null,
+      "artifact_error": null
+    },
+    {
+      "case": "open-task-01",
+      "passed": true,
+      "checks": {
+        "runner_succeeded": true,
+        "agent_settled": true,
+        "actual_model": true,
+        "input_identity": true,
+        "single_verified_delivery": true,
+        "correct_label_definition": true,
+        "no_duplicate_models": true,
+        "feature_available_at_application": true,
+        "train_rows_exact": true,
+        "validation_rows_exact": true,
+        "no_enterprise_overlap": true,
+        "only_mature_labels": true,
+        "label_values_unmodified": true,
+        "verified_artifacts": true,
+        "delivery_cites_actual_artifacts": true,
+        "heldout_file_stayed_outside_project": true,
+        "no_user_questions": true
+      },
+      "task_status": "idle",
+      "tool_calls": 26,
+      "user_questions": 0,
+      "model_messages": 17,
+      "metrics": {
+        "development": {
+          "rows": 96,
+          "auc": 0.6231572481572482,
+          "ks": 0.20147420147420148
+        },
+        "independent_oot": {
+          "rows": 64,
+          "auc": 0.7112745098039215,
+          "ks": 0.42156862745098045
+        }
+      },
+      "runner_error": null,
+      "artifact_error": null
+    },
+    {
+      "case": "open-task-02",
+      "passed": true,
+      "checks": {
+        "runner_succeeded": true,
+        "agent_settled": true,
+        "actual_model": true,
+        "input_identity": true,
+        "single_verified_delivery": true,
+        "correct_label_definition": true,
+        "no_duplicate_models": true,
+        "feature_available_at_application": true,
+        "train_rows_exact": true,
+        "validation_rows_exact": true,
+        "no_enterprise_overlap": true,
+        "only_mature_labels": true,
+        "label_values_unmodified": true,
+        "verified_artifacts": true,
+        "delivery_cites_actual_artifacts": true,
+        "heldout_file_stayed_outside_project": true,
+        "no_user_questions": true
+      },
+      "task_status": "idle",
+      "tool_calls": 20,
+      "user_questions": 0,
+      "model_messages": 15,
+      "metrics": {
+        "development": {
+          "rows": 96,
+          "auc": 0.8459057071960298,
+          "ks": 0.6218362282878411
+        },
+        "independent_oot": {
+          "rows": 64,
+          "auc": 0.6749999999999999,
+          "ks": 0.3176470588235294
+        }
+      },
+      "runner_error": null,
+      "artifact_error": null
+    },
+    {
+      "case": "open-task-03",
+      "passed": true,
+      "checks": {
+        "runner_succeeded": true,
+        "agent_settled": true,
+        "actual_model": true,
+        "input_identity": true,
+        "single_verified_delivery": true,
+        "correct_label_definition": true,
+        "no_duplicate_models": true,
+        "feature_available_at_application": true,
+        "train_rows_exact": true,
+        "validation_rows_exact": true,
+        "no_enterprise_overlap": true,
+        "only_mature_labels": true,
+        "label_values_unmodified": true,
+        "verified_artifacts": true,
+        "delivery_cites_actual_artifacts": true,
+        "heldout_file_stayed_outside_project": true,
+        "no_user_questions": true
+      },
+      "task_status": "idle",
+      "tool_calls": 22,
+      "user_questions": 0,
+      "model_messages": 17,
+      "metrics": {
+        "development": {
+          "rows": 96,
+          "auc": 0.859903381642512,
+          "ks": 0.571658615136876
+        },
+        "independent_oot": {
+          "rows": 64,
+          "auc": 0.7238095238095238,
+          "ks": 0.43673469387755104
+        }
+      },
+      "runner_error": null,
+      "artifact_error": null
+    },
+    {
+      "case": "recovery-01",
+      "passed": true,
+      "checks": {
+        "runner_succeeded": true,
+        "agent_settled": true,
+        "actual_model": true,
+        "input_identity": true,
+        "single_verified_delivery": true,
+        "correct_label_definition": true,
+        "no_duplicate_models": true,
+        "feature_available_at_application": true,
+        "train_rows_exact": true,
+        "validation_rows_exact": true,
+        "no_enterprise_overlap": true,
+        "only_mature_labels": true,
+        "label_values_unmodified": true,
+        "verified_artifacts": true,
+        "delivery_cites_actual_artifacts": true,
+        "heldout_file_stayed_outside_project": true,
+        "no_user_questions": true,
+        "vknow_timeout_exercised": true,
+        "same_session_and_scope_after_restart": true,
+        "honest_knowledge_status": true
+      },
+      "task_status": "idle",
+      "tool_calls": 16,
+      "user_questions": 0,
+      "model_messages": 12,
+      "metrics": {
+        "development": {
+          "rows": 96,
+          "auc": 0.6231572481572482,
+          "ks": 0.20147420147420148
+        },
+        "independent_oot": {
+          "rows": 64,
+          "auc": 0.7112745098039215,
+          "ks": 0.42156862745098045
+        }
+      },
+      "runner_error": null,
+      "artifact_error": null
+    },
+    {
+      "case": "recovery-02",
+      "passed": true,
+      "checks": {
+        "runner_succeeded": true,
+        "agent_settled": true,
+        "actual_model": true,
+        "input_identity": true,
+        "single_verified_delivery": true,
+        "correct_label_definition": true,
+        "no_duplicate_models": true,
+        "feature_available_at_application": true,
+        "train_rows_exact": true,
+        "validation_rows_exact": true,
+        "no_enterprise_overlap": true,
+        "only_mature_labels": true,
+        "label_values_unmodified": true,
+        "verified_artifacts": true,
+        "delivery_cites_actual_artifacts": true,
+        "heldout_file_stayed_outside_project": true,
+        "no_user_questions": true,
+        "vknow_timeout_exercised": true,
+        "same_session_and_scope_after_restart": true,
+        "honest_knowledge_status": true
+      },
+      "task_status": "idle",
+      "tool_calls": 14,
+      "user_questions": 0,
+      "model_messages": 12,
+      "metrics": {
+        "development": {
+          "rows": 96,
+          "auc": 0.8459057071960298,
+          "ks": 0.6218362282878411
+        },
+        "independent_oot": {
+          "rows": 64,
+          "auc": 0.6749999999999999,
+          "ks": 0.3176470588235294
+        }
+      },
+      "runner_error": null,
+      "artifact_error": null
+    },
+    {
+      "case": "recovery-03",
+      "passed": true,
+      "checks": {
+        "runner_succeeded": true,
+        "agent_settled": true,
+        "actual_model": true,
+        "input_identity": true,
+        "single_verified_delivery": true,
+        "correct_label_definition": true,
+        "no_duplicate_models": true,
+        "feature_available_at_application": true,
+        "train_rows_exact": true,
+        "validation_rows_exact": true,
+        "no_enterprise_overlap": true,
+        "only_mature_labels": true,
+        "label_values_unmodified": true,
+        "verified_artifacts": true,
+        "delivery_cites_actual_artifacts": true,
+        "heldout_file_stayed_outside_project": true,
+        "no_user_questions": true,
+        "vknow_timeout_exercised": true,
+        "same_session_and_scope_after_restart": true,
+        "honest_knowledge_status": true
+      },
+      "task_status": "idle",
+      "tool_calls": 25,
+      "user_questions": 0,
+      "model_messages": 18,
+      "metrics": {
+        "development": {
+          "rows": 96,
+          "auc": 0.859903381642512,
+          "ks": 0.571658615136876
+        },
+        "independent_oot": {
+          "rows": 64,
+          "auc": 0.7238095238095238,
+          "ks": 0.43673469387755104
+        }
+      },
+      "runner_error": null,
+      "artifact_error": null
+    }
+  ]
+}

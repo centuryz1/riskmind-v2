@@ -5,7 +5,7 @@ import argparse
 import hashlib
 import json
 from datetime import datetime, timezone
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 
 import numpy as np
 import pandas as pd
@@ -24,8 +24,16 @@ def canonical(value) -> bytes:
     return json.dumps(value, ensure_ascii=False, sort_keys=True, allow_nan=False, separators=(",", ":")).encode("utf8")
 
 
+def _numpy_json_value(value):
+    if isinstance(value, np.ndarray):
+        return value.tolist()
+    if isinstance(value, np.generic):
+        return value.item()
+    raise TypeError(f"Object of type {type(value).__name__} is not JSON serializable")
+
+
 def write_json(path: Path, value) -> None:
-    path.write_text(json.dumps(value, ensure_ascii=False, sort_keys=True, allow_nan=False, indent=2) + "\n", encoding="utf8")
+    path.write_text(json.dumps(value, ensure_ascii=False, sort_keys=True, allow_nan=False, indent=2, default=_numpy_json_value) + "\n", encoding="utf8")
 
 
 def read_json(path: Path):
@@ -233,6 +241,38 @@ def score_bands(labels, probabilities, scores=None, *, bins: int = 10) -> list[d
     return bands
 
 
+def prediction_risk_deciles(predictions: pd.DataFrame, *, bins: int = 10) -> list[dict]:
+    """Summarize verified prediction rows by PD, with band 1 at highest risk."""
+    if int(bins) != bins or bins < 1:
+        raise ValueError("bins must be a positive integer")
+    if not {"actual_label", "bad_probability"}.issubset(predictions.columns):
+        raise ValueError("预测文件须包含 actual_label 与 bad_probability")
+    labels = predictions["actual_label"].to_numpy()
+    probabilities = predictions["bad_probability"].to_numpy(dtype=float)
+    if not len(labels) or not np.isin(labels, [0, 1]).all():
+        raise ValueError("预测文件的 actual_label 须为非空的 0/1 标签")
+    if not np.isfinite(probabilities).all() or ((probabilities < 0) | (probabilities > 1)).any():
+        raise ValueError("预测文件的 bad_probability 须为 0 到 1 的有限数值")
+    order = np.argsort(-probabilities, kind="stable")
+    # Quantiles of the rank keep groups nearly equal even when probabilities tie.
+    band_ids = pd.qcut(np.arange(len(order)), min(int(bins), len(order)), labels=False)
+    overall_bad_rate = float(np.mean(labels))
+    rows = []
+    for band in np.unique(band_ids):
+        index = order[band_ids == band]
+        bad_count = int(labels[index].sum())
+        bad_rate = bad_count / len(index)
+        rows.append({
+            "decile": int(band) + 1,
+            "sample_count": len(index),
+            "bad_count": bad_count,
+            "bad_rate": bad_rate,
+            "mean_pd": float(probabilities[index].mean()),
+            "lift": bad_rate / overall_bad_rate if overall_bad_rate > 0 else 0.0,
+        })
+    return rows
+
+
 def empty_output(output_dir):
     output = Path(output_dir).resolve()
     if output.exists() and (not output.is_dir() or any(output.iterdir())):
@@ -300,6 +340,101 @@ def score(model_dir, frame):
     return score_from_probability(predict(folder, frame), read_json(folder / "model.json")["score_scale"])
 
 
+def _check_evaluation_path(value, filename, folder, input_sha, case_root=None):
+    """Rebase old absolute paths by their checked evaluation suffix, never read outside the model."""
+    if not isinstance(value, str) or not value:
+        raise ValueError("Saved evaluation path is missing")
+    normalized = value.replace("\\", "/")
+    posix, windows = PurePosixPath(normalized), PureWindowsPath(normalized)
+    if ".." in posix.parts or (windows.drive and not windows.is_absolute()):
+        raise ValueError("Saved evaluation path is invalid")
+    suffixes = (("eval", input_sha[:16], filename), ("evaluations", input_sha, filename))
+    if posix.is_absolute() or windows.is_absolute():
+        if not any(tuple(posix.parts[-3:]) == suffix for suffix in suffixes):
+            raise ValueError("Saved evaluation path does not match the input checksum")
+        return
+    candidates = {(folder / Path(*suffix)).resolve() for suffix in suffixes}
+    roots = [folder] + ([case_root] if case_root is not None else [])
+    if not any((root / normalized).resolve() in candidates for root in roots):
+        raise ValueError("Saved evaluation path is outside the expected model evaluation")
+
+
+def evaluation_paths(model_dir: str | Path, evaluation: str | dict, *, case_root=None, migrate=False) -> tuple[Path, Path]:
+    """Resolve and verify short or legacy evaluation paths under the current model root.
+
+    Pass a full input SHA256 to find an evaluation (or obtain paths for a new one),
+    or a receipt/report dict to require matching saved evidence. Project-relative
+    report paths require case_root. migrate=True moves verified legacy evidence to
+    eval/<16-character-prefix> and atomically makes receipt paths model-relative.
+    No model, prediction, metric, hash or evaluated_at value is changed.
+    """
+    folder, manifest, model_sha = verify_bundle(model_dir)
+    record = evaluation if isinstance(evaluation, dict) else None
+    input_sha = record.get("input_sha256") if record is not None else evaluation
+    if not isinstance(input_sha, str) or len(input_sha) != 64 or any(c not in "0123456789abcdef" for c in input_sha):
+        raise ValueError("Evaluation requires a full input SHA256 checksum")
+    root = Path(case_root).resolve() if case_root is not None else None
+    if root is not None and not folder.is_relative_to(root):
+        raise ValueError("Evaluation model path is outside the case root")
+    short, legacy = folder / "eval" / input_sha[:16], folder / "evaluations" / input_sha
+    for candidate in (short, legacy):
+        if not candidate.resolve().is_relative_to(folder):
+            raise ValueError("Evaluation path is outside the frozen model")
+    present = [candidate for candidate in (short, legacy) if candidate.exists()]
+    if len(present) > 1:
+        raise ValueError("Conflicting saved evaluation directories; checksum review required")
+    directory = present[0] if present else short
+    receipt_path, prediction_path = directory / "receipt.json", directory / "predictions.csv"
+    if any(not path.resolve().is_relative_to(folder) for path in (receipt_path, prediction_path)):
+        raise ValueError("Evaluation file path is outside the frozen model")
+    if not receipt_path.is_file():
+        if present or record is not None or migrate:
+            raise ValueError("Saved evaluation receipt is missing; checksum review required")
+        return receipt_path, prediction_path
+    receipt = read_json(receipt_path)
+    if (receipt.get("model_sha256") != model_sha or receipt.get("input_sha256") != input_sha
+            or receipt.get("target") != manifest["target"] or not prediction_path.is_file()
+            or sha256_file(prediction_path) != receipt.get("prediction_sha256")):
+        raise ValueError("Saved evaluation receipt checksum/hash mismatch")
+    for item in (receipt, record):
+        if item is not None:
+            for field, filename in (("receipt_path", "receipt.json"), ("prediction_path", "predictions.csv")):
+                _check_evaluation_path(item.get(field), filename, folder, input_sha, root)
+    if record is not None and any(record.get(field) != receipt.get(field) for field in
+                                  ("model_sha256", "input_sha256", "prediction_sha256", "metrics", "target", "evaluated_at")):
+        raise ValueError("Saved evaluation receipt checksum or content does not match the project record")
+    predictions = pd.read_csv(prediction_path, float_precision="round_trip")
+    if (not {"actual_label", "bad_probability", "row_index"}.issubset(predictions.columns)
+            or not predictions["actual_label"].isin([0, 1]).all()
+            or not np.array_equal(predictions["row_index"].to_numpy(), np.arange(len(predictions)))
+            or set(predictions["actual_label"].unique()) != {0, 1}):
+        raise ValueError("Saved evaluation prediction content is invalid")
+    probabilities = predictions["bad_probability"].to_numpy(dtype=float)
+    if ((probabilities < 0) | (probabilities > 1)).any() or metrics(predictions["actual_label"].to_numpy(), probabilities) != receipt.get("metrics"):
+        raise ValueError("Saved evaluation prediction metrics/checksum mismatch")
+    if root is not None and record is not None and record.get("oot_path"):
+        source = (root / record["oot_path"]).resolve()
+        if not source.is_relative_to(root):
+            raise ValueError("Evaluation input path is outside the case root")
+        if sha256_file(source) != input_sha:
+            raise ValueError("Evaluation input checksum mismatch")
+    if migrate:
+        if directory != short:
+            short.parent.mkdir(exist_ok=True)
+            directory.rename(short)
+            receipt_path, prediction_path = short / "receipt.json", short / "predictions.csv"
+        portable = {**receipt, "receipt_path": receipt_path.relative_to(folder).as_posix(),
+                    "prediction_path": prediction_path.relative_to(folder).as_posix()}
+        if portable != receipt:
+            pending = receipt_path.with_suffix(".pending")
+            try:
+                write_json(pending, portable)
+                pending.replace(receipt_path)
+            finally:
+                pending.unlink(missing_ok=True)
+    return receipt_path, prediction_path
+
+
 def evaluate(model_dir: str | Path, test_path: str | Path, target: str) -> dict:
     folder, manifest, model_sha = verify_bundle(model_dir)
     if target != manifest["target"]:
@@ -316,20 +451,19 @@ def evaluate(model_dir: str | Path, test_path: str | Path, target: str) -> dict:
         predictions["score"] = score(folder, frame)
     csv = predictions.to_csv(index=False).encode("utf8")
     prediction_sha = hashlib.sha256(csv).hexdigest()
-    evaluation_dir = folder / "evaluations" / input_sha
-    receipt_path, prediction_path = evaluation_dir / "receipt.json", evaluation_dir / "predictions.csv"
+    receipt_path, prediction_path = evaluation_paths(folder, input_sha)
     if receipt_path.exists():
         receipt = read_json(receipt_path)
         if receipt.get("model_sha256") != model_sha or receipt.get("input_sha256") != input_sha or receipt.get("metrics") != actual_metrics or receipt.get("prediction_sha256") != prediction_sha or not prediction_path.is_file() or sha256_file(prediction_path) != prediction_sha:
             raise ValueError("Saved evaluation receipt checksum or metrics mismatch")
-        return {**receipt, "reused": True}
-    evaluation_dir.mkdir(parents=True, exist_ok=True)
+        return {**receipt, "receipt_path": str(receipt_path), "prediction_path": str(prediction_path), "reused": True}
+    receipt_path.parent.mkdir(parents=True, exist_ok=True)
     prediction_path.write_bytes(csv)
     receipt = {"model_sha256": model_sha, "input_sha256": input_sha, "target": target, "metrics": actual_metrics,
                "prediction_sha256": prediction_sha, "evaluated_at": datetime.now(timezone.utc).isoformat(),
-               "receipt_path": str(receipt_path), "prediction_path": str(prediction_path)}
+               "receipt_path": receipt_path.relative_to(folder).as_posix(), "prediction_path": prediction_path.relative_to(folder).as_posix()}
     write_json(receipt_path, receipt)
-    return {**receipt, "reused": False}
+    return {**receipt, "receipt_path": str(receipt_path), "prediction_path": str(prediction_path), "reused": False}
 
 
 def evaluate_with_stability(model_dir: str | Path, test_path: str | Path, target: str, reference_probabilities=None) -> dict:

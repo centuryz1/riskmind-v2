@@ -81,6 +81,12 @@ def compare_with_scorecard(case_root):
         raise ValueError("评分卡与 XGBoost 使用了不同的开发验证集，无法直接对照")
     sc_preds = pd.read_csv(project_base.within(root, sc["verification"]["predictions"]))
     xg_preds = pd.read_csv(project_base.within(root, xg["verification"]["predictions"]))
+    if not np.array_equal(sc_preds[["row_index", "actual_label"]], xg_preds[["row_index", "actual_label"]]):
+        raise ValueError("评分卡与 XGBoost 的逐笔预测行号或实际标签不一致，无法直接对照")
+    risk_deciles = {
+        "scorecard": shared.prediction_risk_deciles(sc_preds),
+        "xgboost": shared.prediction_risk_deciles(xg_preds),
+    }
     corr = float(np.corrcoef(sc_preds["bad_probability"], xg_preds["bad_probability"])[0, 1]) if len(sc_preds) > 1 else 1.0
     sc_m = sc["verification"]["metrics"]
     xg_m = xg["verification"]["metrics"]
@@ -94,6 +100,7 @@ def compare_with_scorecard(case_root):
             "ks": float(xg_m["ks"] - sc_m["ks"]),
         },
         "probability_correlation": corr if np.isfinite(corr) else None,
+        "development_risk_deciles": risk_deciles,
     }
     out_json = project_base.within(root, "workspace/xgboost/scorecard-comparison.json")
     out_md = project_base.within(root, "workspace/xgboost/scorecard-comparison.md")
@@ -106,6 +113,14 @@ def compare_with_scorecard(case_root):
         f"| 评分卡 (WOE-LR) | {sc_m['auc']:.4f} | {sc_m['ks']:.4f} | `{sc['baseline']['model_sha256'][:12]}` |",
         f"| XGBoost | {xg_m['auc']:.4f} | {xg_m['ks']:.4f} | `{xg['baseline']['model_sha256'][:12]}` |",
         f"| 差值 (XGB - SC) | {comparison['delta_xgboost_minus_scorecard']['auc']:+.4f} | {comparison['delta_xgboost_minus_scorecard']['ks']:+.4f} | - |",
+        "", "## 开发验证风险分档", "",
+        "第 1 档预测风险最高。两个模型分别按自身预测风险排序。", "",
+        "| 档位 | 评分卡样本数 | 评分卡坏率 | XGBoost 样本数 | XGBoost 坏率 |",
+        "| ---: | ---: | ---: | ---: | ---: |",
+        *[
+            f"| {s['decile']} | {s['sample_count']} | {s['bad_rate']:.2%} | {x['sample_count']} | {x['bad_rate']:.2%} |"
+            for s, x in zip(risk_deciles["scorecard"], risk_deciles["xgboost"])
+        ],
     ]) + "\n"
     out_md.write_text(md, encoding="utf8")
     return {**comparison, "json_path": out_json.relative_to(root).as_posix(), "markdown_path": out_md.relative_to(root).as_posix()}

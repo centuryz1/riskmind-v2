@@ -53,6 +53,7 @@ export async function createInteractionFixture(overrides: Partial<AppConfig> = {
 			{ id: "interaction-fixture", name: "本地交互测试", reasoning: false, input: ["text"], contextWindow: 32768, maxTokens: 2048, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } },
 			{ id: "interaction-alternate", name: "本地备用模型", reasoning: false, input: ["text"], contextWindow: 32768, maxTokens: 2048, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } },
 			{ id: "interaction-reasoning", name: "本地推理模型", reasoning: true, input: ["text"], contextWindow: 32768, maxTokens: 2048, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } },
+			{ id: "interaction-vision", name: "本地图表测试", reasoning: false, input: ["text", "image"], contextWindow: 32768, maxTokens: 2048, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } },
 		] },
 	} }));
 	fs.writeFileSync(path.join(agentDir, "settings.json"), JSON.stringify({ defaultProvider: "interaction-fixture", defaultModel: "interaction-fixture" }));

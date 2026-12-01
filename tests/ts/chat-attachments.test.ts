@@ -3,6 +3,7 @@ import * as fs from "node:fs";
 import * as http from "node:http";
 import * as os from "node:os";
 import * as path from "node:path";
+import * as zlib from "node:zlib";
 import { after, before, describe, it } from "node:test";
 import { KernelManager } from "../../extensions/agent-workspace/python-kernel-client.ts";
 import { CaseService } from "../../server/case-service.ts";
@@ -458,5 +459,67 @@ describe("Chat image and data attachments", { concurrency: false }, () => {
 		assert.equal(imageMessage.content.filter((part: any) => part.type === "image_url").length, 1);
 		await sendAndSettle(caseId, "现在切换模型", [], "fixture-text");
 		assert.equal(requests.at(-1).model, "fixture-text");
+	});
+
+	it("preserves original uploaded image bytes while resizing oversized image attachments for the model", async () => {
+		const width = 500;
+		const height = 500;
+		const raw = Buffer.alloc(height * (1 + width * 3));
+		let seed = 0x12345678;
+		for (let y = 0; y < height; y++) {
+			const rowStart = y * (1 + width * 3);
+			raw[rowStart] = 0; // filter type None
+			for (let x = 0; x < width * 3; x++) {
+				seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+				raw[rowStart + 1 + x] = seed >>> 24;
+			}
+		}
+		const crc32 = (buf: Buffer): number => {
+			let c = 0xffffffff;
+			for (const b of buf) {
+				c ^= b;
+				for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (c & 1 ? 0xedb88320 : 0);
+			}
+			return (c ^ 0xffffffff) >>> 0;
+		};
+		const chunk = (type: string, data: Buffer): Buffer => {
+			const typeBuf = Buffer.from(type, "ascii");
+			const lenBuf = Buffer.alloc(4);
+			lenBuf.writeUInt32BE(data.length, 0);
+			const crcBuf = Buffer.alloc(4);
+			crcBuf.writeUInt32BE(crc32(Buffer.concat([typeBuf, data])), 0);
+			return Buffer.concat([lenBuf, typeBuf, data, crcBuf]);
+		};
+		const ihdr = Buffer.alloc(13);
+		ihdr.writeUInt32BE(width, 0);
+		ihdr.writeUInt32BE(height, 4);
+		ihdr[8] = 8; // bit depth
+		ihdr[9] = 2; // RGB
+		const largePng = Buffer.concat([
+			Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+			chunk("IHDR", ihdr),
+			chunk("IDAT", zlib.deflateSync(raw)),
+			chunk("IEND", Buffer.alloc(0)),
+		]);
+		assert.ok(largePng.length > 400 * 1024, `expected large PNG > 400 KB, got ${largePng.length}`);
+
+		const caseId = await createCase();
+		const uploaded = await upload(caseId, [{ name: "large-chart.png", bytes: largePng, type: "image/png" }]);
+		assert.equal(uploaded.status, 201, await uploaded.clone().text());
+		const attachment = (await uploaded.json()).attachments[0];
+
+		const downloaded = await fetch(`${baseUrl}${attachment.url}`);
+		assert.equal(downloaded.status, 200);
+		assert.deepEqual(Buffer.from(await downloaded.arrayBuffer()), largePng, "download endpoint must serve exact original bytes");
+
+		const beforeRequests = requests.length;
+		await sendAndSettle(caseId, "请分析这张大图", [attachment.id], "fixture-vision");
+		assert.equal(requests.length, beforeRequests + 1);
+		const userMessage = requests.at(-1).messages.filter((m: any) => m.role === "user").at(-1);
+		const imageParts = userMessage.content.filter((p: any) => p.type === "image_url");
+		assert.equal(imageParts.length, 1);
+		const match = String(imageParts[0].image_url?.url || "").match(/^data:image\/\w+;base64,([A-Za-z0-9+/=]+)$/);
+		assert.ok(match, "expected valid image data URL");
+		assert.ok(match[1].length <= 320 * 1024, `expected compressed base64 <= 320 KB, got ${match[1].length}`);
 	});
 });

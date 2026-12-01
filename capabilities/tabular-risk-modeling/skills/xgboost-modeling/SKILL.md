@@ -19,6 +19,8 @@ XGBoost 可以学习非线性与变量交互。根据样本量、类别比例、
 3. 需要对比同验证集上的评分卡基线时，调用 `xgb_proj["compare_with_scorecard"](CASE_ROOT)` 生成 `workspace/xgboost/scorecard-comparison.json` 与 `.md`。
 4. 需要评估独立 OOT 与 PSI 稳定性时，调用 `xgb_proj["evaluate_oot"](CASE_ROOT, revision, oot_path)`。
 
+续做时从 `xgb_proj["resume"](CASE_ROOT)["revision"]` 取当前口径，逐笔预测路径以核验回执为准。逐笔文件使用 `actual_label` 与 `bad_probability`。同样本对照 JSON 的 `development_risk_deciles` 含两个模型的 Dev 分档。独立 OOT 分档可将回执的 `prediction_path` 读为 DataFrame，再调用同目录 `shared.py` 的 `prediction_risk_deciles`，第 1 档风险最高。
+
 ## 独立训练脚本
 
 使用 `dev_read` 读取只读能力资源。本文件所在目录向上两级是能力根目录，根据 Skill 的绝对路径定位脚本。在 `python_exec` 中运行：
@@ -42,3 +44,7 @@ result = recipe["train"](
 使用开发验证判断是否值得增加实验，对比评分卡时保持相同样本和指标口径。新实验保存到新目录，避免覆盖冻结模型。保存模型、预处理和清单及其 SHA256 后，通过 `shared.evaluate` 对独立测试数据评估。
 
 `shared.predict(model_dir, frame)` 从已保存 Booster 与预处理返回标签 1 的概率。解释和报告应结合实际指标、变量关系、样本外稳定性与已知限制，避免把合成数据表现说成业务结果。[demo.py](../../scripts/demo.py) 可运行同一划分下的评分卡和 XGBoost 演示。
+
+## 与实验主控台协同（上限摸底与受控对照）
+
+当 XGBoost 用于**信号上限摸底**或与评分卡进行**同折同口径控制变量对照**时，可加载 `<能力目录>/scripts/experiment_engine.py` 调用 `decompose_ceiling` 与 `paired_cluster_bootstrap`，并通过 `research_record_experiment` 将结果写入项目实验台总账（`kind="diagnostic"` 用于天花板拆解，`kind="ablation"` 用于受控树参/特征实验），确保与评分卡共享同一把评估尺子和防泄露红线。
