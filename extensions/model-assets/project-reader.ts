@@ -3,7 +3,7 @@ import * as path from "node:path";
 import type { CaseService } from "../../server/case-service.ts";
 import { projectPath, readJson } from "../../server/project-storage.ts";
 import type { ModelAssetProjectReader } from "../riskmind-modeling/assets-service.ts";
-import { currentModelSummary, readCurrentModelAssets } from "./current-results.ts";
+import { currentModelSummary, readCurrentModelAssets, readProjectDictionary } from "./current-results.ts";
 
 /** Read existing aggregate model records without constructing the old runtime. */
 export class ModelAssetProjects implements ModelAssetProjectReader {
@@ -58,6 +58,14 @@ export class ModelAssetProjects implements ModelAssetProjectReader {
       exploratoryExpCount: experiments.filter((item) => item.kind === "EXPLORATORY").length };
     const features = read("work/features/analysis.json");
     const featureItems = Array.isArray(features?.features) ? features.features : Array.isArray(features?.items) ? features.items : [];
+    const dictionary = readProjectDictionary(root);
+    const mergedFeatures = new Map<string, any>();
+    for (const [field, meta] of dictionary.entries()) mergedFeatures.set(field, meta);
+    for (const feature of featureItems) {
+      const id = feature.feature_id || feature.name || feature.feature || feature.column;
+      if (!id) continue;
+      mergedFeatures.set(id, { ...(mergedFeatures.get(id) || {}), ...feature, feature_id: id });
+    }
     return {
       ...current, snapshot, datasetVersion, validation, experiments,
       dataFiles: { ...current.dataFiles, dataset: datasetVersion ? {
@@ -67,7 +75,8 @@ export class ModelAssetProjects implements ModelAssetProjectReader {
       auditSummary: audit ? { rows: audit.rows, columnCount: audit.column_count ?? audit.columns?.length } : null,
       planSummary: plan ? { algorithm: plan.model_spec?.algorithm, features: plan.features ?? [], featureCount: plan.features?.length ?? 0 } : null,
       splitSummary: split ? { rows: split.rows, badRate: split.label?.positive_rate } : null,
-      features: featureItems.map((feature: any) => ({ ...feature, feature_id: feature.feature_id || feature.name || feature.feature || feature.column })),
+      features: [...mergedFeatures.values()],
+      featureLabels: currentModels.featureLabels,
       currentModels: currentModels.models, research: currentModels.research, resultWarnings: currentModels.warnings,
       records: [], frozen_models: currentModels.models.filter((model) => model.frozen).map((model) => ({
         algorithm: model.algorithm, model_sha: model.model_sha256,

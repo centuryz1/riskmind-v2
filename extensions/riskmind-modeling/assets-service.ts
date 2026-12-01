@@ -665,6 +665,7 @@ export class AssetsService {
 					featureCount: best?.feature_count ?? d.planSummary?.featureCount ?? null,
 					validated: d.snapshot.validated,
 					models: (d.currentModels || []).map(currentModelSummary),
+					featureLabels: d.featureLabels || {},
 					research: d.research ? { championRunId: d.research.championRunId, runCount: d.research.runs.length } : null,
 					resultWarnings: d.resultWarnings || [],
 					hasBundle: Boolean(d.delivery?.hasBundle),

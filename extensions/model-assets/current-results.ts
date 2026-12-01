@@ -63,6 +63,95 @@ function csvRecords(text: string): string[][] {
   return rows;
 }
 
+function readCsvObjects(root: string, reference: any, maxBytes = 5_000_000): Record<string, string>[] {
+  const file = savedPath(root, reference);
+  try {
+    if (!file || !fs.statSync(file).isFile() || fs.statSync(file).size > maxBytes) return [];
+    const [rawHeaders, ...records] = csvRecords(fs.readFileSync(file, "utf8").replace(/^\uFEFF/, ""));
+    if (!rawHeaders?.length) return [];
+    const headers = rawHeaders.map((h) => h.trim());
+    return records.filter((row) => row.some((cell) => cell.trim())).map((row) =>
+      Object.fromEntries(headers.map((header, i) => [header, (row[i] ?? "").trim()])));
+  } catch { return []; }
+}
+
+const numOrNull = (value: any): number | null => {
+  if (value === null || value === undefined || value === "") return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
+};
+
+const boolOrNull = (value: any): boolean | null => {
+  const text = String(value ?? "").trim().toLowerCase();
+  if (text === "true" || text === "1" || text === "yes" || text === "是") return true;
+  if (text === "false" || text === "0" || text === "no" || text === "否") return false;
+  return null;
+};
+
+export function readProjectDictionary(root: string): Map<string, any> {
+  const map = new Map<string, any>();
+  for (const row of readCsvObjects(root, "inputs/dictionary.csv")) {
+    const field = row.field || row.field_name || row.column || row.feature || row.name_en || "";
+    if (!field) continue;
+    const indicatorName = row.name || row.indicator_name || row.cn_name || row.label || "";
+    map.set(field, {
+      feature_id: field,
+      indicator_name: indicatorName && indicatorName !== field ? indicatorName : undefined,
+      role: row.role || undefined,
+      dtype: row.dtype || row.data_type || row.type || undefined,
+      unit: row.unit || undefined,
+      available_at: row.available_at || undefined,
+      definition: row.definition || row.description || row.meaning || undefined,
+      missing_meaning: row.missing_meaning || undefined,
+    });
+  }
+  return map;
+}
+
+function readFeatureScreening(root: string): Map<string, any> {
+  const map = new Map<string, any>();
+  for (const row of readCsvObjects(root, "workspace/feature_screening.csv")) {
+    const field = row.feature || row.field || row.field_name || row.column || "";
+    if (!field) continue;
+    map.set(field, {
+      screening_iv: numOrNull(row.iv),
+      missing_rate: numOrNull(row.missing_rate ?? row.miss_tr),
+      missing_rate_dev: numOrNull(row.miss_dev),
+      psi_dev: numOrNull(row.psi_dev ?? row.train_dev_shift),
+      monotonic: boolOrNull(row.monotonic),
+      corr_partner: row.corr_partner || undefined,
+      corr_abs: numOrNull(row.corr_abs ?? row.max_abs_corr),
+      screening_bins: numOrNull(row.bins ?? row.n_bins),
+    });
+  }
+  return map;
+}
+
+function readStrategyCutoffs(root: string, reference: string): Record<string, any[]> | null {
+  const rows = readCsvObjects(root, reference);
+  if (!rows.length) return null;
+  const grouped: Record<string, any[]> = {};
+  for (const row of rows) {
+    const split = (row.split || "dev").toLowerCase();
+    const key = split === "oot" ? "oot" : "development";
+    const entry = {
+      approval_rate: numOrNull(row.approval_rate),
+      reject_rate: numOrNull(row.reject_rate),
+      cutoff_score: numOrNull(row.cutoff_score),
+      approved_count: numOrNull(row.approved_count),
+      approved_bad_count: numOrNull(row.approved_bad_count),
+      approved_bad_rate: numOrNull(row.approved_bad_rate),
+      rejected_count: numOrNull(row.rejected_count),
+      rejected_bad_rate: numOrNull(row.rejected_bad_rate),
+      bad_capture_rate: numOrNull(row.bad_capture_rate),
+      bad_rate_reduction: numOrNull(row.bad_rate_reduction),
+    };
+    if (entry.approval_rate === null && entry.cutoff_score === null) continue;
+    (grouped[key] ||= []).push(entry);
+  }
+  return Object.keys(grouped).length ? grouped : null;
+}
+
 function predictionDiagnostics(root: string, reference: any, expected: any): any {
   const file = savedPath(root, reference);
   if (!file || fs.statSync(file).size > 20_000_000) return {};
@@ -96,12 +185,16 @@ function predictionDiagnostics(root: string, reference: any, expected: any): any
   const plotted = points.filter((_, index) => index === 0 || index === points.length - 1 || index === peak || index % Math.max(1, Math.ceil(points.length / 100)) === 0);
   const deciles = [];
   const binCount = Math.min(10, pairs.length);
+  let cumBad = 0;
   for (let i = 0; i < binCount; i++) {
     const part = pairs.slice(Math.floor(i * pairs.length / binCount), Math.floor((i + 1) * pairs.length / binCount));
     if (!part.length) continue;
     const events = part.reduce((sum, row) => sum + row.y, 0);
+    cumBad += events;
     deciles.push({ decile: i + 1, sample_count: part.length, bad_count: events, bad_rate: events / part.length,
-      mean_pd: part.reduce((sum, row) => sum + row.p, 0) / part.length, lift: events / part.length / (bad / pairs.length) });
+      mean_pd: part.reduce((sum, row) => sum + row.p, 0) / part.length,
+      cum_bad_capture: cumBad / bad,
+      lift: events / part.length / (bad / pairs.length) });
   }
   return { roc_curve: plotted, ks_curve: { points: plotted, max_ks: ks, max_ks_pop_rate: points[peak].pop_rate },
     deciles, calibration: deciles.map((row) => ({ mean_pd: row.mean_pd, event_rate: row.bad_rate })),
@@ -111,12 +204,29 @@ function predictionDiagnostics(root: string, reference: any, expected: any): any
 export function currentModelSummary(model: any): any {
   return { ...model, train: metricSummary(model.train), development: metricSummary(model.development),
     evaluations: model.evaluations.map((evaluation: any) => ({ ...evaluation, metrics: metricSummary(evaluation.metrics),
+      scoreBands: undefined,
       stability: evaluation.stability?.pd_psi ? { pd_psi: { psi: evaluation.stability.pd_psi.psi } } : {} })),
-    feature_details: undefined, artifacts: undefined, reportMarkdown: undefined };
+    scorecard: undefined, strategyCutoffs: undefined,
+    feature_details: undefined, artifacts: undefined, reportMarkdown: undefined, comparisonReportMarkdown: undefined };
 }
 
 export function readCurrentModelAssets(root: string, artifacts: ProjectFile[]) {
   const models: any[] = [], warnings: string[] = [];
+  const dictionary = readProjectDictionary(root);
+  const screening = readFeatureScreening(root);
+  const mergeFeatureMeta = (featureId: string, base: any) => {
+    const dict = dictionary.get(featureId) || {};
+    const screen = screening.get(featureId) || {};
+    const merged: any = { ...dict, ...base, feature_id: featureId };
+    if (!finite(merged.iv) && finite(screen.screening_iv)) { merged.iv = screen.screening_iv; merged.iv_source = "screening"; }
+    if (!finite(merged.missing_rate) && finite(screen.missing_rate)) merged.missing_rate = screen.missing_rate;
+    if (!finite(merged.missing_rate_dev) && finite(screen.missing_rate_dev)) merged.missing_rate_dev = screen.missing_rate_dev;
+    if (!finite(merged.psi_dev) && finite(screen.psi_dev)) merged.psi_dev = screen.psi_dev;
+    if (merged.monotonic == null && screen.monotonic != null) merged.monotonic = screen.monotonic;
+    if (!merged.corr_partner && screen.corr_partner) merged.corr_partner = screen.corr_partner;
+    if (!finite(merged.corr_abs) && finite(screen.corr_abs)) merged.corr_abs = screen.corr_abs;
+    return merged;
+  };
   for (const [family, algorithm] of [["scorecard", "WOE_LR"], ["xgboost", "XGBOOST"]]) {
     const project = readSaved(root, `workspace/${family}/project.json`);
     if (!project?.versions || typeof project.versions !== "object" || Array.isArray(project.versions)) continue;
@@ -148,10 +258,31 @@ export function readCurrentModelAssets(root: string, artifacts: ProjectFile[]) {
             .map((key) => [key, terms[key] ?? null])))) : null;
         const features = array(manifest?.features || entry.features);
         const details = read(family === "scorecard" ? "scorecard_details.json" : "xgboost_details.json");
-        const featureDetails = family === "scorecard" ? array(details?.features).map((feature) => ({ ...feature,
-          feature_id: feature.feature, coefficient: feature.coef, bins: array(feature.bins).map((bin) => ({ ...bin,
-            bin_id: bin.bin, label: bin.bin, sample_count: bin.total })) }))
-          : array(details?.feature_importance).map((feature) => ({ ...feature, feature_id: feature.feature, importance: feature.gain }));
+        const totalGain = family === "xgboost"
+          ? array(details?.feature_importance).reduce((sum, item) => sum + (finite(item?.gain) ? item.gain : 0), 0)
+          : 0;
+        const featureDetails = family === "scorecard" ? array(details?.features).map((feature) => mergeFeatureMeta(feature.feature, {
+          ...feature,
+          feature_id: feature.feature, coefficient: feature.coef,
+          bins: array(feature.bins).map((bin) => ({
+            ...bin,
+            bin_id: bin.bin, label: bin.bin, sample_count: bin.total,
+            bad_count: bin.bad, good_count: bin.good,
+          })),
+        }))
+          : array(details?.feature_importance).map((feature) => mergeFeatureMeta(feature.feature, {
+            ...feature,
+            feature_id: feature.feature,
+            importance: feature.gain,
+            importance_share: totalGain > 0 && finite(feature.gain) ? feature.gain / totalGain : null,
+            split_weight: finite(feature.weight) ? feature.weight : null,
+          }));
+        const scorecard = family === "scorecard" && details && (finite(details.base_points) || finite(details.factor) || finite(details.intercept))
+          ? { base_points: details.base_points, factor: details.factor, intercept: details.intercept, score_scale: details.score_scale || null }
+          : null;
+        const strategyCutoffs = family === "scorecard" && index === 0 && frozen
+          ? readStrategyCutoffs(root, `workspace/scorecard/strategy_cutoff_${revision.slice(0, 8)}.csv`)
+          : null;
         const development = frozen ? metricSummary(manifest.validation_metrics) : null;
         const train = frozen ? metricSummary(manifest.training_metrics) : null;
         const receipt = read("development-verification.json");
@@ -184,28 +315,51 @@ export function readCurrentModelAssets(root: string, artifacts: ProjectFile[]) {
           const psi = oot.psi;
           evaluations.push({ id: "oot", label: "独立 OOT", verified: ootVerified,
             metrics: enrich(metricSummary(oot.metrics), oot.prediction_path, ootVerified), sampleFingerprint: oot.input_sha256 || null,
-            samplePath: oot.oot_path || null, window: oot.window || null,
+            samplePath: oot.oot_path || null, window: oot.window || null, evaluatedAt: oot.evaluated_at || null,
+            scoreBands: array(oot.score_bands),
             predictionsPath: ootVerified ? path.relative(projectPath(root, "."), savedPath(root, oot.prediction_path)!).replace(/\\/g, "/") : null,
-            stability: psi ? { pd_psi: { ...psi, bins: array(psi.bins).map((bin, i) => ({ ...bin, bin_id: bin.bin_id || `B${i + 1}` })) } } : {} });
+            stability: psi ? { pd_psi: { ...psi, bins: array(psi.bins).map((bin, i) => ({
+              ...bin,
+              bin_id: bin.bin_id || `B${i + 1}`,
+              label: bin.label || bin.bin_id || `B${i + 1}`,
+              contribution: finite(bin.contribution) ? bin.contribution : finite(bin.psi) ? bin.psi : null,
+            })) } } : {} });
         } else if (oot) evidenceWarnings.push("OOT 记录与所选模型不一致");
         const reportPath = `workspace/${family}/report_${revision.slice(0, 8)}.md`;
         const report = artifacts.find((file) => file.path === reportPath);
+        const comparisonMdPath = family === "xgboost" && index === 0 ? "workspace/xgboost/scorecard-comparison.md" : "";
+        const comparisonMd = comparisonMdPath ? artifacts.find((file) => file.path === comparisonMdPath) : null;
+        const comparisonJsonPath = family === "xgboost" && index === 0 ? "workspace/xgboost/scorecard-comparison.json" : "";
         const modelArtifacts = artifacts.filter((file) => file.path.startsWith(`${relative}/`) || file.path === reportPath
-          || (index === 0 && file.path.startsWith(`workspace/${family}/`) && file.name.endsWith(`_${revision.slice(0, 8)}.csv`)));
+          || (index === 0 && file.path.startsWith(`workspace/${family}/`) && file.name.endsWith(`_${revision.slice(0, 8)}.csv`))
+          || (comparisonMdPath && (file.path === comparisonMdPath || file.path === comparisonJsonPath)));
         models.push({ model_id: `${family}:${revision}:${path.basename(full)}`, experiment_id: `${family}:${revision}:${path.basename(full)}`,
           algorithm, kind: "FORMAL", family, revision, baseline: index === 0, activeScope: revision === project.active,
           title: index === 0 ? "基线" : entry.question || `对照方案 ${index}`, question: entry.question || null,
           model_sha256: modelSha, modelPath: relative, frozen, verified, evidenceWarnings,
-          selected_features: features, feature_count: features.length, feature_details: featureDetails, params: manifest?.params || entry.params || {},
+          selected_features: features, feature_count: features.length, feature_details: featureDetails,
+          scorecard, strategyCutoffs, params: manifest?.params || entry.params || {},
           terms, scopeFingerprint, train, development, oof: {}, evaluations, created_at: manifest?.frozen_at || "",
           reportPath: report?.path || null, reportMarkdown: report ? fs.readFileSync(projectPath(root, report.path), "utf8") : null,
+          comparisonReportPath: comparisonMd?.path || null,
+          comparisonReportMarkdown: comparisonMd ? fs.readFileSync(projectPath(root, comparisonMd.path), "utf8") : null,
           artifacts: modelArtifacts });
       }
     }
   }
   const research = readSaved(root, "runtime/research-state.json");
-  return { models, warnings, research: research && Array.isArray(research.runs) ? {
+  const reviewReport = artifacts.find((file) => file.path === "workspace/research/review-report.md");
+  const featureLabels: Record<string, string> = {};
+  for (const model of models) {
+    for (const field of array(model.selected_features)) {
+      const name = dictionary.get(field)?.indicator_name;
+      if (name) featureLabels[field] = name;
+    }
+  }
+  return { models, warnings, featureLabels, research: research && Array.isArray(research.runs) ? {
     championRunId: research.championRunId, evalProtocol: research.evalProtocol,
     runs: research.runs, beliefs: array(research.beliefs), updatedAt: research.updatedAt,
+    reviewReportPath: reviewReport?.path || null,
+    reviewReportMarkdown: reviewReport ? fs.readFileSync(projectPath(root, reviewReport.path), "utf8") : null,
   } : null };
 }
