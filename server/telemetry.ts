@@ -142,6 +142,7 @@ async function readDatabase(caseRoot: string, includeErrors: boolean): Promise<T
 		if (!fs.statSync(file).isFile()) return null;
 		const sqlite = await import("node:sqlite");
 		db = new sqlite.DatabaseSync(file, { readOnly: true });
+		db.exec("PRAGMA busy_timeout = 1500");
 		// One read transaction also gives the exporter a consistent view during live runs.
 		db.exec("BEGIN");
 		const runs = db.prepare(`SELECT id, started_at, ended_at, model_provider, model_id, success${includeErrors ? ", error_message" : ""} FROM runs`).all();

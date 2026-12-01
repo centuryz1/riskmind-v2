@@ -12,10 +12,13 @@ before(async () => {
 });
 after(async () => { await fixture?.close(); });
 
-test("model assets report an unconfigured source while generic project assets remain readable", async () => {
+test("model assets summarize current projects when a historical source is unconfigured", async () => {
   const response = await fetch(`${fixture.url}/api/v2/model-assets/summary`);
-  assert.equal(response.status, 503);
-  assert.match((await response.json()).error, /资产来源/);
+  assert.equal(response.status, 200);
+  const summary = await response.json();
+  assert.equal(summary.v1Available, false);
+  assert.equal(summary.counts.resultsV1, 0);
+  assert.equal(summary.counts.projectsHistorical, 0);
   const current = await fetch(`${fixture.url}/api/v2/assets/results`);
   assert.equal(current.status, 200);
   assert.deepEqual((await current.json()).items, []);

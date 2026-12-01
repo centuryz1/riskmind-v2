@@ -139,7 +139,12 @@ function serveFile(res: http.ServerResponse, filePath: string, downloadName?: st
 		headers["Content-Disposition"] = `attachment; filename*=UTF-8''${encodeURIComponent(downloadName)}`;
 	}
 	res.writeHead(200, headers);
-	fs.createReadStream(filePath).pipe(res);
+	const stream = fs.createReadStream(filePath);
+	stream.once("error", (error) => {
+		if (!res.destroyed && !res.writableEnded) res.destroy(error);
+	});
+	res.once("close", () => stream.destroy());
+	stream.pipe(res);
 }
 
 export function createRiskMindServer(config: AppConfig) {
@@ -736,12 +741,20 @@ export function createRiskMindServer(config: AppConfig) {
 						typeof body?.userNote === "string" ? body.userNote : undefined,
 					);
 					sessionHost.broadcastResearchUpdate(caseId);
-					const chat = await sessionHost.sendChat(caseId, submitted.instruction, {
-						streamingBehavior: "followUp",
-						provider: body?.provider,
-						modelId: body?.modelId,
-						thinkingLevel: body?.thinkingLevel,
-					});
+					let chat;
+					try {
+						chat = await sessionHost.sendChat(caseId, submitted.instruction, {
+							streamingBehavior: "followUp",
+							provider: body?.provider,
+							modelId: body?.modelId,
+							thinkingLevel: body?.thinkingLevel,
+						});
+						if (!chat.accepted) throw new CaseServiceError(409, "任务未启动，请稍后重试。");
+					} catch (error) {
+						store.rollbackProposalSubmission(submitted.receipt);
+						sessionHost.broadcastResearchUpdate(caseId);
+						throw error;
+					}
 					sendJson(res, 200, { state: submitted.state, batch: submitted.batch, chat });
 					return;
 				}
@@ -800,7 +813,8 @@ export function createRiskMindServer(config: AppConfig) {
 		} catch (err) {
 			const status = err instanceof ProjectStorageError ? err.status : err instanceof SyntaxError || (err instanceof Error && err.message.startsWith("CAPABILITY_")) ? 400 : 500;
 			const msg = err instanceof Error ? err.message : String(err);
-			sendJson(res, status, { error: msg });
+			if (!res.headersSent && !res.destroyed && !res.writableEnded) sendJson(res, status, { error: msg });
+			else if (!res.destroyed && !res.writableEnded) res.destroy(err instanceof Error ? err : new Error(msg));
 		} finally {
 			if (releaseCaseRequest && !isCaseEventStream && res.headersSent && !res.writableEnded && !res.destroyed) {
 				// A case download still owns an open file after its handler returns.

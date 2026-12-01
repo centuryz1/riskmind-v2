@@ -16,6 +16,8 @@
 # clone reproduces the demo out of the box. Only machine-specific runtime state and
 # caches stay out of the repo.
 /workbench/_trash/
+# Original demo upload files remain tracked; ignore newly created temp uploads.
+/workbench/_uploads/
 /workbench/**/runtime/*
 !/workbench/**/runtime/research-state.json
 !/workbench/**/runtime/vknow-experience-cards/

@@ -51,11 +51,19 @@
     "filename": "005_experiment-forest-piaoshui.png",
     "path": "D:\\DesktopFiles\\abwang\\riskmind_v2\\workbench\\票税贷-演示\\scratch\\charts\\005_experiment-forest-piaoshui.png",
     "rel_path": "scratch/charts/005_experiment-forest-piaoshui.png",
-    "title": "票税贷 · 受控实验显著性森林图",
+    "title": "票税贷 · EXP02 相对 EXP01 的受控实验",
     "created_at": "2026-12-01T09:20:41+00:00",
-    "size": 116720,
-    "caption": "共展示 2 项受控实验相对父节点的 oof_auc 变化，其中 0 项通过 95% 显著性检验；最大增益来自 E-A（+0.0000）。",
-    "category": "diagnostic"
+    "size": 79626,
+    "caption": "共展示 1 项受控实验相对父节点的 oof_auc 变化，另含 1 个零增量基准锚点，其中 0 项 95% CI 不跨零（显著上升 0 项、显著下降 0 项）。 未观察到正向增益。 最大下降来自 EXP02（-0.0029）。 图中 13/11 指研究候选池，保存的 OOF 入模特征分别为 11/10 个；已有冻结评分卡为 13 特征，不属于本次研究改选的终验结果。",
+    "category": "diagnostic",
+    "updated_at": "2026-12-01T16:07:21+00:00",
+    "evidence_sources": [
+      {
+        "path": "scratch/bootCA.json",
+        "run_id": "EXP02",
+        "sha256": "a086e5b939a26e9acf5472f521a7dc0e97160bb38b3ac88d26efef782e1c536a"
+      }
+    ]
   },
   {
     "id": "chart-006",
@@ -77,7 +85,7 @@
     "title": "独立 OOT · 分档坏率与分数分布",
     "created_at": "2026-12-01T09:21:28+00:00",
     "size": 331360,
-    "caption": "独立 OOT整体坏率 13.4%，最低分档（457–536）坏率 42.0% vs 最高分档 1.4%；若按 85% 通过率截断（≥545 分），通过客群坏率降至 9.1%（拦截 42% 坏样本）。",
+    "caption": "独立 OOT 整体坏率 13.4%，最低分档（457–536）坏率 42.0% vs 最高分档 1.4%；若按 85% 通过率截断（≥545 分），通过客群坏率降至 9.1%（拦截 42% 坏样本）。",
     "category": "review",
     "key": "scorecard:9d840599c1eb4800b46a679a757494ef:eda86c156ddf627b0936b0925104b86f4b82b0d7d3ce05eaf8a7f3130a73a582:oot:score-profile:34d81b77686db28e043140d5a97047a79649aad1f3f686e117fa85f9b8a5462e"
   },

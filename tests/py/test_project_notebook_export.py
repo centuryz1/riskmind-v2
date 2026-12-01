@@ -69,3 +69,45 @@ def test_export_never_embeds_external_files_or_directories(tmp_path):
 
     assert images(root) == []
     assert log.read_bytes() == original
+
+
+def test_copied_notebook_replays_against_current_project_and_resources(tmp_path, monkeypatch):
+    case_id = 'portable-case'
+    old = tmp_path / 'original/workbench' / case_id
+    current = tmp_path / 'copied/workbench' / case_id
+    for root, value in ((old, 1), (current, 42)):
+        (root / 'inputs').mkdir(parents=True)
+        (root / 'case.json').write_text(json.dumps({'case_id': case_id}), encoding='utf8')
+        (root / 'inputs/value.json').write_text(json.dumps([{'value': value}]), encoding='utf8')
+        resource = root.parents[1] / 'capabilities/example/scripts/helper.py'
+        resource.parent.mkdir(parents=True)
+        resource.write_text(f'VALUE = {value}', encoding='utf8')
+    resource = old.parents[1] / 'capabilities/example/scripts/helper.py'
+    code = f"result = int(load_table({str(old / 'inputs/value.json')!r})['value'].sum())\nhelper = load_resource_script({str(resource)!r})\nassert result == helper['VALUE'] == 42"
+    log = current / 'scratch/notebook_cells.jsonl'
+    log.parent.mkdir()
+    log.write_text(json.dumps({'ok': True, 'code': code}) + '\n', encoding='utf8')
+    before = log.read_bytes()
+    # Export while the old project still exists, then execute from the copy.
+    notebook = exporter.build_notebook(old)
+    (old / 'scratch').mkdir()
+    (old / 'scratch/notebook_cells.jsonl').write_bytes(before)
+    notebook = exporter.build_notebook(old)
+    monkeypatch.chdir(current / 'scratch')
+    namespace = {}
+    codes = [cell for cell in notebook['cells'] if cell['cell_type'] == 'code']
+    exec(''.join(codes[0]['source']), namespace)
+    exec(''.join(codes[1]['source']), namespace)
+    assert namespace['CASE_ROOT'] == current.resolve()
+    assert namespace['REPO_ROOT'] == current.parents[1].resolve()
+    assert codes[1]['metadata']['riskmind']['original_code'] == code
+    assert log.read_bytes() == before
+
+
+def test_path_adaptation_handles_windows_literals_and_preserves_other_strings():
+    source = "resource = r'D:\\old\\capabilities\\pack\\scripts\\helper.py'\nroot = 'D:/old/workbench/demo'\nmessage = 'D:/unrelated/file.txt'"
+    adapted = exporter._portable_code(source, 'demo')
+    assert "str(REPO_ROOT / 'capabilities/pack/scripts/helper.py')" in adapted
+    assert 'root = str(CASE_ROOT)' in adapted
+    assert "message = 'D:/unrelated/file.txt'" in adapted
+    compile(adapted, '<portable-notebook>', 'exec')

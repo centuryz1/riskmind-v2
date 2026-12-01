@@ -54,11 +54,11 @@
 - 当前研究 Champion：EXP02。实验台于 2026-12-01 09:25:45Z 改选 EXP02；原始对话第 107 行的用户消息（09:25:51Z，北京时间 17:25:51）明确要求“请基于版本 EXP02 继续优化”。保留该选择，EXP01 已归档。
 - 历史锚点 EXP01（13 候选特征 WOE-LR 折内重选）：OOF AUC 0.7836 / KS 0.4259，红线 5/5 通过，max_vif 1.4602、max_feature_psi 0.0098、train_val_gap 0.0266。原对话第 56 行曾选中 EXP01，第 87 行总结该旧选择；这两条属于改选前的历史。
 - D01 诊断：`ceiling_reached=true`，模型族进阶收益已耗尽，后续提升应转向数据粒度与特征构造。
-- EXP02 消融（13→11 候选，剔除 `invoice_tax_reporting_gap_12m`、`revenue_yoy`）：OOF AUC 0.7807 / KS 0.4246，Δ−0.0029（95% CI [−0.0066, +0.0010]，不显著），当前 promoted。此为开发期研究结果；尚无据此重训冻结模型的证据，不能称 EXP02 已完成独立 OOT 终验。
+- EXP02 消融（13→11 候选，剔除 `invoice_tax_reporting_gap_12m`、`revenue_yoy`）：保存入模 10 个数值特征，OOF AUC 0.7807 / KS 0.4246，Δ−0.0029（95% CI [−0.0066, +0.0010]，不显著），当前 promoted。此为开发期研究结果；尚无据此重训冻结模型的证据，不能称 EXP02 已完成独立 OOT 终验。
 - 未决：`invoice_recent_to_norm` CSI 0.0995 需纳入上线监控；`tax_credit_grade` 为类别变量，`experiment_engine` 的 OOF 流程只处理数值特征，故 OOF 锚点实际入模 11 个数值特征，而冻结评分卡为 13 个（含 `tax_credit_grade` 与 `invoice_tax_reporting_gap_12m`），两套口径在演示时须说明区别。
 
 ## 7. 可复核产物
 - 切分：`workspace/splits/{train,dev,oot}.csv`；特征筛查：`workspace/feature_screening.{csv,md}`。
 - 评分卡：`workspace/scorecard/`（model.json、development-predictions.csv、oot-report.json、report_9d840599.md、scorecard_scale_9d840599.csv、strategy_cutoff_9d840599.csv）。
 - XGBoost：`workspace/xgboost/`（model.json、development-predictions.csv、oot-report.json、scorecard-comparison.{json,md}）。
-- 实验台：`workspace/research/review-report.md`；图表：`workspace/charts/`。
+- 实验台：`workspace/research/review-report.md`；图表：`scratch/charts/`。

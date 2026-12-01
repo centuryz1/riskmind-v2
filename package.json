@@ -24,9 +24,9 @@
   "scripts": {
     "build:pi": "node scripts/build-pi.ts",
     "check:pi": "node scripts/check-pi.ts",
-    "verify:pi:live": "node --import tsx scripts/verify-pi-runtime.ts",
+    "verify:pi:live": "node --use-env-proxy --import tsx scripts/verify-pi-runtime.ts",
     "prestart": "npm run build:pi",
-    "start": "tsx server/index.ts",
+    "start": "node --use-env-proxy --import tsx server/index.ts",
     "dev": "node scripts/dev.ts",
     "typecheck": "tsc --noEmit",
     "test:ts": "node --import tsx --test tests/ts/*.test.ts",

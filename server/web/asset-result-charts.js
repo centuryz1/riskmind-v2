@@ -77,13 +77,12 @@ function performance(row, wide = false) {
   const keys = `<div class="model-chart-legend">${sets.map(([label,,series])=>`<span><i class="${series}"></i>${esc(label)}</span>`).join("")}</div>`;
   const devPart = partitions.find(p => p.id === "development");
   const ootPart = partitions.find(p => p.id === "oot");
-  let subtitle = partitions.length ? "训练、开发验证与独立 OOT 分段表现（范围 0–1）。" : "开发 CV 与独立验证分别测量（范围 0–1）。";
+  let subtitle = partitions.length ? `${partitions.map(part => part.label).join("、")}分别实测（范围 0–1）。` : "开发 CV 与独立验证分别测量（范围 0–1）。";
   let badge = "";
   if (devPart && ootPart && probability(devPart.metrics?.auc) && probability(ootPart.metrics?.auc)) {
     const dAuc = ootPart.metrics.auc - devPart.metrics.auc;
     const dKs = probability(devPart.metrics?.ks) && probability(ootPart.metrics?.ks) ? ootPart.metrics.ks - devPart.metrics.ks : null;
     subtitle = `OOT 较开发 AUC ${dAuc >= 0 ? "+" : ""}${dAuc.toFixed(4)}${dKs !== null ? ` · KS ${dKs >= 0 ? "+" : ""}${dKs.toFixed(4)}` : ""}`;
-    badge = Math.abs(dAuc) <= 0.03 ? "跨期稳定" : dAuc > 0.03 ? "OOT 优于开发" : "OOT 有回落";
   }
   return panel("performance","开发与验证表现",subtitle,keys+svg("开发与验证 AUC、KS 对比",bottom + 30,marks,width),values(["指标","样本口径","实测值"],data),badge,wide ? "is-wide" : "");
 }
@@ -117,7 +116,7 @@ function distribution(row, split) {
   if(!bins.length)return panel("distribution","预测概率分布","使用冻结开发基线的相同分箱。",empty("未保存预测概率分布"));
   const scale = niceTicks(Math.max(.01, ...bins.flatMap(b=>[b.expected_rate,b.actual_rate])) * 1.08, 4, 1), domain = scale.top;
   const x0 = 60, slot = 396/bins.length, barWidth = Math.max(2, Math.min(24, (slot-6)/2)), focusable = bins.length <= 12, every = Math.max(1, Math.ceil(bins.length/12));
-  const reference = split ? "真实训练基线" : "开发基线", observed = split?.label || "独立验证";
+  const reference = split ? "训练基线" : "开发基线", observed = split?.label || row.validation?.label || "独立验证";
   const axisLabel = b => b.bin_id === "MISSING" ? "缺失" : b.bin_id;
   const fullLabel = b => {
     const id = axisLabel(b);
@@ -139,7 +138,7 @@ function distribution(row, split) {
   });
   marks += text(60,16,"样本占比") + text(456,240,`${reference}分箱`,'text-anchor="end"');
   const totalPsi = row.validation?.stability?.pd_psi?.psi;
-  const psiTag = finite(totalPsi) ? `PSI ${number(totalPsi)} · ${totalPsi >= 0.25 ? "显著漂移" : totalPsi >= 0.1 ? "轻微漂移" : "分布稳定"}` : "";
+  const psiTag = finite(totalPsi) ? `PSI ${number(totalPsi)}` : "";
   return panel("distribution","预测概率分布","按同一组分箱对比基线与验证样本的概率分布偏移。",legend(reference,esc(observed))+svg("开发基线与验证预测概率分布",248,marks),
     values(["分箱","基线样本数","基线占比","验证样本数","验证占比","PSI 贡献"],bins.map(b=>[fullLabel(b),raw(b.expected_count),pct(b.expected_rate),raw(b.actual_count),pct(b.actual_rate),n(contribOf(b))])),psiTag);
 }
@@ -172,7 +171,7 @@ function featurePsi(row, featureLabels = {}) {
   shown.forEach(([name,v],i)=>{
     const y = 30 + i*26, width = v.psi/domain*band;
     const barCls = v.psi >= .25 ? "series-danger" : v.psi >= .1 ? "series-warn" : "series-a";
-    const statusLabel = v.psi >= .25 ? "明显漂移" : v.psi >= .1 ? "轻微漂移" : "稳定";
+    const statusLabel = v.psi >= .25 ? "达到 0.25 预警线" : v.psi >= .1 ? "达到 0.10 关注线" : "低于 0.10";
     const labelFull = fullName(name);
     marks += `<text x="170" y="${y+11}" text-anchor="end" data-tip="${esc(labelFull)}" aria-label="${esc(labelFull)}">${esc(short(name))}</text>`;
     marks += hBarRight(x0, y, width, 14, barCls, `${labelFull}：PSI ${cleanNumber(v.psi, 4)}（${statusLabel}）`);
@@ -185,8 +184,7 @@ function featurePsi(row, featureLabels = {}) {
   if (severeCount) alertParts.push(`${severeCount} 项 ≥ 0.25`);
   if (warnCount) alertParts.push(`${warnCount} 项 0.10–0.25`);
   const subtitle = `展示前 ${shown.length} 项（共 ${entries.length} 项）` + (alertParts.length ? ` · ${alertParts.join("，")}` : " · 全部低于 0.10");
-  const badge = severeCount ? `${severeCount} 项预警` : warnCount ? `${warnCount} 项关注` : "全部稳定";
-  return panel("feature-psi","入模变量稳定性",subtitle,svg("入模变量 PSI",bottom + 40,marks),values(["入模变量","PSI"],entries.map(([name,v])=>[fullName(name),n(v.psi)])),badge);
+  return panel("feature-psi","入模变量 PSI",subtitle,svg("入模变量 PSI",bottom + 40,marks),values(["入模变量","PSI"],entries.map(([name,v])=>[fullName(name),n(v.psi)])));
 }
 
 function rocCurve(row) {
@@ -210,7 +208,6 @@ function rocCurve(row) {
     marks += `<circle class="chart-dot-1" cx="${x(p.fpr)}" cy="${y(p.tpr)}" r="3.5" tabindex="0" data-tip="${esc(tip)}" aria-label="${esc(tip)}"/>`;
   });
   const aucVal = row.validation?.metrics?.auc;
-  if (probability(aucVal)) marks += text(446, 188, `AUC ${number(aucVal)}`, 'text-anchor="end" class="chart-value-label"');
   marks += text(64, 16, "TPR（坏样本捕获率）") + text(456, 240, "FPR（好样本误判率）", 'text-anchor="end"');
   const badge = probability(aucVal) ? `AUC ${number(aucVal)}` : "";
   return panel("roc", "ROC 曲线", "虚线为随机基线（AUC 0.500），曲线越向左上凸出区分力越强。", svg("ROC 曲线", 248, marks),
@@ -277,8 +274,10 @@ function decileLift(row) {
     if (finite(d.lift)) marks += text(bx + bw / 2, Math.max(18, 200 - h - 5), `${number(d.lift, 1)}x`, 'text-anchor="middle" class="chart-value-label"');
   });
   marks += text(58, 16, "实测坏率") + text(456, 240, "按预测风险从高（D1）到低分档", 'text-anchor="end"');
-  const topLift = finite(deciles[0]?.lift) ? `Top1 Lift ${number(deciles[0].lift, 2)}x` : "";
-  const top2Cap = finite(deciles[1]?.cum_bad_capture) ? `前 20% 捕获 ${pct(deciles[1].cum_bad_capture)} 坏样本，高风险档位坏率显著高于基准线。` : "验证高风险档位坏率是否严格高于基准线（1.0x）。";
+  const topLift = finite(deciles[0]?.lift) ? `D1 Lift ${number(deciles[0].lift, 2)}x` : "";
+  const total = deciles.reduce((sum, decile) => sum + decile.sample_count, 0);
+  const topShare = total > 0 ? deciles.slice(0, 2).reduce((sum, decile) => sum + decile.sample_count, 0) / total : null;
+  const top2Cap = finite(deciles[1]?.cum_bad_capture) && finite(topShare) ? `前 ${pct(topShare)} 样本累计捕获 ${pct(deciles[1].cum_bad_capture)} 坏样本。` : "按预测风险分档，对照总体坏率与各档实测坏率。";
   return panel("decile-lift", "十分位排序与 Lift", top2Cap, svg("十分位坏率与 Lift", 248, marks),
     values(["分档", "样本数", "坏样本", "实测坏率", "平均 PD", "累计坏捕获", "Lift"], deciles.map(d => [`D${d.decile}`, raw(d.sample_count), raw(d.bad_count), pct(d.bad_rate), pct(d.mean_pd), pct(d.cum_bad_capture), finite(d.lift) ? number(d.lift, 2) + "x" : "未测量"])), topLift);
 }

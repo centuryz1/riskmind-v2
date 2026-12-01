@@ -53,9 +53,18 @@
     "rel_path": "scratch/charts/005_experiment-forest.png",
     "title": "受控实验 · 特征消融显著性（Dev 6474笔）",
     "created_at": "2026-12-01T09:20:41+00:00",
-    "size": 97627,
-    "caption": "共展示 1 项受控实验相对父节点的 oof_auc 变化，其中 0 项通过 95% 显著性检验；最大增益来自 EXP02（-0.0037）。",
-    "category": "diagnostic"
+    "size": 72709,
+    "caption": "共展示 1 项受控实验相对父节点的 oof_auc 变化，其中 1 项 95% CI 不跨零（显著上升 0 项、显著下降 1 项）。 未观察到正向增益。 最大下降来自 EXP02（-0.0037）。",
+    "category": "diagnostic",
+    "updated_at": "2026-12-01T16:07:21+00:00",
+    "evidence_sources": [
+      {
+        "path": "workspace/expC_result.json",
+        "source_key": "boot",
+        "run_id": "EXP02",
+        "sha256": "41b5ffc730762dca540db0cf743625a5617b4d94ea950a3f330386443fb209ee"
+      }
+    ]
   },
   {
     "id": "chart-006",
@@ -77,7 +86,7 @@
     "title": "独立 OOT · 分档坏率与分数分布",
     "created_at": "2026-12-01T09:21:10+00:00",
     "size": 334286,
-    "caption": "独立 OOT整体坏率 14.7%，最低分档（477–535）坏率 51.1% vs 最高分档 0.8%；若按 85% 通过率截断（≥543 分），通过客群坏率降至 9.1%（拦截 47% 坏样本）。",
+    "caption": "独立 OOT 整体坏率 14.7%，最低分档（477–535）坏率 51.1% vs 最高分档 0.8%；若按 85% 通过率截断（≥543 分），通过客群坏率降至 9.1%（拦截 47% 坏样本）。",
     "category": "review",
     "key": "scorecard:26eda09fe7934207a2960cc55fa3c973:94e9525aea3f65d44d4a008925dd28505b5b01d69db315c381ec6e767596be15:oot:score-profile:cd36d3c198949d4fe9c3527c65434c4dd5fbcca2e1cec24d4e7f12539a504ef9"
   },
@@ -98,10 +107,37 @@
     "filename": "009_experiment-forest-v2.png",
     "path": "D:\\DesktopFiles\\abwang\\riskmind_v2\\workbench\\供应链订单贷-演示\\scratch\\charts\\009_experiment-forest-v2.png",
     "rel_path": "scratch/charts/009_experiment-forest-v2.png",
-    "title": "EXP02优化 · 受控实验显著性（Dev 6474笔）",
+    "title": "供应链订单贷 · 特征迭代与编码诊断（开发期 OOF）",
     "created_at": "2026-12-01T11:24:25+00:00",
-    "size": 151419,
-    "caption": "共展示 4 项受控实验相对父节点的 oof_auc 变化，其中 3 项通过 95% 显著性检验；最大增益来自 EXP05（+0.0049）。",
-    "category": "diagnostic"
+    "size": 106012,
+    "caption": "共展示 4 项受控实验相对父节点的 oof_auc 变化，其中 4 项 95% CI 不跨零（显著上升 3 项、显著下降 1 项）。 最大正向变化来自 D02（+0.0049）。 D02 为编码诊断，触发非单调红线，未晋升；当前研究基准为 EXP04。",
+    "category": "diagnostic",
+    "updated_at": "2026-12-01T16:07:21+00:00",
+    "evidence_sources": [
+      {
+        "path": "workspace/expC_result.json",
+        "source_key": "boot",
+        "run_id": "EXP02",
+        "sha256": "41b5ffc730762dca540db0cf743625a5617b4d94ea950a3f330386443fb209ee"
+      },
+      {
+        "path": "workspace/expBCDE_bootstrap.json",
+        "source_key": "EXP03.vs_exp02",
+        "run_id": "EXP03",
+        "sha256": "756dc666e5d4922cbdc5991d18adbd514dbb48093381eadeac0f3942844ef352"
+      },
+      {
+        "path": "workspace/expBCDE_bootstrap.json",
+        "source_key": "EXP04.vs_exp02",
+        "run_id": "EXP04",
+        "sha256": "756dc666e5d4922cbdc5991d18adbd514dbb48093381eadeac0f3942844ef352"
+      },
+      {
+        "path": "workspace/expBCDE_bootstrap.json",
+        "source_key": "EXP05.vs_exp02",
+        "run_id": "D02",
+        "sha256": "756dc666e5d4922cbdc5991d18adbd514dbb48093381eadeac0f3942844ef352"
+      }
+    ]
   }
 ]

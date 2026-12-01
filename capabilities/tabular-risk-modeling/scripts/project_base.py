@@ -3,10 +3,12 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 from dataclasses import dataclass
+import errno
 import hashlib
 import os
 from pathlib import Path
 import shutil
+import time
 from typing import Any, Callable
 from uuid import uuid4
 
@@ -35,12 +37,32 @@ def digest(data: Any) -> str:
     return hashlib.sha256(shared.canonical(data)).hexdigest()
 
 
+def _retry_windows_conflict(operation: Callable[[], Any]) -> Any:
+    for attempt in range(6):
+        try:
+            return operation()
+        except PermissionError as error:
+            # Windows readers/virus scanners can briefly block an atomic move.
+            if getattr(error, "winerror", None) not in (5, 32, 33) or attempt == 5:
+                raise
+            time.sleep(min(0.025 * 2 ** attempt, 0.2))
+
+
+def _rename_staged_directory(stage: Path, destination: Path) -> None:
+    def publish():
+        if os.path.lexists(destination):
+            raise FileExistsError(errno.EEXIST, "模型发布目标已存在", str(destination))
+        stage.rename(destination)
+
+    _retry_windows_conflict(publish)
+
+
 def write_atomic(path: Path, value: Any) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     temp = path.with_name(f".{path.name}.{uuid4().hex}.tmp")
     try:
         shared.write_json(temp, value)
-        temp.replace(path)
+        _retry_windows_conflict(lambda: temp.replace(path))
     finally:
         temp.unlink(missing_ok=True)
 
@@ -271,7 +293,7 @@ def _publish_model(root: Path, revision: str, version: dict, entry: dict, spec: 
             if (source / spec.details_filename).is_file():
                 spec.copy_fn(source / spec.details_filename, stage / spec.details_filename)
             spec.copy_fn(source / "freeze.json", stage / "freeze.pending")
-            (stage / "freeze.pending").replace(stage / "freeze.json")
+            _retry_windows_conflict(lambda: (stage / "freeze.pending").replace(stage / "freeze.json"))
         else:
             terms, splits = version["terms"], version["splits"]
             spec.train_fn(root / splits["train"]["path"], root / splits["validation"]["path"],
@@ -284,7 +306,7 @@ def _publish_model(root: Path, revision: str, version: dict, entry: dict, spec: 
     _check_inputs(root, version)
     shared.write_json(stage / "experiment.json", {**entry, "revision": revision, "model_sha256": sha})
     dest.parent.mkdir(parents=True, exist_ok=True)
-    stage.rename(dest)
+    _rename_staged_directory(stage, dest)
     return sha, frozen or adopted is not None
 
 

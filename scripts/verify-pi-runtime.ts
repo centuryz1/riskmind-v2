@@ -6,7 +6,7 @@ import { loadAppConfig } from "../server/config.ts";
 import { createRiskMindServer } from "../server/index.ts";
 import { assertLocalPiLinks, resolveLocalPiPackages, verifyModelSnapshot } from "./pi-runtime.ts";
 
-export async function runLiveAgentProbe(): Promise<{
+export async function runLiveAgentProbe(model?: { provider: string; modelId: string }): Promise<{
   provider: string; modelId: string; answer: string; caseId: string; sessionId: string;
 }> {
   const repoRoot = fileURLToPath(new URL("../", import.meta.url));
@@ -50,13 +50,17 @@ export async function runLiveAgentProbe(): Promise<{
       timer = setTimeout(() => reject(new Error("Pi live model probe timed out after 90000 ms")), 90_000);
     });
     await Promise.race([(async () => {
-      const sent = await app.sessionHost.sendChat(caseId, "请只回复两个大写英文字母 OK，不要调用工具或添加其他内容。");
+      const sent = await app.sessionHost.sendChat(caseId, "请只回复两个大写英文字母 OK，不要调用工具或添加其他内容。", model);
       if (!sent.accepted) throw new Error("Pi live model probe was not accepted");
       await settled;
     })(), deadline]);
     const assistants = session.messages.filter(message => message.role === "assistant");
-    if (assistants.some(message => message.stopReason === "error" || message.stopReason === "aborted")) {
-      throw new Error("Configured model reported an error during the Pi live probe");
+    const failure = assistants.find(message => message.stopReason === "error" || message.stopReason === "aborted");
+    if (failure) {
+      const detail = String(failure.errorMessage || failure.stopReason)
+        .replace(/Bearer\s+\S+|\bsk-[\w-]+/gi, "[redacted]")
+        .replace(/https?:\/\/\S+/gi, "[endpoint]").slice(0, 500);
+      throw new Error(`Configured model reported an error during the Pi live probe: ${detail}`);
     }
     const last = assistants.at(-1);
     const answer = last?.content.filter(block => block.type === "text").map(block => block.text).join("").trim();
@@ -75,6 +79,11 @@ export async function runLiveAgentProbe(): Promise<{
 }
 
 if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url))) {
-  try { console.log(JSON.stringify(await runLiveAgentProbe())); }
+  try {
+    const provider = process.env.RISKMIND_V2_PROBE_PROVIDER;
+    const modelId = process.env.RISKMIND_V2_PROBE_MODEL;
+    if (Boolean(provider) !== Boolean(modelId)) throw new Error("Set both RISKMIND_V2_PROBE_PROVIDER and RISKMIND_V2_PROBE_MODEL to select a probe model.");
+    console.log(JSON.stringify(await runLiveAgentProbe(provider && modelId ? { provider, modelId } : undefined)));
+  }
   catch (error) { console.error(error instanceof Error ? error.message : "Pi live model probe failed"); process.exitCode = 1; }
 }

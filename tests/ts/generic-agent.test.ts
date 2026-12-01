@@ -26,15 +26,15 @@ function projectBytes(root: string): Record<string, string> {
 }
 
 function history(root: string, filename: string, id: string, text: string, day: number, answer?: string) {
+	const timestamp = new Date(Date.UTC(2026, 10, day));
 	const records: any[] = [
-		{ type: "session", version: 3, id, cwd: root },
-		{ type: "message", id: id + "-user", parentId: null, timestamp: "2026-11-01T00:00:00Z", message: { role: "user", content: text } },
+		{ type: "session", version: 3, id, cwd: root, timestamp: timestamp.toISOString() },
+		{ type: "message", id: id + "-user", parentId: null, timestamp: timestamp.toISOString(), message: { role: "user", content: text } },
 	];
-	if (answer) records.push({ type: "custom_message", customType: "riskmind_user_answer", display: true, id: id + "-answer", parentId: id + "-user", timestamp: "2026-11-01T00:00:01Z", content: answer });
+	if (answer) records.push({ type: "custom_message", customType: "riskmind_user_answer", display: true, id: id + "-answer", parentId: id + "-user", timestamp: new Date(timestamp.getTime() + 1000).toISOString(), content: answer });
 	const file = path.join(root, "scratch/sessions", filename);
 	fs.mkdirSync(path.dirname(file), { recursive: true });
 	fs.writeFileSync(file, records.map(record => JSON.stringify(record)).join("\n") + "\n");
-	const timestamp = new Date(Date.UTC(2026, 10, day));
 	fs.utimesSync(file, timestamp, timestamp);
 	return file;
 }

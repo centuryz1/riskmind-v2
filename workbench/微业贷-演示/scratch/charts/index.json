@@ -47,15 +47,6 @@
     "category": "diagnostic"
   },
   {
-    "id": "chart-005",
-    "filename": "005_figure_1.png",
-    "path": "D:\\DesktopFiles\\abwang\\riskmind_v2\\workbench\\微业贷-演示\\scratch\\charts\\005_figure_1.png",
-    "rel_path": "scratch/charts/005_figure_1.png",
-    "title": "figure_1",
-    "created_at": "2026-12-01T09:23:14+00:00",
-    "size": 142807
-  },
-  {
     "id": "chart-006",
     "filename": "006_experiment-forest.png",
     "path": "D:\\DesktopFiles\\abwang\\riskmind_v2\\workbench\\微业贷-演示\\scratch\\charts\\006_experiment-forest.png",
@@ -63,7 +54,7 @@
     "title": "微业贷 · 受控实验显著性森林图（Δ OOF AUC vs 锚点A）",
     "created_at": "2026-12-01T09:23:46+00:00",
     "size": 96457,
-    "caption": "共展示 1 项受控实验相对父节点的 oof_auc 变化，其中 0 项通过 95% 显著性检验；最大增益来自 EXP02（+0.0001）。",
+    "caption": "共展示 1 项受控实验相对父节点的 oof_auc 变化，其中 0 项 95% CI 不跨零（显著上升 0 项、显著下降 0 项）。 最大正向变化来自 EXP02（+0.0001），CI 跨零，尚未证实正向增益。",
     "category": "diagnostic"
   },
   {
@@ -86,7 +77,7 @@
     "title": "独立 OOT · 分档坏率与分数分布",
     "created_at": "2026-12-01T09:24:12+00:00",
     "size": 336446,
-    "caption": "独立 OOT整体坏率 15.7%，最低分档（453–524）坏率 52.4% vs 最高分档 0.0%；若按 85% 通过率截断（≥535 分），通过客群坏率降至 9.9%（拦截 47% 坏样本）。",
+    "caption": "独立 OOT 整体坏率 15.7%，最低分档（453–524）坏率 52.4% vs 最高分档 0.0%；若按 85% 通过率截断（≥535 分），通过客群坏率降至 9.9%（拦截 47% 坏样本）。",
     "category": "review",
     "key": "scorecard:0a573b1dfcc04399aa1d41145ba37f1a:57c23f2ebeee3bf22211ce543b8a8867498713dd82bd481b11a8608c9f383af9:oot:score-profile:41507b7e73f4e63a029d42dc5b41dd5ed122c9867667d01fb3febdc25d9358ea"
   },

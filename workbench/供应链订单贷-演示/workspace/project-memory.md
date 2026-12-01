@@ -42,7 +42,7 @@
 - OOT 稳定性：评分卡 PSI 0.0876、XGBoost PSI 0.0691，均在 <0.10 的可接受区间内（评分卡已接近上限，需纳入月度监控）。
 - OOT 表现优于 Dev，与部分历史案例「OOT 优于开发集」的现象一致；OOT 整体坏率 14.71% 高于 Dev 8.40%，属总体风险水位上移，不是排序能力下降。
 - 实验台证据：Dev 6474 笔实体隔离 5 折 OOF 中 HGB_d2_Raw 0.7720 < HGB_d1_WOE5 0.7764 < LR_Sparse 0.7823 < LR_All_WOE5 0.7877，说明本场景风险近似线性主效应，深树/交互无增益；瓶颈在变量选择。
-- 特征池迭代（exp 森林图`scratch/charts/009_experiment-forest-v2.png`）：EXP01 锚点全量25候选 OOF 0.7823 → EXP02 人工精简14特征 0.7786（Δ-0.0037，显著为负）→ 加回折内重选仍保留的 3 项（revenue_12m/business_age_years/order_dispute_count_12m，EXP03）AUC 回到 0.7823（vs 锚点 Δ=0.0000，证实损失全来自这 3 项）→ EXP04 用 L1 正选自动生成 15 特征 OOF 0.7831 为 **Champion**（红线全过，vs 父 Δ+0.0045 显著，CI [0.0011,0.0077]；选中集合与 EXP03 折内结果完全一致）。EXP05 把 max_bins 提到 8 打破严格单调红线（non_monotonic=1），已 discard 沉淀为反模式。
+- 特征池迭代（`scratch/charts/009_experiment-forest-v2.png`）：EXP01 全量 25 项候选 OOF AUC 0.7823；EXP02 人工精简至 14 项候选、保存入模 13 项，OOF 0.7786（Δ−0.0037，95% CI 不跨零，显著下降）；EXP03 加回 3 项后保存入模 15 项、OOF 0.7823；EXP04 L1 选择保存 15 项、OOF 0.7831，相对父节点 EXP02 Δ+0.0045 显著，红线全过，仍为当前研究 Champion。EXP03/EXP04 的保存特征清单一致，两次 OOF 相差 0.0008，不据此推断全局最优。D02（原结果文件旧键 EXP05）把 max_bins 提到 8，non_monotonic_count=1，已 discarded。上述均未替换已有 14 特征冻结模型。
 
 ## 5. 授信准入分数截断建议
 - 分数刻度：基础分 578.99、PDO 因子 28.85，分数越高坏率越低；OOT 分数区间 477.25–697.50（Dev 480.63–697.50）。

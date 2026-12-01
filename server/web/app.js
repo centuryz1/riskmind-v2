@@ -615,12 +615,13 @@
   }
 
   function markPriorErrorsRecovered(group, stopBeforeRow = null) {
-    if (!group) return;
+    if (!group || !stopBeforeRow?.dataset?.toolName) return;
     const list = group.querySelector?.(".step-group-list") || group.children?.[1];
     if (!list) return;
     for (const child of Array.from(list.children || [])) {
       if (stopBeforeRow && child === stopBeforeRow) break;
       if (!child.classList?.contains?.("step-row")) continue;
+      if (child.dataset.toolName !== stopBeforeRow.dataset.toolName) continue;
       const card = child.querySelector?.(".step-card");
       if (!card?.classList?.contains?.("is-error") || card.classList.contains("is-recovered")) continue;
       card.classList.add("is-recovered");
@@ -628,7 +629,7 @@
       const body = card.querySelector?.(":scope > .step-body:not(.vknow-source)");
       if (body) body.hidden = true;
       const meta = card.querySelector?.(".step-meta");
-      if (meta && meta.textContent === "遇到问题") meta.textContent = "遇到问题 · 已重试";
+      if (meta && meta.textContent === "遇到问题") meta.textContent = "曾失败 · 后续同工具调用成功";
     }
   }
 
@@ -674,6 +675,7 @@
     }
     const isActive = runningCount > 0 || activeThinking;
     group.classList?.toggle?.("is-error", unresolvedErrorCount > 0 && !isActive);
+    group.classList?.toggle?.("has-retries", recoveredErrorCount > 0 && !isActive);
     const titleEl = group.querySelector?.(".step-group-title");
     const metaEl = group.querySelector?.(".step-group-meta");
     const iconEl = group.querySelector?.(".step-group-icon");
@@ -685,7 +687,7 @@
       } else if (unresolvedErrorCount > 0) {
         titleEl.textContent = `执行了 ${rows.length} 个步骤（${unresolvedErrorCount} 个遇到问题）`;
       } else if (recoveredErrorCount > 0) {
-        titleEl.textContent = `已完成 ${rows.length} 个步骤（含 ${recoveredErrorCount} 次重试）`;
+        titleEl.textContent = `执行了 ${rows.length} 个步骤（${recoveredErrorCount} 次失败，后续调用成功）`;
       } else if (rows.length === 1 && singleStepLabel) {
         titleEl.textContent = `已完成 1 个步骤 · ${singleStepLabel}`;
       } else if (rows.length > 0) {
@@ -709,7 +711,7 @@
     }
   }
 
-  function renderMarkdown(md) {
+  function renderMarkdown(md, options = {}) {
     const src = String(md || "");
     const codeBlocks = [];
     const text = src.replace(/```([\w-]*)\n([\s\S]*?)```/g, (_m, lang, code) => {
@@ -736,11 +738,12 @@
     const resolveSafeChartUrl = (rawSrc) => {
       const s = String(rawSrc || "").trim();
       const mLocal = s.match(/^(?:\.?\/|\.\.\/\.\.\/)?scratch\/charts\/([^/\\]+)$/i);
-      if (mLocal && state.activeCaseId) {
+      const caseId = options.caseId || state.activeCaseId;
+      if (mLocal && caseId) {
         let filename;
         try { filename = decodeURIComponent(mLocal[1]); } catch { return null; }
         if (!/^[\w\u4e00-\u9fff .-]+\.(?:png|jpe?g|webp|gif)$/i.test(filename)) return null;
-        return `/api/v2/cases/${encodeURIComponent(state.activeCaseId)}/charts/${encodeURIComponent(filename)}`;
+        return `/api/v2/cases/${encodeURIComponent(caseId)}/charts/${encodeURIComponent(filename)}`;
       }
       const mApi = s.match(/^\/api\/v2\/cases\/[^/]+\/charts\/([\w\u4e00-\u9fff.-]+\.(?:png|jpe?g|webp|gif))(?:\?.*)?$/i);
       if (mApi) return s;
@@ -889,6 +892,8 @@
       onEnterAssetView: setWorkspaceView,
       onOpenCase: (caseId) => openProjectConversation(caseId).catch(showAssetActionError),
       onOpenCaseData: (caseId) => openProjectConversation(caseId).then(() => openCaseDataModal()).catch(showAssetActionError),
+      onPreviewFile: (file, caseId) => openFilePreview(file.url, file.name, file.size, { modal: true, caseId }),
+      renderResultMarkdown: (markdown, caseId) => renderMarkdown(markdown, { caseId }),
       onNewCase: () => openNewCaseModal("blank"),
       async onCiteToChat(text) {
         if (isReadOnlyProject()) await selectCase(null);
@@ -1060,9 +1065,13 @@
 
   function renderModels() {
     const preferred = state.settings?.preferences?.defaultModel || "";
+    const configured = state.models.some((model) => `${model.provider}/${model.id}` === preferred);
+    const fallback = state.models.find((model) => model.isDefault) || state.models[0];
+    const selected = configured ? preferred : fallback ? `${fallback.provider}/${fallback.id}` : "";
     const selects = [$("modelSelect"), $("setDefaultModel")].filter(Boolean);
     for (const sel of selects) {
       sel.innerHTML = "";
+      sel.disabled = state.models.length === 0;
       if (state.models.length === 0) {
         sel.innerHTML = `<option value="">未配置模型</option>`;
         continue;
@@ -1072,7 +1081,7 @@
         const opt = document.createElement("option");
         opt.value = val;
         opt.textContent = m.name || m.id;
-        if (preferred ? val === preferred : m.isDefault) opt.selected = true;
+        opt.selected = val === selected;
         sel.appendChild(opt);
       }
     }
@@ -1315,6 +1324,8 @@
     renderExperimentsTab();
     renderCodeTab();
     renderDeliveryTab();
+    renderResearchTab();
+    renderProposalCard();
     const stream = $("chatStream");
     stream.classList.add("is-empty");
     stream.innerHTML = welcomeHeroHtml(false);
@@ -1361,6 +1372,8 @@
     state.research = null;
     state.researchSettingsOpen = false;
     state.selectedCompareIds = [];
+    renderResearchTab();
+    renderProposalCard();
     resetStreamTurnState();
     state.autoScrollPinned = true;
     closeFilePreview();
@@ -1479,8 +1492,6 @@
     if (state.streamThinkingEl) finalizeLiveThinking();
     const group = state.streamStepGroupEl;
     if (!group) return;
-    const hasFinalReply = Boolean(state.streamTurnHasVisibleReply || (state.streamBubbleEl && state.streamText.trim()));
-    if (hasFinalReply) markPriorErrorsRecovered(group);
     updateStepGroupSummary(group);
     if (!group.dataset?.userToggled && !hasUnresolvedErrorsInGroup(group)) {
       setStepGroupCollapsed(group, true);
@@ -1968,15 +1979,8 @@
         return false;
       };
 
-      const hasFinalText = turnMessages.some((_, idx) => isFinalTextAt(idx));
-      const lastMsgHasModelError = Boolean(turnMessages[turnMessages.length - 1]?.errorMessage);
-      const hasFinalCleanOutput = hasFinalText && !lastMsgHasModelError;
-      const msgToolStatuses = turnMessages.map((m) => {
-        const tcs = m.toolCalls || [];
-        if (!tcs.length) return "none";
-        return tcs.some((tc) => Boolean(resultsByCallId.get(tc.id)?.isError)) ? "error" : "ok";
-      });
-      const hasLaterCleanToolStep = (idx) => msgToolStatuses.slice(idx + 1).some((status) => status === "ok");
+      const hasLaterSuccessfulCall = (idx, toolName) => turnMessages.slice(idx + 1).some((message) =>
+        (message.toolCalls || []).some((call) => call.name === toolName && resultsByCallId.has(call.id) && !resultsByCallId.get(call.id)?.isError));
 
       const group = createStepGroupElement(false);
       const list = group.querySelector?.(".step-group-list") || group;
@@ -1996,7 +2000,7 @@
         for (const tc of m.toolCalls || []) {
           const tr = resultsByCallId.get(tc.id);
           const isErr = Boolean(tr?.isError);
-          const isRecovered = isErr && (hasFinalCleanOutput || hasLaterCleanToolStep(i));
+          const isRecovered = isErr && hasLaterSuccessfulCall(i, tc.name);
           if (isErr && !isRecovered) hasUnresolvedError = true;
           const pendingQuestion = tc.name === "ask_user" && state.interaction?.request?.status === "pending" && state.interaction.request.id === tr?.details?.requestId;
           const durationMs = Number(tr?.details?.duration_ms || 0);
@@ -2004,7 +2008,7 @@
             ? (pendingQuestion ? "等待回答" : "已询问")
             : durationMs ? `${(durationMs / 1000).toFixed(1)}s` : tr ? "已完成" : "已执行";
           const metaText = isErr
-            ? (isRecovered ? "遇到问题 · 已重试" : "遇到问题")
+            ? (isRecovered ? "曾失败 · 后续同工具调用成功" : "遇到问题")
             : tc.name === "search_vknow" ? vknowStatus(tr?.details) || sec : sec;
           const row = createStepRowElement({
             toolName: tc.name,
@@ -2099,6 +2103,10 @@
     const container = $("tab-research");
     const rw = window.RiskMindResearchWorkbench;
     if (!container || !rw) return;
+    if (!state.activeCaseId) {
+      container.innerHTML = `<div class="empty-state">开始对话后可查看项目实验记录。</div>`;
+      return;
+    }
     const caseId = state.activeCaseId;
     rw.renderResearchPanel(container, state.research, {
       readOnly: isReadOnlyProject(),
@@ -2597,7 +2605,7 @@
     return "";
   }
 
-  async function buildPreviewPayload(url, name, size) {
+  async function buildPreviewPayload(url, name, size, options = {}) {
     if (size > 2 * 1024 * 1024) {
       return { html: `<div class="empty-state">文件超过 2 MB，请点击右上角「下载」查看完整内容。</div>`, rawText: "", canCopy: false };
     }
@@ -2605,7 +2613,7 @@
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const text = await res.text();
     if (/\.md$/i.test(name)) {
-      return { html: `<div class="msg-assistant-body">${renderMarkdown(text)}</div>`, rawText: text, canCopy: true };
+      return { html: `<div class="msg-assistant-body">${renderMarkdown(text, options)}</div>`, rawText: text, canCopy: true };
     }
     if (/\.(csv|tsv)$/i.test(name)) {
       const sep = /\.tsv$/i.test(name) ? "\t" : ",";
@@ -2644,6 +2652,8 @@
   }
 
   async function openFilePreview(url, name, size, opts = {}) {
+    const preview = { url, name, size };
+    state.activePreview = preview;
     if (/\.(png|jpe?g|webp|gif)$/i.test(name || "")) {
       openLightbox(url, name);
       return;
@@ -2663,14 +2673,16 @@
       const body = $("drawerPreviewBody");
       body.innerHTML = `<div class="empty-state">正在加载预览…</div>`;
       try {
-        const payload = await buildPreviewPayload(url, name, size);
-        state.activePreview = { url, name, size, ...payload };
+        const payload = await buildPreviewPayload(url, name, size, opts);
+        if (state.activePreview !== preview) return;
+        Object.assign(preview, payload);
         if (!drawerPane.hidden) {
           body.innerHTML = payload.html;
           if (copyBtn) copyBtn.hidden = !payload.canCopy;
         }
       } catch (error) {
-        state.activePreview = { url, name, size, html: `<div class="error-banner">预览加载失败：${esc(error.message)}</div>`, rawText: "", canCopy: false };
+        if (state.activePreview !== preview) return;
+        Object.assign(preview, { html: `<div class="error-banner">预览加载失败：${esc(error.message)}</div>`, rawText: "", canCopy: false });
         if (!drawerPane.hidden) body.innerHTML = state.activePreview.html;
       }
       return;
@@ -2685,10 +2697,12 @@
     modal.hidden = false;
     body.innerHTML = `<div class="empty-state">正在加载预览…</div>`;
     try {
-      const payload = await buildPreviewPayload(url, name, size);
-      state.activePreview = { url, name, size, ...payload };
+      const payload = await buildPreviewPayload(url, name, size, opts);
+      if (state.activePreview !== preview) return;
+      Object.assign(preview, payload);
       body.innerHTML = payload.html;
     } catch (error) {
+      if (state.activePreview !== preview) return;
       body.innerHTML = `<div class="error-banner">预览加载失败：${esc(error.message)}</div>`;
     }
   }
@@ -3271,7 +3285,6 @@
     const prefs = state.settings?.preferences || {};
     renderModels();
     $("setUserName").value = prefs.userName || "";
-    if (prefs.defaultModel) $("setDefaultModel").value = prefs.defaultModel;
     $("setReportStyle").value = prefs.reportStyle === "detailed" ? "detailed" : "concise";
     if ($("setThinkingLevel")) $("setThinkingLevel").value = ["off", "low", "medium", "high"].includes(prefs.thinkingLevel) ? prefs.thinkingLevel : "off";
     $("setAutoOpenDrawer").checked = prefs.autoOpenDrawer !== false;
@@ -3506,6 +3519,11 @@
     });
     renderComposerDraft();
 
+    const sidebarMedia = globalThis.matchMedia?.("(max-width: 760px)");
+    if (sidebarMedia?.matches) $("appShell").classList.add("sidebar-collapsed");
+    sidebarMedia?.addEventListener?.("change", (event) => {
+      if (event.matches) $("appShell").classList.add("sidebar-collapsed");
+    });
     $("sidebarToggleBtn").addEventListener("click", () => {
       $("appShell").classList.toggle("sidebar-collapsed");
     });

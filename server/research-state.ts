@@ -112,6 +112,14 @@ export interface ProposalBatch {
 	userNote?: string;
 	createdAt: string;
 	submittedAt?: string;
+	submissionId?: string;
+}
+
+export interface ProposalSubmissionReceipt {
+	batchId: string;
+	submissionId: string;
+	previous: ProposalBatch;
+	submitted: ProposalBatch;
 }
 
 export interface ResearchState {
@@ -896,7 +904,7 @@ export class ResearchStateStore {
 		batchId: string,
 		selectedIds: string[],
 		userNote?: string,
-	): { state: ResearchState; batch: ProposalBatch; instruction: string } {
+	): { state: ResearchState; batch: ProposalBatch; instruction: string; receipt: ProposalSubmissionReceipt } {
 		assertMutableProject(this.caseRoot);
 		const state = this.read();
 		const batch = state.proposalBatches.find((b) => b.id === batchId);
@@ -906,6 +914,7 @@ export class ResearchStateStore {
 		if (picked.size === 0 && !userNote?.trim()) {
 			throw new ProjectStorageError(400, "请至少勾选 1 个实验方案或填写自定义要求");
 		}
+		const previous = structuredClone(batch);
 		for (const item of batch.proposals) {
 			item.selected = picked.has(item.id);
 			item.status = item.selected ? "accepted" : "rejected";
@@ -913,6 +922,7 @@ export class ResearchStateStore {
 		batch.status = "submitted";
 		batch.userNote = userNote?.trim() || undefined;
 		batch.submittedAt = nowIso();
+		batch.submissionId = randomUUID();
 		this.write(state);
 
 		const selectedItems = batch.proposals.filter((p) => p.selected);
@@ -923,7 +933,25 @@ export class ResearchStateStore {
 			);
 		});
 		if (batch.userNote) lines.push(`补充指示：${batch.userNote}`);
-		return { state, batch, instruction: lines.join("\n") };
+		return { state, batch, instruction: lines.join("\n"), receipt: {
+			batchId: batch.id, submissionId: batch.submissionId, previous, submitted: structuredClone(batch),
+		} };
+	}
+
+	rollbackProposalSubmission(receipt: ProposalSubmissionReceipt): ResearchState {
+		assertMutableProject(this.caseRoot);
+		const state = this.read();
+		const index = state.proposalBatches.findIndex(batch => batch.id === receipt.batchId);
+		const batch = state.proposalBatches[index];
+		// Restore only the submission this request made; other writers keep their latest state.
+		if (!batch || batch.submissionId !== receipt.submissionId || JSON.stringify(batch) !== JSON.stringify(receipt.submitted)) return state;
+		const previous = structuredClone(receipt.previous);
+		if (state.proposalBatches.slice(index + 1).length) {
+			previous.status = "dismissed";
+			for (const item of previous.proposals) if (item.status === "pending") item.status = "rejected";
+		}
+		state.proposalBatches[index] = previous;
+		return this.write(state);
 	}
 
 	dismissProposalBatch(batchId: string): ResearchState {

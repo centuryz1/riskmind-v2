@@ -14,8 +14,17 @@ export class SettingsService {
     constructor(workbenchRoot: string) {
         fs.mkdirSync(workbenchRoot, { recursive: true });
         this.settingsFilePath = path.join(workbenchRoot, "_settings.json");
-        if (fs.existsSync(this.settingsFilePath)) this.stored = JSON.parse(fs.readFileSync(this.settingsFilePath, "utf8").replace(/^\uFEFF/, ""));
+        this.stored = this.readStored({});
         this.preferences = this.sanitize(this.stored.preferences, DEFAULT_PREFERENCES);
+    }
+    private readStored(fallback: Record<string, any>): Record<string, any> {
+        try {
+            const value: unknown = JSON.parse(fs.readFileSync(this.settingsFilePath, "utf8").replace(/^\uFEFF/, ""));
+            return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, any> : fallback;
+        } catch (error) {
+            if (error instanceof SyntaxError || (error as NodeJS.ErrnoException).code === "ENOENT") return fallback;
+            throw error;
+        }
     }
     private sanitize(raw: Partial<UserPreferences> | undefined, base: UserPreferences): UserPreferences {
         return { userName: typeof raw?.userName === "string" ? raw.userName.trim().slice(0, 24) : base.userName,
@@ -26,11 +35,12 @@ export class SettingsService {
     }
     getSettings(): PersistedSettings { return { preferences: { ...this.preferences } }; }
     updateSettings(patch: { preferences?: Partial<UserPreferences> }): PersistedSettings {
-        this.preferences = this.sanitize(patch.preferences, this.preferences);
+        const preferences = this.sanitize(patch.preferences, this.preferences);
         // Preserve fields added by another writer, including unapplied legacy rules.
-        if (fs.existsSync(this.settingsFilePath)) this.stored = JSON.parse(fs.readFileSync(this.settingsFilePath, "utf8"));
-        this.stored = { ...this.stored, preferences: this.preferences };
-        fs.writeFileSync(this.settingsFilePath, JSON.stringify(this.stored, null, 2), "utf8");
+        const stored = { ...this.readStored(this.stored), preferences };
+        fs.writeFileSync(this.settingsFilePath, JSON.stringify(stored, null, 2), "utf8");
+        this.stored = stored;
+        this.preferences = preferences;
         return this.getSettings();
     }
 }

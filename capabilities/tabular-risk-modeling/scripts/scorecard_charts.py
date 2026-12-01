@@ -241,6 +241,7 @@ def caption_discrimination(
 
 
 def caption_score_profile(split_cn: str, frame: pd.DataFrame, bands=None) -> str:
+    split_cn = split_cn.rstrip() + " "
     if bands is None:
         bands = shared.score_bands(frame["actual_label"], frame["bad_probability"], frame["score"])
     overall = float(frame["actual_label"].mean())
@@ -307,15 +308,30 @@ def caption_ceiling_waterfall(ceiling_result: dict) -> str:
 
 
 def caption_experiment_forest(runs: list[dict], primary_metric: str = "oof_auc") -> str:
-    entries = _extract_forest_entries(runs, primary_metric)
+    entries = _extract_forest_entries(runs, primary_metric)[-12:]
     if not entries:
         return "暂无包含相对父节点增量的受控实验记录。"
-    sig_pos = [e for e in entries if e["significant"] and e["delta"] > 0]
-    best = max(entries, key=lambda e: e["delta"])
-    return (
-        f"共展示 {len(entries)} 项受控实验相对父节点的 {primary_metric} 变化，"
-        f"其中 {len(sig_pos)} 项通过 95% 显著性检验；最大增益来自 {best['id']}（{best['delta']:+.4f}）。"
+    comparisons = [e for e in entries if not e["is_anchor"]]
+    anchor_count = len(entries) - len(comparisons)
+    if not comparisons:
+        return f"仅展示 {anchor_count} 个基准锚点（Δ {primary_metric} = 0），暂无受控对照增量。"
+    sig_pos = [e for e in comparisons if e["significant"] and e["delta"] > 0]
+    sig_neg = [e for e in comparisons if e["significant"] and e["delta"] < 0]
+    anchor_note = f"，另含 {anchor_count} 个零增量基准锚点" if anchor_count else ""
+    message = (
+        f"共展示 {len(comparisons)} 项受控实验相对父节点的 {primary_metric} 变化{anchor_note}，"
+        f"其中 {len(sig_pos) + len(sig_neg)} 项 95% CI 不跨零（显著上升 {len(sig_pos)} 项、显著下降 {len(sig_neg)} 项）。"
     )
+    best = max(comparisons, key=lambda e: e["delta"])
+    if best["delta"] > 0:
+        message += f" 最大正向变化来自 {best['id']}（{best['delta']:+.4f}）"
+        message += "。" if best["significant"] else "，CI 跨零，尚未证实正向增益。"
+    else:
+        message += " 未观察到正向增益。"
+        worst = min(comparisons, key=lambda e: e["delta"])
+        if worst["delta"] < 0:
+            message += f" 最大下降来自 {worst['id']}（{worst['delta']:+.4f}）。"
+    return message
 
 
 def discrimination(
@@ -1023,6 +1039,7 @@ def _extract_forest_entries(runs: list[dict], primary_metric: str = "oof_auc") -
                 "ci_low": ci_lo,
                 "ci_high": ci_hi,
                 "significant": sig,
+                "is_anchor": r.get("kind") == "anchor" or bool(r.get("is_anchor", False)),
             })
             continue
         delta_map = r.get("deltaVsParent") or {}
@@ -1030,9 +1047,9 @@ def _extract_forest_entries(runs: list[dict], primary_metric: str = "oof_auc") -
             continue
         ci = r.get("bootstrapCi") or {}
         delta = float(ci.get("delta", delta_map.get(primary_metric, 0.0)))
-        ci_lo = float(ci.get("ciLow", delta))
-        ci_hi = float(ci.get("ciHigh", delta))
-        sig = bool(ci.get("significant", False))
+        ci_lo = float(ci.get("ciLow", ci.get("ci_low", delta)))
+        ci_hi = float(ci.get("ciHigh", ci.get("ci_high", delta)))
+        sig = bool(ci.get("significant", ci_lo > 0 or ci_hi < 0))
         axis = r.get("changedAxis", "")
         title = str(r.get("title") or r.get("id") or "")
         if len(title) > 20:
@@ -1045,6 +1062,7 @@ def _extract_forest_entries(runs: list[dict], primary_metric: str = "oof_auc") -
             "ci_low": ci_lo,
             "ci_high": ci_hi,
             "significant": sig,
+            "is_anchor": r.get("kind") == "anchor" or bool(r.get("is_anchor", False)),
         })
     return out
 
@@ -1057,9 +1075,9 @@ def experiment_forest(runs: list[dict], primary_metric: str = "oof_auc"):
         ("Controlled Experiments · Forest Plot", "受控实验 · 95% 置信区间森林图"),
         (
             f"Delta vs parent on {primary_metric} (95% Cluster Bootstrap CI)",
-            f"相对父节点的 {primary_metric} 变化与 95% 置信区间（跨零灰线视为统计噪声）",
+            f"相对父节点的 {primary_metric} 变化与 95% 置信区间（CI 跨零表示差异未达显著水平）",
         ),
-        figsize=(7.4, height),
+        figsize=(9.0, height),
         nrows=1,
     )
     _style_axis(ax, grid_axis="x")
@@ -1074,17 +1092,19 @@ def experiment_forest(runs: list[dict], primary_metric: str = "oof_auc"):
     ax.axvline(0.0, color=SLATE, ls=(0, (4, 3)), lw=1.15, zorder=2)
     all_x = [e["ci_low"] for e in shown] + [e["ci_high"] for e in shown] + [0.0]
     x_span = max(0.008, max(all_x) - min(all_x))
-    ax.set_xlim(min(all_x) - x_span * 0.14, max(all_x) + x_span * 0.45)
+    ax.set_xlim(min(all_x) - x_span * 0.14, max(all_x) + x_span * 0.14)
 
     for yp, e in zip(y_pos, shown):
-        col = TEAL if (e["significant"] and e["delta"] > 0) else (CRIMSON if (e["significant"] and e["delta"] < 0) else MUTED)
+        col = NAVY if e["is_anchor"] else (TEAL if (e["significant"] and e["delta"] > 0) else (CRIMSON if (e["significant"] and e["delta"] < 0) else MUTED))
         ax.plot([e["ci_low"], e["ci_high"]], [yp, yp], color=col, lw=1.8, zorder=3)
         ax.scatter([e["delta"]], [yp], color=col, edgecolors=PAPER, linewidths=1.0, s=46, zorder=4)
         star = " *" if e["significant"] else ""
+        annotation = ("基准（Δ = 0）" if font else "Anchor (Δ = 0)") if e["is_anchor"] else f"{e['delta']:+.4f} [{e['ci_low']:+.4f}, {e['ci_high']:+.4f}]{star}"
         ax.text(
-            max(e["ci_high"], e["delta"]) + x_span * 0.04,
+            1.03,
             yp,
-            f"{e['delta']:+.4f} [{e['ci_low']:+.4f}, {e['ci_high']:+.4f}]{star}",
+            annotation,
+            transform=ax.get_yaxis_transform(),
             va="center",
             ha="left",
             fontsize=8.0,

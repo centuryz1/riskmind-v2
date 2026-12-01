@@ -2,10 +2,87 @@
 from __future__ import annotations
 
 import argparse
+import ast
 import base64
+import io
 import json
+import tokenize
 from pathlib import Path
 from typing import Any
+
+
+def _portable_code(code: str, case_id: str) -> str:
+    """Adapt only literal project/resource paths; keep the source log untouched."""
+    lines = code.splitlines(keepends=True)
+    offsets = [0]
+    for line in lines:
+        offsets.append(offsets[-1] + len(line))
+    edits = []
+    try:
+        tokens = list(tokenize.generate_tokens(io.StringIO(code).readline))
+    except (tokenize.TokenError, IndentationError):
+        return code
+    for token in tokens:
+        if token.type != tokenize.STRING:
+            continue
+        try:
+            value = ast.literal_eval(token.string)
+        except (ValueError, SyntaxError):
+            continue
+        if not isinstance(value, str):
+            continue
+        normalized = value.replace("\\", "/")
+        while "//" in normalized:
+            normalized = normalized.replace("//", "/")
+        if not (normalized.startswith("/") or (len(normalized) > 2 and normalized[1:3] == ":/")):
+            continue
+        marker = f"/workbench/{case_id}"
+        case_index = normalized.find(marker)
+        resource_index = normalized.find("/capabilities/")
+        if case_index >= 0 and (len(normalized) == case_index + len(marker) or normalized[case_index + len(marker)] == "/"):
+            suffix = normalized[case_index + len(marker):].lstrip("/")
+            replacement = f"str(CASE_ROOT / {suffix!r})" if suffix else "str(CASE_ROOT)"
+        elif resource_index >= 0:
+            suffix = normalized[resource_index + 1:]
+            replacement = f"str(REPO_ROOT / {suffix!r})"
+        else:
+            continue
+        start = offsets[token.start[0] - 1] + token.start[1]
+        end = offsets[token.end[0] - 1] + token.end[1]
+        edits.append((start, end, replacement))
+    for start, end, replacement in reversed(edits):
+        code = code[:start] + replacement + code[end:]
+    return code
+
+
+def _location_bootstrap(case_root: Path, case_id: str) -> list[str]:
+    # A notebook opened in its project, scratch directory or repository resolves
+    # the current copy before considering the export machine's fallback path.
+    return f"""import os
+_CASE_ID = {case_id!r}
+def _notebook_case_root():
+    override = os.environ.get('RISKMIND_CASE_ROOT')
+    if override:
+        target = Path(override).expanduser().resolve()
+        if not (target / 'case.json').is_file():
+            raise FileNotFoundError('RISKMIND_CASE_ROOT must contain case.json')
+        return target
+    for parent in (Path.cwd(), *Path.cwd().parents):
+        for target in (parent, parent / 'workbench' / _CASE_ID):
+            metadata = target / 'case.json'
+            if metadata.is_file():
+                try:
+                    if json.loads(metadata.read_text(encoding='utf-8-sig')).get('case_id', target.name) == _CASE_ID:
+                        return target.resolve()
+                except (OSError, ValueError):
+                    pass
+    fallback = Path({str(case_root)!r})
+    if fallback.is_dir():
+        return fallback.resolve()
+    raise FileNotFoundError('Open this Notebook from the project or repository directory, or set RISKMIND_CASE_ROOT')
+CASE_ROOT = _notebook_case_root()
+REPO_ROOT = next((p for p in (CASE_ROOT, *CASE_ROOT.parents) if (p / 'capabilities').is_dir()), CASE_ROOT)
+""".splitlines(keepends=True)
 
 
 def _recorded_chart_path(case_root: Path, chart: dict[str, Any]) -> Path | None:
@@ -46,7 +123,7 @@ def build_notebook(case_root: Path, include_failed: bool = False) -> dict[str, A
                 "\n",
                 f"- **目标**：{goal}\n",
                 "\n",
-                "> 本 Notebook 记录项目中实际执行的代码、输出与图表。重运行需要原始输入与相同依赖；能力资源路径仍需可访问。\n",
+                "> 本 Notebook 保留实际执行的输出与图表。导出代码中的项目及能力资源路径已适配当前克隆目录，原始代码保留在单元格 metadata 中。重运行需要原始输入与相同依赖，并会重新执行研究代码。\n",
             ],
         },
         {
@@ -68,7 +145,7 @@ def build_notebook(case_root: Path, include_failed: bool = False) -> dict[str, A
                 "    'axes.edgecolor': '#A7B6C0', 'axes.linewidth': 0.8,\n",
                 "    'axes.grid': True, 'axes.grid.axis': 'y', 'grid.color': '#E6ECEF', 'grid.linestyle': '--',\n",
                 "})\n",
-                f"CASE_ROOT = Path(r'{case_root}')\n",
+                *_location_bootstrap(case_root, case_id),
                 *Path(__file__).with_name("project_tables.py").read_text(encoding="utf8").splitlines(keepends=True),
                 "SCRATCH_DIR = CASE_ROOT / 'scratch'\n",
                 "CHARTS_DIR = SCRATCH_DIR / 'charts'\n",
@@ -143,13 +220,14 @@ def build_notebook(case_root: Path, include_failed: bool = False) -> dict[str, A
                             "text/plain": [f"<Chart: {chart.get('title', chart_path.name)}>"],
                         },
                     })
-            code_lines = (rec.get("code") or "").splitlines(keepends=True)
+            original_code = rec.get("code") or ""
+            portable_code = _portable_code(original_code, case_id)
             cells.append({
                 "cell_type": "code",
                 "execution_count": exec_count,
-                "metadata": {},
+                "metadata": {"riskmind": {"original_code": original_code, "paths_adapted": True}} if portable_code != original_code else {},
                 "outputs": outputs,
-                "source": code_lines,
+                "source": portable_code.splitlines(keepends=True),
             })
             exec_count += 1
 

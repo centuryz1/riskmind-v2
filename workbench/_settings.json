@@ -1,7 +1,7 @@
 {
   "preferences": {
     "userName": "",
-    "defaultModel": "sophon/deepseek",
+    "defaultModel": "deepseek/deepseek-flash",
     "reportStyle": "concise",
     "autoOpenDrawer": true,
     "thinkingLevel": "medium"

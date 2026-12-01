@@ -312,4 +312,47 @@ describe("research workbench & proposal dock UI", () => {
 			ui.app.attachmentDraft.dispose();
 		}
 	});
+
+	it("clears the previous project's experiment panel and pending proposals in a new conversation", async () => {
+		const ui = createResearchPage(sampleResearch);
+		try {
+			ui.app.bindStaticEvents();
+			await ui.app.selectCase("project-rw");
+			assert.match(ui.document.getElementById("tab-research").textContent, /EXP01/);
+			assert.equal(ui.document.getElementById("proposalDock").hidden, false);
+			await ui.app.selectCase(null);
+			assert.equal(ui.document.getElementById("tabCountResearch").textContent, "0");
+			assert.doesNotMatch(ui.document.getElementById("tab-research").textContent, /EXP01|基线评分卡/);
+			assert.equal(ui.document.getElementById("proposalDock").hidden, true);
+			assert.equal(ui.document.getElementById("proposalDock").querySelector("form"), null);
+		} finally { ui.app.attachmentDraft.dispose(); }
+	});
+
+	it("uses Chinese metric labels and correct improvement colors for smaller risk diagnostics", async () => {
+		const research = structuredClone(sampleResearch);
+		research.state.championRunId = "EXP02";
+		research.state.evalProtocol.primaryMetric = "train_val_gap";
+		research.state.runs[0].metrics = { oof_auc: .7, oof_ks: .3, max_vif: 2.5, non_monotonic_count: 0, train_val_gap: .04, train_auc: .76, max_feature_psi: .02 } as any;
+		research.state.runs[1].metrics = { train_val_gap: .03, train_auc: .8, max_vif: 1.5, max_feature_psi: .03, feature_count: 10 } as any;
+		research.state.runs[1].deltaVsParent = { train_val_gap: -.01, train_auc: .04, max_vif: -1, max_feature_psi: .01 } as any;
+		const ui = createResearchPage(research);
+		try {
+			ui.app.bindStaticEvents();
+			await ui.app.selectCase("project-rw");
+			const panel = ui.document.getElementById("tab-research");
+			assert.match(panel.querySelector('.rw-kpi-box[title="train_auc"]').textContent, /训练 AUC/);
+			assert.ok(panel.querySelector('.rw-kpi-box[title="train_val_gap"] .rw-delta.is-pos'));
+			assert.ok(panel.querySelector('.rw-kpi-box[title="max_vif"] .rw-delta.is-pos'));
+			assert.ok(panel.querySelector('.rw-kpi-box[title="max_feature_psi"] .rw-delta.is-neg'));
+			assert.doesNotMatch(panel.textContent, /显著/);
+			for (const id of ["EXP01", "EXP02"]) {
+				const checkbox = panel.querySelector(`input[data-rw-compare="${id}"]`);
+				checkbox.checked = true;
+				checkbox.dispatchEvent(new ui.Event("change"));
+			}
+			const compareRow = (key: string) => panel.querySelector(`.rw-compare-card td[title="${key}"]`).parentElement;
+			assert.ok(compareRow("max_vif").querySelector(".rw-delta.is-pos"));
+			assert.ok(compareRow("max_feature_psi").querySelector(".rw-delta.is-neg"));
+		} finally { ui.app.attachmentDraft.dispose(); }
+	});
 });

@@ -22,37 +22,32 @@ if errorlevel 1 (
 echo [OK] Node.js !NODEVER!
 
 REM ---------- 2. Python ----------
-set PYCMD=
-where python >nul 2>&1 && set PYCMD=python
-if "!PYCMD!"=="" (
-  where py >nul 2>&1 && set PYCMD=py -3
-)
+set "PYCMD="
+for /f "delims=" %%p in ('node scripts/select-python.ts') do set "PYCMD=%%p"
 if "!PYCMD!"=="" (
   echo [FAIL] Python not found. Install Python 3.11 or 3.12 and tick "Add to PATH".
   goto :fail
 )
-for /f "delims=" %%v in ('!PYCMD! -c "import sys;print(sys.version.split()[0])"') do set PYVER=%%v
-!PYCMD! -c "import sys;sys.exit(0 if (3,11) <= sys.version_info[:2] < (3,13) else 1)" >nul 2>&1
-if errorlevel 1 (
-  echo [FAIL] The pinned demos need Python 3.11 or 3.12. Python 3.12 is recommended.
-  goto :fail
-)
-echo [OK] Python !PYVER!
+echo [OK] Python executable: !PYCMD!
+"!PYCMD!" --version
 
 REM ---------- 3. Node dependencies ----------
 echo.
 echo [1/4] Installing Node.js dependencies ...
 call npm ci --ignore-scripts
 if errorlevel 1 goto :fail
+node --input-type=module -e "import { assertLocalPiLinks } from './scripts/pi-runtime.ts'; assertLocalPiLinks(process.cwd());"
+if errorlevel 1 goto :fail
 
 REM ---------- 4. Python venv ----------
 echo.
 echo [2/4] Creating Python virtual environment .venv ...
 if not exist ".venv\Scripts\python.exe" (
-  !PYCMD! -m venv .venv
+  "!PYCMD!" -m venv .venv
   if errorlevel 1 goto :fail
 )
 set VENVPY=%CD%\.venv\Scripts\python.exe
+set "RISKMIND_V2_PYTHON=%VENVPY%"
 
 echo.
 echo [3/4] Installing Python dependencies ...

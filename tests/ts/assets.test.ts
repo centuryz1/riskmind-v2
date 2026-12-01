@@ -245,17 +245,26 @@ function resultBrowser(api: (url: string) => Promise<any>, charts = false) {
   } };
   const window: any = {};
   const context = { window, document, URLSearchParams, console };
+  runInNewContext(readFileSync(new URL("../../server/web/asset-markdown.js", import.meta.url), "utf8"), context);
+  const esc = window.RiskMindAssetMarkdown.esc;
+  const previews: { file: any; caseId: string }[] = [];
+  let detailRequest = 0;
   runInNewContext(readFileSync(new URL("../../server/web/asset-results.js", import.meta.url), "utf8"),
     context);
   if (charts) {
     runInNewContext(readFileSync(new URL("../../server/web/asset-result-charts.js", import.meta.url), "utf8"), context);
-    window.RiskMindResultCharts.init({ esc: (v: unknown) => String(v ?? "") });
+    window.RiskMindResultCharts.init({ esc });
   }
-  window.RiskMindAssetResults.init({ api, esc: (v: unknown) => String(v ?? ""), isActive: () => true,
+  window.RiskMindAssetResults.init({ api, esc, isActive: () => true,
     renderBinBars: () => "",
+    renderAssetMarkdown: window.RiskMindAssetMarkdown.renderMarkdown,
+    openDetailModal: ({ bodyHtml }: { bodyHtml: string }) => { detailRequest++; element("assetDetailBody").innerHTML = bodyHtml; },
+    getDetailRequest: () => detailRequest,
+    isDetailCurrent: (request: number) => request === detailRequest,
+    onPreviewFile: (file: any, caseId: string) => previews.push({ file, caseId }),
     renderWorkspace: (html: string) => { element("assetWorkspace").innerHTML = html; },
     pageHead: (title: string, controls: string) => `<h2>${title}</h2>${controls}` });
-  return { results: window.RiskMindAssetResults, workspace: element("assetWorkspace"),
+  return { results: window.RiskMindAssetResults, workspace: element("assetWorkspace"), detailBody: element("assetDetailBody"), previews,
     click: (selector: string, index = 0) => controls.get(selector)![index].handlers.click(),
     search: (value: string) => element("resultFeatureSearch").handlers.input({ target: { value } }),
     metric: (value: string) => element("resultFeatureMetric").handlers.change({ target: { value } }) };
@@ -311,15 +320,26 @@ test("current version dashboards switch evaluation samples and expose that versi
 });
 
 test("model comparison calculates differences only for verified identical samples and scopes", async () => {
-  for (const differentSample of [false, true]) {
+  for (const { differentSample, differentScope } of [
+    { differentSample: false, differentScope: false },
+    { differentSample: true, differentScope: false },
+    { differentSample: false, differentScope: true },
+  ]) {
     const fixture = currentResultFixture(differentSample);
+    if (differentScope) fixture.models[1].scopeFingerprint = "other-scope";
     const browser = resultBrowser(async () => fixture.data);
     await browser.results.show();
     await browser.click(".result-compare-toggle", 0);
     await browser.click(".result-compare-toggle", 1);
     await browser.click(".result-compare-open");
-    if (differentSample) assert.doesNotMatch(browser.workspace.innerHTML, /开发 AUC<\/th><td>0\.7100<\/td><td>0\.8100<small>/);
-    else assert.match(browser.workspace.innerHTML, /较首列 \+0\.1000/);
+    const developmentRow = browser.workspace.innerHTML.match(/<tr><th scope="row">开发 AUC<\/th>.*?<\/tr>/)?.[0];
+    const ootRow = browser.workspace.innerHTML.match(/<tr><th scope="row">独立 OOT AUC<\/th>.*?<\/tr>/)?.[0];
+    assert.ok(developmentRow);
+    assert.ok(ootRow);
+    if (differentSample || differentScope) assert.doesNotMatch(developmentRow, /较首列/);
+    else assert.match(developmentRow, /较首列 \+0\.1000/);
+    if (differentScope) assert.doesNotMatch(ootRow, /较首列/);
+    else assert.match(ootRow, /较首列 \+0\.1000/);
     assert.match(browser.workspace.innerHTML, /导出对比/);
     await browser.click(".result-compare-back");
     assert.match(browser.workspace.innerHTML, /已选 2 个模型/);
@@ -463,4 +483,129 @@ test("switching from a tree importance ranking to a scorecard resets to a suppor
   await browser.click(".result-section-button", 1);
   assert.match(browser.workspace.innerHTML, /<strong>0\.240<\/strong>/);
   assert.match(browser.workspace.innerHTML, /value="iv" selected/);
+});
+
+test("scorecard results show Chinese business definitions, training bins and separate development and OOT strategies", async () => {
+  const fixture = currentResultFixture();
+  const model: any = fixture.models[0];
+  model.feature_details = [{ feature_id: "turnover", indicator_name: "营业收入", definition: "申请日前 12 个月营业收入合计", unit: "元",
+    iv: .24, iv_source: "screening", missing_rate: .04, missing_rate_dev: .06, psi_dev: .034, coefficient: .4, vif: 1.7,
+    bins: [{ bin_id: "R01", label: "收入 ≤ 1000", sample_count: 10, bad_rate: .2, woe: .7, points: -14.25 }] }];
+  model.scorecard = { base_points: 420.5, score_scale: { base_score: 600, pdo: 20, good_bad_odds: 20 } };
+  model.strategyCutoffs = {
+    development: [{ approval_rate: .8, cutoff_score: 600, approved_count: 960, approved_bad_rate: .02, rejected_bad_rate: .2, bad_capture_rate: .7, bad_rate_reduction: .4 }],
+    oot: [{ approval_rate: .8, cutoff_score: 570, approved_count: 240, approved_bad_rate: .03, rejected_bad_rate: .15, bad_capture_rate: .5, bad_rate_reduction: .3 }],
+  };
+  model.artifacts.push({ name: "scorecard_scale_r1.csv", path: "workspace/scorecard/scorecard_scale_r1.csv", size: 200,
+    url: "/api/v2/cases/current/files?path=workspace/scorecard/scorecard_scale_r1.csv" });
+  const browser = resultBrowser(async (url) => url.endsWith("/results") ? fixture.data : fixture.detail);
+  await browser.results.show();
+  await browser.click(".result-open-model", 0);
+  await browser.click(".result-section-button", 1);
+  assert.match(browser.workspace.innerHTML, /<h4>营业收入<\/h4>/);
+  assert.match(browser.workspace.innerHTML, /申请日前 12 个月营业收入合计/);
+  assert.match(browser.workspace.innerHTML, /筛查 IV/);
+  assert.match(browser.workspace.innerHTML, /训练→开发 PSI<\/dt><dd>0\.0340/);
+  assert.doesNotMatch(browser.workspace.innerHTML, /验证 PSI<\/dt>/);
+  assert.match(browser.workspace.innerHTML, /<th>训练坏率<\/th>/);
+  assert.match(browser.workspace.innerHTML, /<td>20\.0%<\/td>/);
+  assert.match(browser.workspace.innerHTML, /<td>-14\.25<\/td>/);
+
+  await browser.click(".result-section-button", 4);
+  assert.match(browser.workspace.innerHTML, /评分卡刻度表/);
+  assert.match(browser.workspace.innerHTML, /基础分<\/dt><dd>420\.50/);
+  assert.match(browser.workspace.innerHTML, /好坏比翻倍时，分数增加 20 分/);
+  assert.match(browser.workspace.innerHTML, /<td>600\.00<\/td>/);
+  assert.match(browser.workspace.innerHTML, /<td>70\.0%<\/td>/);
+  await browser.click(".result-strategy-button", 1);
+  assert.match(browser.workspace.innerHTML, /<td>570\.00<\/td>/);
+  assert.match(browser.workspace.innerHTML, /<td>50\.0%<\/td>/);
+  assert.doesNotMatch(browser.workspace.innerHTML, /<td>600\.00<\/td>/);
+});
+
+test("scorecard tables format saved category and missing bins while retaining field identities and interval boundaries", async () => {
+  const fixture = currentResultFixture();
+  const model: any = fixture.models[0];
+  model.selected_features = ["anchor_buyer_credit_tier", "anchor_buyer_revenue_share"];
+  model.feature_details = [
+    { feature_id: "anchor_buyer_credit_tier", indicator_name: "核心买方信用等级", iv: .24, coefficient: -.44,
+      bins: [{ bin_id: "value:核心买方A档", label: "value:核心买方A档", total: 1457, bad_rate: .057, woe: .53, points: 6.74 }] },
+    { feature_id: "anchor_buyer_revenue_share", indicator_name: "核心买方收入占比", iv: .18, coefficient: -.36,
+      bins: [
+        { bin_id: "(-inf, 0.5982)", label: "(-inf, 0.5982)", total: 300, bad_rate: .06, woe: .3, points: 3.12 },
+        { bin_id: "[0.5982, 0.6736)", label: "[0.5982, 0.6736)", total: 400, bad_rate: .08, woe: .2, points: 2.08 },
+        { bin_id: "[0.7296, +inf)", label: "[0.7296, +inf)", total: 200, bad_rate: .15, woe: -.2, points: -2.08 },
+        { bin_id: "MISSING", label: "MISSING", missing: true, total: 0, bad_rate: 0, woe: 0, points: 0 },
+      ] },
+  ];
+  model.scorecard = { base_points: 578.9910775008773, factor: 28.85390081777927, intercept: -2.2676185037105268,
+    score_scale: { base_score: 600, pdo: 20, good_bad_odds: 20 } };
+  const browser = resultBrowser(async (url) => url.endsWith("/results") ? fixture.data : fixture.detail);
+  await browser.results.show();
+  await browser.click(".result-open-model", 0);
+  await browser.click(".result-section-button", 4);
+  assert.match(browser.workspace.innerHTML, /核心买方信用等级<\/span><small>anchor_buyer_credit_tier<\/small>/);
+  assert.match(browser.workspace.innerHTML, /核心买方收入占比<\/span><small>anchor_buyer_revenue_share<\/small>/);
+  assert.match(browser.workspace.innerHTML, /<td>核心买方A档<\/td>/);
+  assert.match(browser.workspace.innerHTML, /<td>\(-∞, 0\.5982\)<\/td>/);
+  assert.match(browser.workspace.innerHTML, /<td>\[0\.5982, 0\.6736\)<\/td>/);
+  assert.match(browser.workspace.innerHTML, /<td>\[0\.7296, ∞\)<\/td>/);
+  assert.match(browser.workspace.innerHTML, /<td>缺失<\/td>/);
+  assert.doesNotMatch(browser.workspace.innerHTML, /value:核心买方|MISSING|-inf\b|\+inf\b/);
+  assert.match(browser.workspace.innerHTML, /基础分<\/dt><dd>578\.99/);
+  assert.match(browser.workspace.innerHTML, /锚点分<\/dt><dd>600/);
+  assert.match(browser.workspace.innerHTML, /PDO<\/dt><dd>20/);
+  assert.match(browser.workspace.innerHTML, /锚点好坏比<\/dt><dd>20 : 1/);
+  assert.match(browser.workspace.innerHTML, /尚未保存策略切分测算表/);
+  await browser.click(".result-section-button", 1);
+  await browser.click(".result-feature-button", 1);
+  assert.match(browser.workspace.innerHTML, /<td>缺失<\/td>/);
+  assert.match(browser.workspace.innerHTML, /<td>\[0\.5982, 0\.6736\)<\/td>/);
+  assert.doesNotMatch(browser.workspace.innerHTML, /MISSING|-inf\b|\+inf\b/);
+});
+
+test("result charts report measured changes and actual cumulative sample coverage without stability or significance claims", async () => {
+  const fixture = currentResultFixture();
+  const model: any = fixture.models[0];
+  model.train = { auc: .74, ks: .33, sample_count: 800 };
+  model.evaluations[0].metrics.deciles = [
+    { decile: 1, sample_count: 50, bad_count: 10, bad_rate: .2, mean_pd: .18, lift: 2, cum_bad_capture: .7 },
+    { decile: 2, sample_count: 50, bad_count: 5, bad_rate: .1, mean_pd: .08, lift: 1, cum_bad_capture: 1 },
+  ];
+  const browser = resultBrowser(async (url) => url.endsWith("/results") ? fixture.data : fixture.detail, true);
+  await browser.results.show();
+  await browser.click(".result-open-model", 0);
+  assert.match(browser.workspace.innerHTML, /model-chart is-wide/);
+  assert.match(browser.workspace.innerHTML, /OOT 较开发 AUC -0\.0100/);
+  assert.match(browser.workspace.innerHTML, /前 100\.0% 样本累计捕获 100\.0% 坏样本/);
+  assert.doesNotMatch(browser.workspace.innerHTML, /跨期稳定|显著|前 20% 捕获/);
+});
+
+test("model reports and artifact previews stay bound to the selected version and project", async () => {
+  const fixture = currentResultFixture();
+  const model: any = fixture.models[1];
+  model.reportPath = "workspace/xgboost/report_r2.md";
+  model.reportMarkdown = "# XGBoost 当前版本\n\nsha-xgboost\n";
+  model.comparisonReportMarkdown = "# 模型对照\n\n同一开发样本并排评估\n";
+  model.artifacts.push({ name: "report_r2.md", path: model.reportPath, size: 200,
+    url: "/api/v2/cases/current/files?path=workspace/xgboost/report_r2.md" });
+  Object.assign(fixture.detail.research, { reviewReportMarkdown: "# 项目评审\n\n已保存实验依据\n" });
+  const browser = resultBrowser(async (url) => url.endsWith("/results") ? fixture.data : fixture.detail);
+  await browser.results.show();
+  await browser.click(".result-open-model", 1);
+  await browser.click(".result-section-button", 3);
+  await browser.click(".result-saved-report", 0);
+  assert.match(browser.detailBody.innerHTML, /<h1>XGBoost 当前版本<\/h1>/);
+  assert.match(browser.detailBody.innerHTML, /sha-xgboost/);
+  assert.doesNotMatch(browser.detailBody.innerHTML, /sha-scorecard/);
+  await browser.click(".result-saved-report", 2);
+  assert.match(browser.detailBody.innerHTML, /<h1>项目评审<\/h1>/);
+  await browser.click(".result-preview-file", 0);
+  assert.equal(browser.previews[0].caseId, "current");
+  assert.equal(browser.previews[0].file.path, "workspace/xgboost/report_r2.md");
+
+  await browser.click(".result-section-button", 2);
+  assert.match(browser.workspace.innerHTML, /result-timeline/);
+  assert.match(browser.workspace.innerHTML, /实验依据与完整指标/);
+  assert.match(browser.workspace.innerHTML, /开发 OOF AUC/);
 });

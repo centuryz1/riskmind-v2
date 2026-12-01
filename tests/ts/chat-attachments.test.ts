@@ -158,13 +158,19 @@ describe("Chat image and data attachments", { concurrency: false }, () => {
 				const conversation = await host.getConversationView(await createCase());
 				assert.equal(conversation.activeModel?.provider, "attachment-fixture");
 			});
-			await t.test("rejects a catalog with no compatible model before SDK default selection", async (subtest) => {
+			await t.test("keeps a project readable and rejects sending when the catalog has no compatible model", async (subtest) => {
 				// Restrict the authenticated catalog only; session construction and endpoint checks stay real.
 				const runtime = await (host as any).getModelRuntime();
 				const incompatible = runtime.getModel("anthropic", "claude-haiku-4-5");
 				assert.ok(incompatible);
 				subtest.mock.method(runtime, "getAvailable", async () => [incompatible]);
-				await assert.rejects(host.getConversationView(await createCase()), (error: any) => error.status === 400);
+				const caseId = await createCase();
+				const conversation = await host.getConversationView(caseId);
+				assert.equal(conversation.activeModel, null);
+				const managed = await host.ensureSession(caseId);
+				const prompt = subtest.mock.method(managed.runtime.session, "prompt", async () => { throw new Error("An incompatible model must not receive a prompt"); });
+				await assert.rejects(host.sendChat(caseId, "检查接口"), (error: any) => error.status === 400);
+				assert.equal(prompt.mock.callCount(), 0);
 			});
 		} finally {
 			await host.disposeAll();

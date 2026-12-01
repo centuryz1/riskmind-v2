@@ -21,16 +21,16 @@
 
 ## 快速开始（拿到仓库后三步）
 
-2026 年 12 月 2 日演示使用固定标签 `demo-2026-12-02`。仓库自带四个合成业务案例，以及早期示例和历史 Agent 评测。业务案例包括 **16 条实验/诊断记录、5 份原始会话、34 张图表**，并保留输入版本、Notebook、冻结模型、开发/OOT 逐笔预测、回执、经验卡草稿和长工具输出。
+2026 年 12 月 2 日演示使用固定标签 `demo-2026-12-02-ready`。此前的 `demo-2026-12-02` 保留为修复前快照。仓库自带四个合成业务案例，以及早期示例和历史 Agent 评测。业务案例包括 **16 条实验/诊断记录、5 份原始会话、33 张展示图表**，并保留输入版本、Notebook、冻结模型、开发/OOT 逐笔预测、回执、经验卡草稿和长工具输出。重复图片和旧草稿仍保留在历史中。
 
 演示环境：**Node.js ≥ 24.15.0**、**Python 3.11 或 3.12**（推荐 3.12，安装时勾选 “Add to PATH”）。Python 演示依赖固定在 `requirements-demo.lock.txt`，避免重新安装时改变计算环境。
 
 ```powershell
-git clone -c core.longpaths=true --branch demo-2026-12-02 --single-branch https://github.com/centuryz1/riskmind-v2.git C:\rmv2
-cd C:\rmv2
+git clone -c core.longpaths=true --branch demo-2026-12-02-ready --single-branch https://github.com/centuryz1/riskmind-v2.git D:\rmv2
+cd D:\rmv2
 ```
 
-> 若本地已克隆 `main` 分支，直接执行 `git pull` 即可同步相同的演示版本快照。`C:\rmv2` 应是尚未存在的新目录。Windows 建议使用这种短路径。
+> 若本地已克隆 `main` 分支，直接执行 `git pull` 即可同步最新版本。`D:\rmv2` 应是尚未存在的新目录。Windows 建议使用这种短路径。
 
 1. **双击 `setup_v2.cmd`** — 自动装固定依赖、建 `.venv`、编译 Pi，并核对演示文件与冻结模型。
 2. **双击 `start_v2.cmd`** — 启动并打开 `http://127.0.0.1:8820/`。
@@ -49,7 +49,7 @@ cd C:\rmv2
 演示需要 Node.js ≥ 24.15.0 和 Python 3.11/3.12。固定版本的遥测插件使用 Node.js 内置 SQLite。
 
 ```powershell
-cd C:\rmv2
+cd D:\rmv2
 npm ci --ignore-scripts
 python -m venv .venv
 $riskmindPython = (Resolve-Path '.venv\Scripts\python.exe').Path
@@ -61,7 +61,7 @@ npm run demo:verify
 npm start
 ```
 
-也可双击 `start_v2.cmd`，默认访问 `http://127.0.0.1:8820/`。启动入口会读取 `HTTP_PROXY`、`HTTPS_PROXY` 和 `NO_PROXY`，让模型请求遵循已配置的环境代理。Python 选择顺序为显式 `RISKMIND_V2_PYTHON`、本仓库 `.venv`、系统 PATH，不自动发现相邻旧项目环境。服务使用本机 Pi 模型配置（默认 `~/.pi/agent/models.json`）；模型接口、凭据与可用模型需要实际配置。
+也可双击 `start_v2.cmd`，默认访问 `http://127.0.0.1:8820/`。启动入口在服务就绪后打开浏览器，同项目已经运行时复用现有服务。模型请求读取 `HTTP_PROXY`、`HTTPS_PROXY` 和 `NO_PROXY`，并保留模型配置中的代理排除规则。安装脚本按显式 `RISKMIND_V2_PYTHON`、本仓库 `.venv`、Windows Python Launcher、系统 PATH 检测 Python 3.11/3.12；服务按显式解释器、本仓库 `.venv`、系统 PATH 选择解释器。服务使用本机 Pi 模型配置（默认 `~/.pi/agent/models.json`）；模型接口、凭据与可用模型需要实际配置。
 
 | 环境变量 | 用途 |
 | --- | --- |

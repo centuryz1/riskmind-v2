@@ -9,7 +9,7 @@ const web = (name: string) => fileURLToPath(new URL(`../../server/web/${name}`, 
 const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { "Content-Type": "application/json" } });
 const plain = (value: unknown) => JSON.parse(JSON.stringify(value));
 
-function page() {
+function page(matchMedia?: (query: string) => any) {
 	const { document: parsedDocument, window: domWindow } = parseHTML(readFileSync(web("index.html"), "utf8"));
 	const document: any = parsedDocument;
 	const requests: { url: string; options: any }[] = [], streams: string[] = [], closedStreams: string[] = [], errors: string[] = [];
@@ -41,6 +41,7 @@ function page() {
 		},
 		alert: (message: string) => errors.push(message), confirm: () => true,
 	};
+	if (matchMedia) sandbox.matchMedia = matchMedia;
 	sandbox.window = sandbox;
 	sandbox.location = { href: "", pathname: "/", search: "", hash: "" };
 	sandbox.history = { pushState(_state: unknown, _unused: string, path: string) {
@@ -63,6 +64,31 @@ function page() {
 async function settled() { for (let i = 0; i < 12; i++) await new Promise(resolve => setImmediate(resolve)); }
 
 describe("generic workbench", () => {
+
+	it("defaults to a collapsed sidebar on narrow screens and keeps the existing toggle usable after resizing", () => {
+		for (const initiallyNarrow of [false, true]) {
+			let onViewportChange: ((event: { matches: boolean }) => void) | undefined;
+			const viewport = { matches: initiallyNarrow, addEventListener(_type: string, listener: typeof onViewportChange) { onViewportChange = listener; } };
+			const ui = page(query => query === "(max-width: 760px)" ? viewport : { matches: false });
+			try {
+				ui.app.bindStaticEvents();
+				const shell = ui.document.getElementById("appShell");
+				const toggle = ui.document.getElementById("sidebarToggleBtn");
+				assert.equal(shell.classList.contains("sidebar-collapsed"), initiallyNarrow);
+				toggle.click();
+				assert.equal(shell.classList.contains("sidebar-collapsed"), !initiallyNarrow);
+				assert.ok(onViewportChange);
+				viewport.matches = true;
+				onViewportChange({ matches: true });
+				assert.equal(shell.classList.contains("sidebar-collapsed"), true);
+				toggle.click();
+				assert.equal(shell.classList.contains("sidebar-collapsed"), false);
+				viewport.matches = false;
+				onViewportChange({ matches: false });
+				assert.equal(shell.classList.contains("sidebar-collapsed"), false);
+			} finally { ui.app.attachmentDraft.dispose(); }
+		}
+	});
 
 	it("requires confirmation before recycling a project and returns home after deletion", async () => {
 		const ui = page();
@@ -973,7 +999,7 @@ describe("generic workbench", () => {
 			const group = groups[0];
 			assert.equal(group.classList.contains("is-collapsed"), true);
 			assert.equal(group.classList.contains("is-error"), false, "recovered retries should not mark completed group as error");
-			assert.match(group.querySelector(".step-group-title")!.textContent || "", /已完成 4 个步骤（含 1 次重试）/);
+			assert.match(group.querySelector(".step-group-title")!.textContent || "", /执行了 4 个步骤（1 次失败，后续调用成功）/);
 			assert.match(group.querySelector(".step-group-meta")!.textContent || "", /思考 4 次.*1\.4s/);
 
 			// No stray top-level thinking blocks outside the unified process group
@@ -1100,9 +1126,91 @@ describe("generic workbench", () => {
 			// Immediately after agent_settled (before async reload finishes), the live group is already collapsed
 			assert.equal(groups[0].classList.contains("is-collapsed"), true);
 			assert.equal(groups[0].classList.contains("is-error"), false);
-			assert.match(groups[0].querySelector(".step-group-title")!.textContent || "", /已完成 2 个步骤（含 1 次重试）/);
+			assert.match(groups[0].querySelector(".step-group-title")!.textContent || "", /执行了 2 个步骤（1 次失败，后续调用成功）/);
 		} finally {
 			ui.app.attachmentDraft.dispose();
 		}
+	});
+
+	it("chooses an available default model and clearly shows an unconfigured model list", async () => {
+		const ui = page();
+		try {
+			ui.app.state.models = [{ provider: "local", id: "first", name: "首个模型" }, { provider: "local", id: "preferred", name: "可用默认模型", isDefault: true }];
+			ui.assetResponses.set("/api/v2/settings", async () => json({ preferences: { defaultModel: "sophon/deepseek" } }));
+			await ui.app.openSettingsModal();
+			const selected = ui.document.querySelector('#setDefaultModel option[selected]');
+			assert.equal(selected.value, "local/preferred");
+			assert.equal(selected.textContent, "可用默认模型");
+			assert.equal(ui.document.getElementById("setDefaultModel").disabled, false);
+			ui.app.state.models = [];
+			await ui.app.openSettingsModal();
+			assert.match(ui.document.getElementById("setDefaultModel").textContent, /未配置模型/);
+			assert.equal(ui.document.getElementById("setDefaultModel").disabled, true);
+		} finally { ui.app.attachmentDraft.dispose(); }
+	});
+
+	it("binds report figures to the artifact project and ignores stale or closed preview responses", async () => {
+		const ui = page();
+		try {
+			const slowUrl = "/api/v2/cases/asset-project/files?path=slow.md";
+			const fastUrl = "/api/v2/cases/asset-project/files?path=report.md";
+			let release!: (response: Response) => void;
+			ui.assetResponses.set(slowUrl, () => new Promise((resolve) => { release = resolve; }));
+			ui.assetResponses.set(fastUrl, async () => new Response("# 当前报告\n\n![开发验证](../../scratch/charts/result.png)\n", { status: 200 }));
+			ui.app.state.activeCaseId = "other-project";
+			const slow = ui.app.openFilePreview(slowUrl, "slow.md", 100, { modal: true, caseId: "asset-project" });
+			await ui.app.openFilePreview(fastUrl, "report.md", 100, { modal: true, caseId: "asset-project" });
+			const body = ui.document.getElementById("filePreviewBody");
+			assert.equal(body.querySelector("img").getAttribute("src"), "/api/v2/cases/asset-project/charts/result.png");
+			const current = body.innerHTML;
+			release(new Response("# 旧报告\n", { status: 200 }));
+			await slow;
+			assert.equal(body.innerHTML, current);
+			const closed = ui.app.openFilePreview(slowUrl, "slow.md", 100, { modal: true, caseId: "asset-project" });
+			ui.app.closeFilePreview();
+			release(new Response("# 已关闭的报告\n", { status: 200 }));
+			await closed;
+			assert.equal(ui.document.getElementById("filePreviewModal").hidden, true);
+			assert.equal(body.innerHTML, "");
+		} finally { ui.app.attachmentDraft.dispose(); }
+	});
+
+	it("keeps a failed tool visible after unrelated tool success and a final assistant reply", async () => {
+		const ui = page();
+		try {
+			ui.app.bindStaticEvents();
+			ui.conversation.messages = [
+				{ role: "user", text: "检查数据" },
+				{ role: "assistant", toolCalls: [{ id: "failed", name: "python_exec", args: { code: "bad()", label: "统计样本" } }] },
+				{ role: "toolResult", toolResult: { toolCallId: "failed", isError: true, text: "统计失败" } },
+				{ role: "assistant", toolCalls: [{ id: "listed", name: "dev_glob", args: { pattern: "*.csv" } }] },
+				{ role: "toolResult", toolResult: { toolCallId: "listed", isError: false, text: "dataset.csv" } },
+				{ role: "assistant", text: "找到了文件，统计仍需处理。" },
+			];
+			await ui.app.selectCase("project-a");
+			const group = ui.document.querySelector(".step-group");
+			assert.equal(group.classList.contains("is-error"), true);
+			assert.equal(group.classList.contains("is-collapsed"), false);
+			assert.match(group.querySelector(".step-group-title").textContent, /1 个遇到问题/);
+			assert.equal(group.querySelector(".step-card.is-error").classList.contains("is-recovered"), false);
+			assert.match(group.textContent, /统计失败/);
+		} finally { ui.app.attachmentDraft.dispose(); }
+	});
+
+	it("does not mark a live tool failure as recovered merely because final text was sent", async () => {
+		const ui = page();
+		try {
+			ui.app.bindStaticEvents();
+			await ui.app.selectCase("project-a");
+			ui.stream("agent_start", {});
+			ui.stream("tool_start", { toolCallId: "live-failed", toolName: "python_exec", args: { code: "bad()", label: "统计样本" } });
+			ui.stream("tool_end", { toolCallId: "live-failed", toolName: "python_exec", isError: true, textPreview: "统计失败" });
+			ui.stream("text_delta", { delta: "统计失败，等待后续处理。" });
+			ui.stream("agent_settled", {});
+			const group = ui.document.querySelector(".step-group");
+			assert.equal(group.classList.contains("is-error"), true);
+			assert.equal(group.classList.contains("is-collapsed"), false);
+			assert.equal(group.querySelector(".step-card.is-error").classList.contains("is-recovered"), false);
+		} finally { ui.app.attachmentDraft.dispose(); }
 	});
 });

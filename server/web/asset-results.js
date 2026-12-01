@@ -4,7 +4,7 @@
   let opening = 0;
   const state = { data: { v1: [], v2: [] }, hasData: false, source: "v2", project: "", query: "", filter: "all",
     selected: null, detail: null, loading: false, refreshing: false, error: "", tab: "overview", feature: "", featureQuery: "", featureMetric: "iv", split: "",
-    sort: "latest", comparison: [], comparing: false, evaluation: "development" };
+    sort: "latest", comparison: [], comparing: false, evaluation: "development", strategyEvaluation: "development" };
   const $ = (id) => document.getElementById(id);
   const finite = (v) => typeof v === "number" && Number.isFinite(v);
   const number = (v, digits = 4) => finite(v) ? v.toFixed(digits) : "—";
@@ -27,6 +27,19 @@
     MEASURED_NO_TARGET: "已实测", INSUFFICIENT_EVIDENCE: "证据不足" })[code] || "";
   const bind = (selector, fn) => document.querySelectorAll(selector).forEach((node) => node.addEventListener("click", () => fn(node)));
   const kv = (label, value) => `<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`;
+  const termLabels = { target: "预测目标", label_definition: "标签口径", sample_unit: "样本单位", prediction_time: "预测时点", performance_window: "表现窗口", split_rule: "样本切分" };
+  const metricLabels = { oof_auc: "开发 OOF AUC", oof_ks: "开发 OOF KS", train_auc: "训练 AUC", train_ks: "训练 KS", val_auc: "开发验证 AUC", val_ks: "开发验证 KS", dev_auc: "开发验证 AUC", dev_ks: "开发验证 KS", oot_auc: "OOT AUC", oot_ks: "OOT KS", feature_count: "入模变量", max_vif: "最大 VIF", max_feature_psi: "最大变量 PSI", train_val_gap: "训练与验证差值", non_monotonic_count: "非单调变量", neg_coef_count: "负系数变量", top10_lift: "Top 10% Lift", worst_slice_ks: "最差切片 KS" };
+  const featureLabel = (name, entry = state.selected) => state.detail?.featureLabels?.[name] || entry?.item.featureLabels?.[name]
+    || state.detail?.features?.find((feature) => feature.feature_id === name)?.indicator_name || name;
+  const binLabel = (value, missing = false) => {
+    const label = String(value ?? "—");
+    if (missing || /^MISSING$/i.test(label.trim())) return "缺失";
+    if (label.startsWith("value:")) return label.slice(6);
+    return /^[[(].*[)\]]$/.test(label) ? label.replace(/-inf(?:inity)?\b/gi, "-∞").replace(/\+?inf(?:inity)?\b/gi, "∞") : label;
+  };
+  const previewable = (file) => /\.(md|json|csv|tsv|txt|log|py|sql|ipynb|png|jpe?g|webp|gif)$/i.test(file.name || "");
+  const table = (headers, body, className = "result-detail-table") => `<div class="result-table-wrap"><table class="${className}"><thead><tr>${headers.map((header) => `<th scope="col">${esc(header)}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table></div>`;
+  const cells = (values) => `<tr>${values.map((value) => `<td>${value}</td>`).join("")}</tr>`;
 
   function rows(item) {
     if (item.source === "v2") {
@@ -145,6 +158,18 @@
     bind(".result-compare-back", () => { state.comparing = false; render(); });
     bind(".result-compare-clear", () => { state.comparison = []; render(); });
     bind(".result-evaluation-button", (node) => { state.evaluation = node.dataset.evaluation; render(); });
+    bind(".result-strategy-button", (node) => { state.strategyEvaluation = node.dataset.evaluation; render(); });
+    bind(".result-preview-file", (node) => {
+      const file = selectedModel().current?.artifacts?.find((file) => file.path === node.dataset.path);
+      if (file && previewable(file)) host.onPreviewFile?.(file, state.selected.item.caseId);
+    });
+    bind(".result-saved-report", (node) => {
+      const model = selectedModel().current;
+      const report = node.dataset.report === "review" ? { title: "项目评审报告", markdown: state.detail?.research?.reviewReportMarkdown }
+        : node.dataset.report === "comparison" ? { title: "评分卡与 XGBoost 对照报告", markdown: model?.comparisonReportMarkdown }
+        : { title: "版本建模报告", markdown: model?.reportMarkdown };
+      if (report.markdown) host.openDetailModal({ title: `${project.name} · ${report.title}`, bodyHtml: `${downloadLink(`${project.name}_${report.title}.md`, report.markdown, "下载报告")}<div class="md-reader">${host.renderResultMarkdown?.(report.markdown, state.selected.item.caseId) || host.renderAssetMarkdown(report.markdown)}</div>` });
+    });
     bind(".res-v1-report-btn", (node) => openReport(project.items.find((item) => identity(item.store, item.run_id, item.revision) === node.dataset.run)));
     bind(".res-v2-report-btn", (node) => { const entry = project.entries.find((entry) => entry.key === node.dataset.entry) || state.selected; return openReport(entry?.item || project.items[0], entry); });
     bind(".res-open-case-btn", () => host.onOpenCase(state.selected?.item.caseId));
@@ -212,28 +237,42 @@
     const entries = state.comparison.map((key) => project.entries.find((entry) => entry.key === key)).filter(Boolean);
     const sameScope = entries.length > 1 && entries.every((entry) => entry.current?.scopeFingerprint && entry.current.scopeFingerprint === entries[0].current.scopeFingerprint);
     const comparable = (id) => sameScope && entries.every((entry) => {
-      const evaluation = entry.evaluations.find((evaluation) => evaluation.id === id);
-      const first = entries[0].evaluations.find((evaluation) => evaluation.id === id);
+      const evaluation = entry.evaluations?.find((evaluation) => evaluation.id === id);
+      const first = entries[0].evaluations?.find((evaluation) => evaluation.id === id);
       return evaluation?.verified && evaluation.sampleFingerprint && evaluation.sampleFingerprint === first?.sampleFingerprint;
     });
-    const row = (label, values, delta = false) => `<tr><th scope="row">${label}</th>${values.map((value, index) => `<td>${value}${delta && index && finite(Number(value)) && finite(Number(values[0])) && value !== "—" && values[0] !== "—" ? `<small>较首列 ${Number(value) - Number(values[0]) >= 0 ? "+" : ""}${(Number(value) - Number(values[0])).toFixed(4)}</small>` : ""}</td>`).join("")}</tr>`;
-    const comparisons = [["开发 AUC", entries.map((entry) => number(entry.development?.auc)), comparable("development")],
-      ["开发 KS", entries.map((entry) => number(entry.development?.ks)), comparable("development")],
-      ["验证 AUC", entries.map((entry) => number(entry.metrics?.auc)), comparable("oot")],
-      ["验证 KS", entries.map((entry) => number(entry.metrics?.ks)), comparable("oot")],
-      ["入模变量", entries.map((entry) => count(entry.featureCount))],
-      ["开发口径", entries.map((entry) => entry.current ? "开发验证" : "OOF / CV")],
-      ["验证口径", entries.map((entry) => entry.current ? "独立 OOT" : "独立验证")]];
+    const row = (label, values, delta = false, rawValues = values) => `<tr><th scope="row">${esc(label)}</th>${values.map((value, index) => {
+      const difference = delta && index && finite(rawValues[index]) && finite(rawValues[0]) ? rawValues[index] - rawValues[0] : null;
+      return `<td>${value}${difference !== null ? `<small>较首列 ${difference >= 0 ? "+" : ""}${difference.toFixed(4)}</small>` : ""}</td>`;
+    }).join("")}</tr>`;
+    const independent = entries.every((entry) => entry.current) ? "独立 OOT" : "独立验证";
+    const comparisons = [["训练 AUC", entries.map((entry) => entry.current?.train?.auc)],
+      ["训练 KS", entries.map((entry) => entry.current?.train?.ks)],
+      ["开发 AUC", entries.map((entry) => entry.development?.auc), comparable("development")],
+      ["开发 KS", entries.map((entry) => entry.development?.ks), comparable("development")],
+      [`${independent} AUC`, entries.map((entry) => entry.metrics?.auc), comparable("oot")],
+      [`${independent} KS`, entries.map((entry) => entry.metrics?.ks), comparable("oot")],
+      ["概率 PSI", entries.map((entry) => entry.evaluations?.find((evaluation) => evaluation.id === "oot")?.stability?.pd_psi?.psi ?? entry.metrics?.psi)],
+      ["入模变量", entries.map((entry) => entry.featureCount), false, count],
+      ["开发样本", entries.map((entry) => entry.development?.sample_count ?? entry.development?.rows), false, count],
+      [`${independent}样本`, entries.map((entry) => entry.metrics?.sample_count ?? entry.metrics?.rows), false, count]]
+      .filter(([, values]) => values.some(finite));
     const common = entries.length ? entries[0].current?.selected_features?.filter((name) => entries.every((entry) => entry.current?.selected_features?.includes(name))) : [];
-    const markdown = [`# ${project.name} · 模型对比`, "", sameScope ? "标签与业务口径一致；差值仅针对已核验的同一评估样本。" : "样本与业务口径尚未核对一致，指标仅并排查看。", "", resultCsv(entries).replace(/^\uFEFF/, "")].join("\n");
+    const context = `${comparable("development") ? "开发评估使用同一批样本与标签口径，差值以第一列为参照。" : "开发样本或业务口径未核对一致，指标仅并排查看。"}${entries.some((entry) => entry.metrics) ? comparable("oot") ? "独立 OOT 样本也已核对一致。" : "独立评估样本尚未核对一致。" : ""}`;
+    const inline = (value) => String(value ?? "").replace(/[\r\n|]/g, " ");
+    const markdown = [`# ${inline(project.name)} · 模型对比`, "", context, "",
+      `| 指标 | ${entries.map((entry) => inline(`${entryTitle(entry)} · ${versionName(entry)}`)).join(" | ")} |`,
+      `| --- | ${entries.map(() => "---:").join(" | ")} |`,
+      ...comparisons.map(([label, values, , format = number]) => `| ${label} | ${values.map((value) => format(value)).join(" | ")} |`)].join("\n");
     return `<div class="result-detail-toolbar"><button type="button" class="result-compare-back asset-back">← 返回模型列表</button>${downloadLink(`${project.name}_模型对比.md`, markdown, "导出对比")}</div>
       <div class="result-project-heading"><h3>模型对比</h3><span>${entries.length} 个版本</span></div>
-      <p class="result-comparison-context">${comparable("development") ? "开发验证使用同一批样本与标签口径，差值以第一列为参照。" : "样本或评估口径未核对一致，当前仅并排查看指标。"}</p>
+      <p class="result-comparison-context">${esc(context)}</p>
       <div class="result-table-wrap"><table class="result-comparison-table"><thead><tr><th>指标</th>${entries.map((entry) => `<th>${esc(entryTitle(entry))}<small>${esc(versionName(entry))}</small></th>`).join("")}</tr></thead><tbody>
-      ${comparisons.map(([label, values, delta]) => row(label, values, delta)).join("")}
+      ${comparisons.map(([label, values, delta, format = number]) => row(label, values.map((value) => format(value)), delta, values)).join("")}
+      ${row("开发口径", entries.map((entry) => entry.current ? "开发验证" : "OOF / CV"))}${row("独立评估", entries.map((entry) => entry.current ? "独立 OOT" : "独立验证"))}
       ${row("样本指纹", entries.map((entry) => `<code>${esc(entry.evaluations?.find((evaluation) => evaluation.id === "development")?.sampleFingerprint?.slice(0, 12) || "未记录")}</code>`))}
       ${row("打开模型", entries.map((entry) => `<button type="button" class="result-open-model" data-entry="${entry.key}">查看详情</button>`))}</tbody></table></div>
-      ${common ? `<section class="asset-panel result-feature-difference"><h4>变量差异</h4><p>共有 ${common.length} 个变量</p>${entries.map((entry) => `<div><strong>${esc(entryTitle(entry))}</strong><p>${esc(entry.current?.selected_features?.filter((name) => !common.includes(name)).join("、") || "无额外变量")}</p></div>`).join("")}</section>` : ""}`;
+      ${common ? `<section class="asset-panel result-feature-difference"><h4>变量差异</h4><p>共有 ${common.length} 个变量${common.length ? `：${esc(common.map((name) => featureLabel(name, entries[0])).join("、"))}` : ""}</p>${entries.map((entry) => `<div><strong>${esc(entryTitle(entry))}</strong><p>${esc(entry.current?.selected_features?.filter((name) => !common.includes(name)).map((name) => featureLabel(name, entry)).join("、") || "无额外变量")}</p></div>`).join("")}</section>` : ""}`;
   }
 
   function reportButton(item, label = "验证报告", entry = state.selected) {
@@ -261,7 +300,7 @@
     const ticket = ++opening;
     const project = state.project;
     state.selected = entry; state.detail = null; state.loading = true; state.error = "";
-    state.tab = entry.algorithm ? "overview" : "records"; state.feature = ""; state.featureQuery = ""; state.featureMetric = entry.current?.family === "xgboost" ? "importance" : "iv"; state.split = ""; state.evaluation = "development";
+    state.tab = entry.algorithm ? "overview" : "records"; state.feature = ""; state.featureQuery = ""; state.featureMetric = entry.current?.family === "xgboost" ? "importance" : "iv"; state.split = ""; state.evaluation = "development"; state.strategyEvaluation = "development";
     render();
     try {
       const item = entry.item;
@@ -293,7 +332,7 @@
         algorithm: validation.model?.algorithm || item.primaryAlgorithm, metrics: validation.metrics || validation.holdout_metrics,
         stability: { ...savedStability, pd_psi: { ...(typeof pdPsi === "object" && pdPsi || {}), psi: scorePsi } } }] : [],
       features: detail.features || [], records: detail.records || [], frozen_models: detail.frozen_models || [],
-      currentModels: detail.currentModels || [], research: detail.research || null,
+      currentModels: detail.currentModels || [], research: detail.research || null, featureLabels: detail.featureLabels || item.featureLabels || {},
       live: detail };
   }
 
@@ -304,7 +343,7 @@
       const current = (detail.currentModels || []).find((model) => model.model_id === entry.experimentId);
       const evaluation = current?.evaluations.find((evaluation) => evaluation.id === state.evaluation) || current?.evaluations[0];
       return { current, experiment: { ...current, cv_metrics: current?.development },
-        validation: evaluation ? { metrics: evaluation.metrics, stability: evaluation.stability, design: evaluation.id === "oot" ? "TIME_OOT" : "DEVELOPMENT_HOLDOUT",
+        validation: evaluation ? { metrics: evaluation.metrics, stability: evaluation.stability, label: evaluation.label, id: evaluation.id, design: evaluation.id === "oot" ? "TIME_OOT" : "DEVELOPMENT_HOLDOUT",
           partitions: [...(current.train ? [{ id: "train", label: "训练", metrics: current.train }] : []),
             ...current.evaluations.map((evaluation) => ({ id: evaluation.id, label: evaluation.label, metrics: evaluation.metrics }))] } : null };
     }
@@ -326,25 +365,26 @@
     const quality = qualityName(model.validation?.quality?.status || entry.quality);
     return `${back}<div class="result-dashboard-heading"><span class="result-emblem tone-${tone}" aria-hidden="true">${symbol}</span><div><h3>${esc(entryTitle(entry))}</h3><p>${esc(project.name)} · ${esc(versionName(entry))}</p></div>${quality ? `<span class="result-quality-badge ${/不足|未达到/.test(quality) ? "is-attention" : ""}">${quality}</span>` : ""}</div>
       ${(model.current?.evidenceWarnings || []).map((warning) => `<p class="result-evidence-warning" role="alert">${esc(warning)}</p>`).join("")}
-      <div class="asset-section-tabs result-section-tabs" role="tablist" aria-label="模型看板内容">${[["overview", "性能概览"], ["features", "入模变量"], ["records", "建模记录"], ...(entry.current ? [["artifacts", "成果文件"]] : [])].map(([key, label]) =>
+      <div class="asset-section-tabs result-section-tabs" role="tablist" aria-label="模型看板内容">${[["overview", "性能概览"], ["features", "入模变量"], ["records", entry.current || state.detail.research ? "实验演进" : "建模记录"], ...(entry.current ? [["artifacts", "成果文件"]] : []), ...(model.current?.family === "scorecard" ? [["scorecard", "评分与策略"]] : [])].map(([key, label]) =>
         `<button type="button" class="result-section-button ${state.tab === key ? "active" : ""}" role="tab" aria-selected="${state.tab === key}" data-section="${key}">${label}</button>`).join("")}</div>
-      ${state.tab === "features" ? featuresHtml(model) : state.tab === "records" ? recordsHtml(model) : state.tab === "artifacts" ? artifactsHtml(model) : overviewHtml(model)}`;
+      ${state.tab === "features" ? featuresHtml(model) : state.tab === "records" ? recordsHtml(model) : state.tab === "artifacts" ? artifactsHtml(model) : state.tab === "scorecard" ? scorecardHtml(model) : overviewHtml(model)}`;
   }
 
   function overviewHtml(model) {
     const validation = model.validation;
     const metrics = validation?.metrics || {};
     const cv = model.experiment?.cv_metrics || {};
-    const labels = Object.fromEntries((state.detail.features || []).map((f) => [f.feature_id, f.indicator_name]));
+    const labels = { ...Object.fromEntries((state.detail.features || []).filter((feature) => feature.indicator_name).map((feature) => [feature.feature_id, feature.indicator_name])),
+      ...(state.detail.featureLabels || {}), ...Object.fromEntries((model.current?.feature_details || []).filter((feature) => feature.indicator_name).map((feature) => [feature.feature_id, feature.indicator_name])) };
     const plots = window.RiskMindResultCharts?.render?.(model, state.split, { featureLabels: labels }) || "";
     if (model.current) {
       const current = model.current;
       const evaluation = current.evaluations.find((evaluation) => evaluation.id === state.evaluation) || current.evaluations[0];
       return `<div class="result-evaluation-tabs" role="group" aria-label="评估样本">${current.evaluations.map((evaluation) => `<button type="button" class="result-evaluation-button ${evaluation.id === state.evaluation ? "active" : ""}" data-evaluation="${evaluation.id}" aria-pressed="${evaluation.id === state.evaluation}">${evaluation.label}</button>`).join("")}${!current.evaluations.some((evaluation) => evaluation.id === "oot") ? `<span>独立 OOT 未执行</span>` : ""}</div>
-        <dl class="result-kpis result-current-kpis">${kv("AUC", number(metrics.auc))}${kv("KS", number(metrics.ks))}${kv("样本数", count(metrics.sample_count))}${kv("坏率", percent(metrics.event_rate))}${evaluation?.id === "oot" ? kv("分数 PSI", number(validation?.stability?.pd_psi?.psi)) : finite(metrics.brier) ? kv("Brier", number(metrics.brier)) : ""}</dl>
-        <p class="result-evaluation-context">${esc(evaluation?.label || "未执行评估")} · ${evaluation?.verified ? "回执与保存文件一致" : "已保存指标"}${evaluation?.samplePath ? ` · <code>${esc(evaluation.samplePath)}</code>` : ""}</p>
+        <dl class="result-kpis result-current-kpis">${kv("AUC", number(metrics.auc))}${kv("KS", number(metrics.ks))}${kv("样本数", count(metrics.sample_count))}${kv("坏率", percent(metrics.event_rate))}${evaluation?.id === "oot" ? kv("概率 PSI", number(validation?.stability?.pd_psi?.psi)) : finite(metrics.brier) ? kv("概率误差 Brier", number(metrics.brier)) : ""}</dl>
+        <p class="result-evaluation-context">${evaluation?.id === "oot" ? "独立 OOT · 冻结后测量的时间外样本" : "开发验证 · 模型开发阶段的留出样本"}${evaluation?.verified ? " · 已核对保存文件" : " · 回执待核验"}</p>
         <div class="result-charts">${plots}</div>
-        <details class="asset-disclosure result-model-info"><summary>建模口径与模型参数</summary><dl class="result-info-grid">${kv("预测目标", current.terms.target || "未记录")}${kv("样本单位", current.terms.sample_unit || "未记录")}${kv("标签口径", current.terms.label_definition || "未记录")}${kv("预测时点", current.terms.prediction_time || "未记录")}${kv("样本切分", current.terms.split_rule || "未记录")}${kv("模型指纹", current.model_sha256 || "未记录")}</dl><pre class="detail-code">${esc(JSON.stringify(current.params || {}, null, 2))}</pre></details>`;
+        <details class="asset-disclosure result-model-info"><summary>建模口径与模型参数</summary><dl class="result-info-grid">${Object.entries(termLabels).map(([key, label]) => kv(label, current.terms?.[key] || "未记录")).join("")}${kv("模型指纹", current.model_sha256 || "未记录")}${evaluation?.samplePath ? kv("评估样本文件", evaluation.samplePath) : ""}${evaluation?.sampleFingerprint ? kv("评估样本指纹", evaluation.sampleFingerprint) : ""}</dl><pre class="detail-code">${esc(JSON.stringify(current.params || {}, null, 2))}</pre></details>`;
     }
     return `<dl class="result-kpis">${kv("验证 AUC", number(metrics.auc))}${kv("验证 KS", number(metrics.ks))}${kv("验证 PR AUC", number(metrics.pr_auc))}
       ${kv("Brier", number(metrics.brier))}${kv("分数 PSI", number(validation?.stability?.pd_psi?.psi))}${kv("验证样本", count(metrics.sample_count))}</dl>
@@ -356,7 +396,10 @@
   function modelFeatures(model) {
     if (model.current) {
       const saved = new Map((model.current.feature_details || []).map((feature) => [feature.feature_id, feature]));
-      return (model.current.selected_features || []).map((name) => ({ ...saved.get(name), feature_id: name }));
+      const metadata = new Map((state.detail.features || []).map((feature) => [feature.feature_id, feature]));
+      return (model.current.selected_features || []).map((name) => ({ ...metadata.get(name), ...saved.get(name), feature_id: name,
+        indicator_name: saved.get(name)?.indicator_name || featureLabel(name),
+        psi: model.validation?.stability?.feature_psi?.[name]?.psi }));
     }
     const diagnostics = new Map((state.detail.features || []).map((f) => [f.feature_id || f.field_name, f]));
     const frozen = (state.detail.frozen_models || []).find((m) => m.algorithm === state.selected.algorithm
@@ -379,31 +422,70 @@
   function featuresHtml(model) {
     const features = modelFeatures(model);
     if (!features.length) return `<div class="result-empty"><h3>本模型尚无入模变量记录</h3></div>`;
+    const ranking = [["iv", "IV"], ...(features.some((feature) => finite(feature.psi)) ? [["psi", "验证 PSI"]] : []),
+      ...(features.some((feature) => finite(feature.psi_dev)) ? [["psi_dev", "训练→开发 PSI"]] : []), ["missing_rate", "缺失率"],
+      ...(features.some((feature) => finite(feature.importance)) ? [["importance", "Gain 重要性"]] : [])];
+    if (!ranking.some(([key]) => key === state.featureMetric)) state.featureMetric = ranking[0][0];
     const q = state.featureQuery.trim().toLowerCase();
-    const visible = features.filter((f) => !q || `${f.feature_id} ${f.indicator_name || ""}`.toLowerCase().includes(q))
+    const visible = features.filter((f) => !q || `${f.feature_id} ${f.indicator_name || ""} ${f.definition || ""}`.toLowerCase().includes(q))
       .sort((a, b) => (b[state.featureMetric] ?? -1) - (a[state.featureMetric] ?? -1));
-    const ranking = [["iv", "IV"], ["psi", "PSI"], ["missing_rate", "缺失率"],
-      ...(features.some((f) => finite(f.importance)) ? [["importance", "模型重要性"]] : [])];
     const toolbar = `<div class="result-feature-toolbar"><input id="resultFeatureSearch" class="asset-search" type="search" aria-label="搜索入模变量" placeholder="搜索入模变量" value="${esc(state.featureQuery)}">
       <select id="resultFeatureMetric" class="asset-select" aria-label="变量排行指标">${ranking.map(([key, label]) => `<option value="${key}" ${state.featureMetric === key ? "selected" : ""}>${label} 排行</option>`).join("")}</select></div>`;
     const selected = visible.find((f) => f.feature_id === state.feature) || visible[0];
     if (!selected) return `${toolbar}<div class="result-empty"><h3>没有匹配的变量</h3></div>`;
     const maximum = Math.max(0.001, ...visible.map((f) => finite(f[state.featureMetric]) ? f[state.featureMetric] : 0));
-    const bins = selected.bins || [];
+    const bins = (selected.bins || []).map((bin) => ({ ...bin,
+      bin_id: binLabel(bin.bin_id || bin.label || bin.bin, bin.missing === true),
+      label: binLabel(bin.label || bin.bin_id || bin.bin, bin.missing === true) }));
     const hasCounts = bins.some((b) => finite(b.sample_count ?? b.count));
     const hasWoe = bins.some((b) => finite(b.woe));
     const hasLabels = bins.some((b) => b.bin_id && b.label && b.bin_id !== b.label);
+    const hasPoints = bins.some((b) => finite(b.points));
+    const attributes = [[selected.iv_source === "screening" ? "筛查 IV" : model.current ? "训练 IV" : "IV", selected.iv],
+      ["验证 PSI", selected.psi], ["训练→开发 PSI", selected.psi_dev], [model.current?.family === "scorecard" ? "WOE 系数" : "有效系数", selected.coefficient],
+      [model.current?.family === "xgboost" ? "Gain 重要性" : "模型重要性", selected.importance], ["VIF", selected.vif]];
     return `${toolbar}
       <div class="result-feature-layout"><section class="result-feature-rank asset-panel"><h4>入模变量 <span>${features.length}</span></h4><div class="result-rank-list">${visible.map((f) =>
         `<button type="button" class="result-feature-button ${f.feature_id === selected.feature_id ? "active" : ""}" data-feature="${esc(f.feature_id)}" aria-pressed="${f.feature_id === selected.feature_id}">
           <span title="${esc(f.feature_id)}">${esc(f.indicator_name || f.feature_id)}</span><i><b style="width:${finite(f[state.featureMetric]) ? Math.max(0, f[state.featureMetric] / maximum * 100) : 0}%"></b></i><strong>${state.featureMetric === "missing_rate" ? percent(f.missing_rate) : number(f[state.featureMetric], 3)}</strong></button>`).join("") || `<div class="asset-empty-cell">没有匹配的变量</div>`}</div></section>
-      <section class="result-feature-profile asset-panel"><h4>${esc(selected.indicator_name || selected.feature_id)}</h4><dl class="result-info-grid">${[["IV", selected.iv], ["验证 PSI", selected.psi], ["有效系数", selected.coefficient], [model.current?.family === "xgboost" ? "Gain 重要性" : "模型重要性", selected.importance], ["VIF", selected.vif]].filter(([, value]) => finite(value)).map(([label, value]) => kv(label, number(value))).join("")}${finite(selected.missing_rate) ? kv("缺失率", percent(selected.missing_rate)) : ""}${finite(selected.single_value_rate) ? kv("单值率", percent(selected.single_value_rate)) : ""}</dl>
-        ${bins.length ? `<h4>分箱事件率</h4>${host.renderBinBars(bins)}` : ""}
+      <section class="result-feature-profile asset-panel"><h4>${esc(selected.indicator_name || selected.feature_id)}</h4>${selected.definition ? `<p class="result-feature-definition">${esc(selected.definition)}</p>` : ""}<dl class="result-info-grid">${attributes.filter(([, value]) => finite(value)).map(([label, value]) => kv(label, number(value))).join("")}${finite(selected.missing_rate) ? kv(model.current ? "训练缺失率" : "缺失率", percent(selected.missing_rate)) : ""}${finite(selected.missing_rate_dev) ? kv("开发缺失率", percent(selected.missing_rate_dev)) : ""}${finite(selected.importance_share) ? kv("Gain 占比", percent(selected.importance_share)) : ""}${finite(selected.single_value_rate) ? kv("单值率", percent(selected.single_value_rate)) : ""}</dl>
+        ${bins.length ? `<h4>${model.current ? "训练分箱坏率" : "分箱事件率"}</h4>${host.renderBinBars(bins)}` : ""}
         <details class="asset-disclosure"><summary>变量属性与分箱数据</summary><code>${esc(selected.feature_id)}</code>
           <dl class="result-info-grid">${[["单变量 AUC", selected.auc], ["Gini", selected.gini], ["冻结有效系数", selected.coefficient],
             ["模型重要性", selected.importance], ["VIF", selected.vif]].filter(([, value]) => finite(value)).map(([label, value]) => kv(label, number(value))).join("")}
-            ${finite(selected.selection_frequency) ? kv("折内入选频率", percent(selected.selection_frequency)) : ""}</dl>
-          ${bins.length ? `<div class="asset-table-wrap"><table class="asset-table"><thead><tr><th>分箱</th>${hasLabels ? "<th>区间 / 类别</th>" : ""}${hasCounts ? "<th>样本</th>" : ""}<th>事件率</th>${hasWoe ? "<th>WOE</th>" : ""}</tr></thead><tbody>${bins.map((b) => `<tr><td>${esc(b.bin_id || b.label)}</td>${hasLabels ? `<td>${esc(b.label || b.bin_id)}</td>` : ""}${hasCounts ? `<td>${count(b.sample_count ?? b.count)}</td>` : ""}<td>${percent(b.bad_rate)}</td>${hasWoe ? `<td>${number(b.woe)}</td>` : ""}</tr>`).join("")}</tbody></table></div>` : ""}</details></section></div>`;
+            ${finite(selected.selection_frequency) ? kv("折内入选频率", percent(selected.selection_frequency)) : ""}${selected.unit ? kv("单位", selected.unit) : ""}${selected.available_at ? kv("字段可用时点", selected.available_at) : ""}${selected.missing_meaning ? kv("缺失含义", selected.missing_meaning) : ""}${typeof selected.monotonic === "boolean" ? kv("筛查分箱单调", selected.monotonic ? "是" : "否") : ""}${finite(selected.corr_abs) ? kv("最大绝对相关系数", number(selected.corr_abs)) : ""}${selected.corr_partner ? kv("相关变量", featureLabel(selected.corr_partner)) : ""}</dl>
+          ${bins.length ? `<div class="asset-table-wrap"><table class="asset-table"><thead><tr><th>分箱</th>${hasLabels ? "<th>区间 / 类别</th>" : ""}${hasCounts ? "<th>样本</th>" : ""}<th>${model.current ? "训练坏率" : "事件率"}</th>${hasWoe ? "<th>WOE</th>" : ""}${hasPoints ? "<th>分值</th>" : ""}</tr></thead><tbody>${bins.map((b) => `<tr><td>${esc(b.bin_id || b.label)}</td>${hasLabels ? `<td>${esc(b.label || b.bin_id)}</td>` : ""}${hasCounts ? `<td>${count(b.sample_count ?? b.count)}</td>` : ""}<td>${percent(b.bad_rate)}</td>${hasWoe ? `<td>${number(b.woe)}</td>` : ""}${hasPoints ? `<td>${number(b.points, 2)}</td>` : ""}</tr>`).join("")}</tbody></table></div>` : ""}</details></section></div>`;
+  }
+
+  function scorecardHtml(model) {
+    const current = model.current;
+    const scorecard = current?.scorecard;
+    const features = modelFeatures(model);
+    const rows = features.flatMap((feature) => (feature.bins || []).map((bin) => ({ feature, bin })));
+    const scale = scorecard?.score_scale || {};
+    const scaleFile = current?.artifacts?.find((file) => /^scorecard_scale_.*\.csv$/i.test(file.name));
+    const strategyFile = current?.artifacts?.find((file) => /^strategy_cutoff_.*\.csv$/i.test(file.name));
+    const download = (file) => file ? `<a class="ghost-btn sm" href="${esc(file.url)}" download="${esc(file.name)}">下载表格</a>` : "";
+    const variable = (feature) => {
+      const label = feature.indicator_name || featureLabel(feature.feature_id);
+      return `<span title="${esc(feature.feature_id)}">${esc(label)}</span>${label !== feature.feature_id ? `<small>${esc(feature.feature_id)}</small>` : ""}`;
+    };
+    const scoring = `<section class="asset-panel result-scorecard"><div class="result-project-heading"><h4>评分卡刻度表</h4>${download(scaleFile)}</div>
+      ${scorecard ? `<dl class="result-score-scale">${finite(scorecard.base_points) ? kv("基础分", number(scorecard.base_points, 2)) : ""}${finite(scale.base_score) ? kv("锚点分", number(scale.base_score, 0)) : ""}${finite(scale.pdo) ? kv("PDO", number(scale.pdo, 0)) : ""}${finite(scale.good_bad_odds) ? kv("锚点好坏比", `${scale.good_bad_odds} : 1`) : ""}</dl><p class="result-table-context">总分 = 基础分 + 各变量分箱分值之和。分数越高，预测风险越低。${finite(scale.pdo) ? `好坏比翻倍时，分数增加 ${number(scale.pdo, 0)} 分。` : ""}</p>` : ""}
+      ${rows.length ? table(["变量", "区间 / 类别", "训练样本", "训练坏率", "WOE", "系数", "分值"], rows.map(({ feature, bin }) => cells([
+        variable(feature), esc(binLabel(bin.label || bin.bin_id || bin.bin, bin.missing === true)),
+        count(bin.sample_count ?? bin.total), percent(bin.bad_rate), number(bin.woe), number(feature.coefficient), number(bin.points, 2),
+      ])).join(""), "result-detail-table result-scorecard-table") : `<div class="asset-empty-cell">尚未保存分箱评分明细</div>`}</section>`;
+    const evaluations = Object.entries(current?.strategyCutoffs || {}).filter(([, rows]) => Array.isArray(rows) && rows.length);
+    if (!evaluations.length) return `${scoring}<section class="asset-panel result-strategy"><h4>策略切分测算</h4><div class="asset-empty-cell">尚未保存策略切分测算表</div></section>`;
+    const selected = evaluations.find(([id]) => id === state.strategyEvaluation) || evaluations[0];
+    const labels = { development: "开发验证", oot: "独立 OOT" };
+    return `${scoring}<section class="asset-panel result-strategy"><div class="result-project-heading"><h4>策略切分测算</h4>${download(strategyFile)}</div>
+      <div class="result-evaluation-tabs" role="group" aria-label="策略测算样本">${evaluations.map(([id]) => `<button type="button" class="result-strategy-button ${id === selected[0] ? "active" : ""}" data-evaluation="${esc(id)}" aria-pressed="${id === selected[0]}">${esc(labels[id] || id)}</button>`).join("")}</div>
+      <p class="result-table-context">各评估样本分别按分数从高到低排序测算；同分样本需另定规则。以下为历史样本测算，供策略评审。</p>
+      ${table(["通过率", "分数阈值", "通过样本", "通过坏率", "拒绝坏率", "拒绝坏样本捕获率", "通过坏率降幅"], selected[1].map((row) => cells([
+        percent(row.approval_rate), number(row.cutoff_score, 2), count(row.approved_count), percent(row.approved_bad_rate), percent(row.rejected_bad_rate), percent(row.bad_capture_rate), percent(row.bad_rate_reduction),
+      ])).join(""), "result-detail-table result-strategy-table")}</section>`;
   }
 
   function recordsHtml(model) {
@@ -423,14 +505,15 @@
   function modelMarkdown(entry) {
     const current = state.detail?.currentModels?.find((model) => model.model_id === entry.experimentId) || entry.current;
     const inline = (value) => String(value ?? "未记录").replace(/[\r\n]+/g, " ").replace(/\|/g, "\\|");
-    const evaluations = current?.evaluations || [{ label: "开发 OOF / CV", metrics: entry.development }, { label: "独立验证", metrics: entry.metrics }];
+    const evaluations = current ? [...(current.train ? [{ label: "训练", metrics: current.train }] : []), ...current.evaluations]
+      : [{ label: "开发 OOF / CV", metrics: entry.development }, { label: "独立验证", metrics: entry.metrics }];
     return [`# ${inline(entry.item.project_name || entry.item.caseId)} · ${inline(entryTitle(entry))}`, "",
       `版本：${inline(current?.revision || versionName(entry))}`,
       ...(current ? [`模型 SHA256：${current.model_sha256 || "未记录"}`, `冻结文件校验：${current.frozen ? "一致" : "未通过"}`] : []), "",
       "| 评估样本 | AUC | KS | 样本数 | 坏率 | 回执 |", "| --- | ---: | ---: | ---: | ---: | --- |",
       ...evaluations.map((evaluation) => `| ${inline(evaluation.label)} | ${number(evaluation.metrics?.auc)} | ${number(evaluation.metrics?.ks)} | ${count(evaluation.metrics?.sample_count ?? evaluation.metrics?.rows)} | ${percent(evaluation.metrics?.event_rate ?? evaluation.metrics?.bad_rate)} | ${evaluation.verified ? "已核对保存文件" : "未核验 / 历史记录"} |`),
-      "", ...(current ? ["## 建模口径", "", ...Object.entries(current.terms || {}).filter(([key]) => ["target", "label_definition", "sample_unit", "prediction_time", "performance_window", "split_rule"].includes(key)).map(([key, value]) => `- ${key}：${inline(value)}`),
-        "", "## 入模变量", "", (current.selected_features || []).map(inline).join("、"), "", "## 证据与成果文件", "",
+       "", ...(current ? ["## 建模口径", "", ...Object.entries(current.terms || {}).filter(([key]) => termLabels[key]).map(([key, value]) => `- ${termLabels[key]}：${inline(value)}`),
+         "", "## 入模变量", "", (current.selected_features || []).map((name) => `- ${inline(featureLabel(name, entry))}${featureLabel(name, entry) !== name ? ` (${inline(name)})` : ""}`).join("\n"), "", "## 证据与成果文件", "",
         ...evaluations.filter((evaluation) => evaluation.sampleFingerprint).map((evaluation) => `- ${inline(evaluation.label)} 样本 SHA256：${evaluation.sampleFingerprint}`),
         ...(current.artifacts || []).map((file) => `- ${inline(file.path)}`),
         ...(current.evidenceWarnings || []).map((warning) => `- 待复核：${inline(warning)}`)] : []),
@@ -442,9 +525,18 @@
     const purposes = { "model.json": "冻结模型", "preprocess.json": "变量处理", "manifest.json": "模型与输入清单", "freeze.json": "冻结指纹",
       "experiment.json": "训练登记", "development-predictions.csv": "开发验证预测", "development-verification.json": "开发验证回执",
       "oot-report.json": "OOT 指标与稳定性", "receipt.json": "OOT 回执", "predictions.csv": "OOT 预测",
-      "scorecard_details.json": "变量分箱与评分", "xgboost_details.json": "变量重要性" };
+      "scorecard_details.json": "变量分箱与评分", "xgboost_details.json": "变量重要性", "scorecard-comparison.md": "模型对照报告", "scorecard-comparison.json": "模型对照数据" };
     const bytes = (value) => host.formatBytes?.(value) || (value >= 1_048_576 ? `${(value / 1_048_576).toFixed(1)} MB` : `${Math.max(1, Math.round(value / 1024))} KB`);
-    return `<section class="asset-panel result-artifacts"><h4>模型成果</h4>${artifacts.length ? `<div class="result-table-wrap"><table class="result-artifact-table"><thead><tr><th>文件</th><th>用途</th><th>大小</th><th>下载</th></tr></thead><tbody>${artifacts.map((file) => `<tr><td><strong>${esc(file.name)}</strong><small title="${esc(file.path)}">${esc(file.path)}</small></td><td>${esc(purposes[file.name] || (file.name.endsWith(".md") ? "版本报告" : "模型成果"))}</td><td>${esc(bytes(file.size))}</td><td><a class="ghost-btn sm" href="${esc(file.url)}" download="${esc(file.name)}">下载</a></td></tr>`).join("")}</tbody></table></div>` : `<div class="asset-empty-cell">尚无可下载的成果文件</div>`}</section>`;
+    const delivery = artifacts.filter((file) => /\.md$|^scorecard_scale_.*\.csv$|^strategy_cutoff_.*\.csv$|^inference.*\.py$|\.zip$/i.test(file.name));
+    const supporting = artifacts.filter((file) => !delivery.includes(file));
+    const renderFiles = (files) => table(["文件", "用途", "大小", "操作"], files.map((file) => cells([
+      `<strong>${esc(file.name)}</strong><small title="${esc(file.path)}">${esc(file.path)}</small>`,
+      esc(purposes[file.name] || (/^scorecard_scale_/i.test(file.name) ? "评分卡刻度表" : /^strategy_cutoff_/i.test(file.name) ? "策略测算表" : file.name.endsWith(".md") ? "版本报告" : "模型成果")),
+      esc(bytes(file.size)), `<div class="result-file-actions">${previewable(file) ? `<button type="button" class="result-preview-file ghost-btn sm" data-path="${esc(file.path)}">预览</button>` : ""}<a class="ghost-btn sm" href="${esc(file.url)}" download="${esc(file.name)}">下载</a></div>`,
+    ])).join(""), "result-artifact-table");
+    const reports = [["model", "版本建模报告", model.current?.reportMarkdown], ["comparison", "模型对照报告", model.current?.comparisonReportMarkdown], ["review", "项目评审报告", state.detail.research?.reviewReportMarkdown]];
+    return `<section class="asset-panel result-artifacts"><h4>模型成果</h4>${reports.some(([, , markdown]) => markdown) ? `<div class="result-report-actions">${reports.filter(([, , markdown]) => markdown).map(([key, label]) => `<button type="button" class="result-saved-report ghost-btn" data-report="${key}">${label} ↗</button>`).join("")}</div>` : ""}
+      ${delivery.length ? renderFiles(delivery) : ""}${supporting.length ? `<details class="asset-disclosure result-supporting-files" ${!delivery.length ? "open" : ""}><summary>模型文件与评估回执 (${supporting.length})</summary>${renderFiles(supporting)}</details>` : ""}${!artifacts.length ? `<div class="asset-empty-cell">尚无可下载的成果文件</div>` : ""}</section>`;
   }
 
   function currentRecordsHtml(model) {
@@ -456,14 +548,22 @@
       const file = files.find((file) => file.path === reference || file.relPath === reference);
       return file?.url ? `<a href="${esc(file.url)}" target="_blank" rel="noopener">${esc(reference)}</a>` : `<code>${esc(reference)}</code>`;
     };
-    return `${current ? `<section class="asset-panel result-records"><h4>模型保存记录</h4><dl class="result-info-grid">${kv("冻结时间", current.created_at || "未记录")}${kv("口径版本", current.revision)}${kv("冻结文件校验", current.frozen ? "一致" : "需复核")}${kv("开发回执", current.verified ? "与保存文件一致" : "尚未核验一致")}</dl></section>` : ""}
-      <section class="asset-panel result-research"><div class="result-project-heading"><h4>项目实验依据</h4>${research?.championRunId ? `<span>当前研究方案 ${esc(research.championRunId)}</span>` : ""}</div>
-      ${research?.runs?.length ? `<div class="result-research-list">${research.runs.map((run) => `<details class="result-run"><summary><span><b>${esc(run.id)}</b> ${esc(run.title)}</span><small>${esc(decisions[run.decision] || run.decision || "已记录")}</small></summary>
-        <dl class="result-info-grid">${kv("实验假设", run.hypothesis || "未记录")}${kv("变更内容", run.changeSummary || "未记录")}${kv("父实验", run.parentId || "基线锚点")}${kv("评估协议", run.evalProtocolVersion ? `版本 ${run.evalProtocolVersion}` : "未记录")}</dl>
-        <dl class="result-research-metrics">${finite(run.metrics?.oof_auc) ? kv("OOF AUC", number(run.metrics.oof_auc)) : ""}${finite(run.metrics?.oof_ks) ? kv("OOF KS", number(run.metrics.oof_ks)) : ""}${finite(run.metrics?.feature_count) ? kv("变量数", count(run.metrics.feature_count)) : ""}</dl>
-        ${run.decisionReason ? `<p class="result-decision-reason">${esc(run.decisionReason)}</p>` : ""}${run.critic?.summary ? `<p>${esc(run.critic.summary)}</p>` : ""}
-        ${(run.artifactPaths || []).length ? `<div class="result-run-evidence">${run.artifactPaths.map(evidence).join("")}</div>` : ""}
-        <details class="asset-disclosure"><summary>完整实验指标</summary><pre class="detail-code">${esc(JSON.stringify(run.metrics || {}, null, 2))}</pre></details></details>`).join("")}</div>` : `<div class="asset-empty-cell">项目尚未登记研究实验</div>`}</section>`;
+    const runs = (research?.runs || []).map((run, order) => ({ run, order })).sort((a, b) => a.run.createdAt && b.run.createdAt
+      ? String(a.run.createdAt).localeCompare(String(b.run.createdAt)) || a.order - b.order : a.order - b.order).map(({ run }) => run);
+    return `<section class="asset-panel result-research"><div class="result-project-heading"><h4>项目实验演进</h4>${research?.reviewReportMarkdown ? `<button type="button" class="result-saved-report ghost-btn sm" data-report="review">查看评审报告</button>` : ""}</div>
+      ${runs.length ? `<ol class="result-timeline">${runs.map((run) => {
+        const metrics = Object.entries(run.metrics || {}).filter(([, value]) => finite(value));
+        const leading = metrics.filter(([key]) => ["oof_auc", "oof_ks", "val_auc", "val_ks", "feature_count", "max_feature_psi"].includes(key)).slice(0, 4);
+        return `<li class="${run.id === research.championRunId ? "is-current" : ""}"><span class="result-timeline-node" aria-hidden="true"></span><article class="result-timeline-entry">
+          <div class="result-timeline-head"><h4>${esc(run.id)} · ${esc(run.title)}</h4><span>${esc(run.id === research.championRunId ? "当前采用" : decisions[run.decision] || run.decision || "已记录")}</span></div>
+          ${run.createdAt ? `<time datetime="${esc(run.createdAt)}">${esc(new Date(run.createdAt).toLocaleString("zh-CN", { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }))}</time>` : ""}
+          ${run.changeSummary ? `<p class="result-timeline-change">${esc(run.changeSummary)}</p>` : ""}${leading.length ? `<dl class="result-research-metrics">${leading.map(([key, value]) => kv(metricLabels[key] || key, key === "feature_count" ? count(value) : number(value))).join("")}</dl>` : ""}
+          ${run.decisionReason ? `<p class="result-decision-reason">${esc(run.decisionReason)}</p>` : ""}
+          <details class="asset-disclosure result-experiment-detail"><summary>实验依据与完整指标</summary><dl class="result-info-grid">${kv("实验假设", run.hypothesis || "未记录")}${kv("父实验", run.parentId || "基线锚点")}${kv("评估协议", run.evalProtocolVersion ? `版本 ${run.evalProtocolVersion}` : "未记录")}${run.critic?.summary ? kv("评审记录", run.critic.summary) : ""}</dl>
+          ${metrics.length ? table(["指标", "实测值"], metrics.map(([key, value]) => cells([esc(metricLabels[key] || key), number(value)])).join("")) : ""}
+          ${(run.artifactPaths || []).length ? `<div class="result-run-evidence">${run.artifactPaths.map(evidence).join("")}</div>` : ""}</details></article></li>`;
+      }).join("")}</ol>` : `<div class="asset-empty-cell">项目尚未登记研究实验</div>`}</section>
+      ${current ? `<details class="asset-disclosure result-save-record"><summary>所选模型保存记录</summary><dl class="result-info-grid">${kv("冻结时间", current.created_at || "未记录")}${kv("口径版本", current.revision)}${kv("冻结文件校验", current.frozen ? "一致" : "需复核")}${kv("开发回执", current.verified ? "与保存文件一致" : "尚未核验一致")}</dl></details>` : ""}`;
   }
 
   async function openReport(item, entry = state.selected) {
@@ -481,7 +581,7 @@
         report = { markdown: current.reportMarkdown };
       } else report = item.source === "v2" ? { markdown: item.reportMarkdown } : await host.api(`/api/v2/assets/results/v1-report?${new URLSearchParams({ store: item.store, runId: item.run_id, revision: item.revision })}`);
       if (!host.isDetailCurrent(token)) return;
-      host.openDetailModal({ title, bodyHtml: `${downloadLink(`${item.project_name || item.caseId}_${entry ? versionName(entry) : item.revision || "当前"}_报告.md`, report.markdown, "下载报告")}<div class="md-reader">${host.renderAssetMarkdown(report.markdown)}</div>`,
+       host.openDetailModal({ title, bodyHtml: `${downloadLink(`${item.project_name || item.caseId}_${entry ? versionName(entry) : item.revision || "当前"}_报告.md`, report.markdown, "下载报告")}<div class="md-reader">${item.source === "v2" && entry?.current && host.renderResultMarkdown ? host.renderResultMarkdown(report.markdown, item.caseId) : host.renderAssetMarkdown(report.markdown)}</div>`,
         citeText: `参考项目「${item.project_name || item.caseId}」${item.revision || ""} 的模型验证报告，请结合当前数据核对其适用性。` });
     } catch (error) {
       if (host.isDetailCurrent(token)) host.openDetailModal({ title, bodyHtml: `<div class="error-banner">${esc(error.message)}</div>` });

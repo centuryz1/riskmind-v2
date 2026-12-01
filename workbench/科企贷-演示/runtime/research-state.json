@@ -313,7 +313,7 @@
       "id": "bel-e9daaadf",
       "kind": "verified",
       "title": "科企贷总体中树模型交互无增益，AUC 损失集中在折内特征筛选（+0.0089）",
-      "detail": "证据：D01 在同一批 5 折上拆解，HGB_d2_Raw(原始编码、深度2、含交互) OOF AUC 0.7930 反而低于 LR_All_WOE5 0.8055，interaction_and_bin_gap = -0.0029、linearity_gap = -0.0097，均为负；而 LR_Sparse(EXP01) 0.7966 相对 LR_All_WOE5 的 selection_loss_gap = +0.0089，是唯一显著为正的损失项，ceiling_reached = true，推荐动作 fix_selection_loss。含义：本项目提升空间不在模型族（树/交互不带来增益，与 XGBoost 基线对照结论一致），而在折内筛选强度；同时说明 WOE 线性评分卡对这个总体已接近可达上限，后续若追求增量应改筛选/正则策略或补充新数据源，而不是换复杂模型。",
+      "detail": "证据：D01 在同一批 5 折上拆解，HGB_d2_Raw(原始编码、深度2、含交互) OOF AUC 0.7930 反而低于 LR_All_WOE5 0.8055，interaction_and_bin_gap = -0.0029、linearity_gap = -0.0097，均为负；而 LR_Sparse(EXP01) 0.7966 相对 LR_All_WOE5 的 selection_loss_gap = +0.0089，是唯一为正的损失项，ceiling_reached = true，推荐动作 fix_selection_loss。含义：本项目提升空间不在模型族（树/交互不带来增益，与 XGBoost 基线对照结论一致），而在折内筛选强度；同时说明 WOE 线性评分卡对这个总体已接近可达上限，后续若追求增量应改筛选/正则策略或补充新数据源，而不是换复杂模型。",
       "evidenceRunIds": [
         "D01",
         "EXP01"
@@ -324,8 +324,8 @@
     {
       "id": "bel-exp02-equivalent",
       "kind": "verified",
-      "title": "EXP02 特征精简与锚点在全局与全部切片层面均统计等价，无稳定性漂移或局部退化",
-      "detail": "证据：EXP02-DIAG 在已保存的 EXP01/EXP02 两份 OOF 上诊断。(1) 全局 ΔAUC +0.0002、ΔKS -0.0002，paired bootstrap 95%CI [-0.00023, +0.00069] 跨零不显著；(2) 被剔除 7 特征最大 Train-Dev PSI 0.0149（equipment_investment_12m）、分类变量 origination_channel 漂移 0.0042，入模 11 特征最大 PSI 0.0142，全部远低于 0.10 红线，无漂移隐患；(3) 7 维度切片（季度/行业/区域/渠道/融资阶段/企业年龄）ΔKS 绝对值均 <0.013，最负向切片 business_age (19.6~25.8年] 仅 n=84、ΔKS -0.0128，paired bootstrap 修正后 -0.0061、95%CI [-0.038, 0.000] 跨零，其余负向切片亦全部不显著。结论：EXP02 被 discarded 是因『与锚点统计等价、无增益』，而非存在性能退化；该决策在切片层面稳健，无需重新评估。",
+      "title": "EXP02与锚点的全局和已检查切片未检出显著差异",
+      "detail": "证据：EXP02-DIAG 在已保存的 EXP01/EXP02 两份 OOF 上诊断。(1) 全局 ΔAUC +0.0002、ΔKS -0.0002，paired bootstrap 95%CI [-0.00023, +0.00069] 跨零不显著；(2) 被剔除 7 特征最大 Train-Dev PSI 0.0149（equipment_investment_12m）、分类变量 origination_channel 漂移 0.0042，入模 11 特征最大 PSI 0.0142，全部远低于 0.10 红线，无漂移隐患；(3) 7 维度切片（季度/行业/区域/渠道/融资阶段/企业年龄）ΔKS 绝对值均 <0.013，最负向切片 business_age (19.6~25.8年] 仅 n=84、ΔKS -0.0128，paired bootstrap 修正后 -0.0061、95%CI [-0.038, 0.000] 跨零，其余负向切片亦全部不显著。结论：EXP02 被 discarded 是因『与锚点未检出显著差异、未取得稳定增益』，而非存在性能退化；已检查切片未检出显著退化，当前继续沿用 EXP01。",
       "evidenceRunIds": [
         "EXP02-DIAG",
         "EXP02",

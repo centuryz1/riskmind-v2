@@ -1,11 +1,11 @@
 {
   "schema_version": 1,
   "demo_date": "2026-12-02",
-  "captured_at": "2026-12-01T11:29:34.714Z",
-  "release_tag": "demo-2026-12-02",
+  "captured_at": "2026-12-01T17:06:37.015Z",
+  "release_tag": "demo-2026-12-02-ready",
   "source": {
-    "base_commit": "208ed55d07b9bebd79a5336f6d36653e2cf45d09",
-    "note": "Local research and handoff changes are included in the release tag. Original transcripts retain their source headers; historical QA is separate from release validation."
+    "base_commit": "1eeb01fdfbd1a564cb5108f86439ea347372f0b5",
+    "note": "The ready release includes result UI, reliability and evidence corrections after the preserved baseline. Original transcripts and frozen models are retained; historical QA is separate from release validation."
   },
   "cases": [
     {
@@ -29,7 +29,7 @@
       "synthetic": true,
       "research_run_count": 3,
       "champion_run_id": "EXP01",
-      "chart_count": 9,
+      "chart_count": 8,
       "sessions": [
         {
           "path": "workbench/微业贷-演示/scratch/sessions/2026-12-01T08-50-17-152Z_01a230cc-2dc0-7687-afb1-9cc5b0c0d47d.jsonl",
@@ -81,8 +81,10 @@
     "workbench/建模",
     "workbench/project-1795656998396",
     "workbench/scorecard-ds1-smoke-20261201",
-    "workbench/_uploads",
-    "evals/archive/20261130-agent-task-eval"
+    "evals/archive/20261130-agent-task-eval",
+    "workbench/_uploads/1796105192035_1_DS1_贷前准入_数据宽表.csv",
+    "workbench/_uploads/1796105192037_2_DS1_贷前准入_数据字典.xlsx",
+    "workbench/_uploads/1796105192038_3_DS1_贷前准入_数据说明.xlsx"
   ],
   "models": [
     {
@@ -1276,8 +1278,8 @@
     },
     {
       "path": "workbench/供应链订单贷-演示/runtime/research-state.json",
-      "bytes": 24566,
-      "sha256": "72ff3482346519fe87466aadd8a268cd4b7a7452f76d8d82d2a5a7629340d0f8"
+      "bytes": 24548,
+      "sha256": "b9f4bd3d84503a09395bb81db2d35512390cc57eb06624f94ec1dec99b5edb1c"
     },
     {
       "path": "workbench/供应链订单贷-演示/runtime/telemetry-history.json",
@@ -1305,9 +1307,24 @@
       "sha256": "624d0828cd8a47aab625889fe0703aa38854561b65448df2da8b5faba879b3b8"
     },
     {
-      "path": "workbench/供应链订单贷-演示/runtime/vknow-experience-cards/rmv2-130e1af445e0718e977f4ad9caf01d41.json",
+      "path": "workbench/供应链订单贷-演示/runtime/vknow-experience-cards/history/rmv2-130e1af445e0718e977f4ad9caf01d41-9ef032651d7e88053f809f66109457cdfae83bb54e1d2465f54ba819ed7d430f.json",
       "bytes": 3733,
       "sha256": "9ef032651d7e88053f809f66109457cdfae83bb54e1d2465f54ba819ed7d430f"
+    },
+    {
+      "path": "workbench/供应链订单贷-演示/runtime/vknow-experience-cards/history/rmv2-d43e638e6f9a31004887a3cf8b7b372b-88686c34d072664d1893830c23406fdc3bb1cfa152c84bb55fb00095b73cf346.json",
+      "bytes": 6335,
+      "sha256": "88686c34d072664d1893830c23406fdc3bb1cfa152c84bb55fb00095b73cf346"
+    },
+    {
+      "path": "workbench/供应链订单贷-演示/runtime/vknow-experience-cards/history/rmv2-e26c2640fbe47cfcdbf1ee7801f45082-1b87ce2a01ada0ebfdaa72e63648acb3b80bd45c110a5a6ca2d9e649052e7544.json",
+      "bytes": 3719,
+      "sha256": "1b87ce2a01ada0ebfdaa72e63648acb3b80bd45c110a5a6ca2d9e649052e7544"
+    },
+    {
+      "path": "workbench/供应链订单贷-演示/runtime/vknow-experience-cards/rmv2-130e1af445e0718e977f4ad9caf01d41.json",
+      "bytes": 3792,
+      "sha256": "6739afd4c75f8b6ba50b19f782b1ebd08f05b23ae9463138438cc8d249ef0867"
     },
     {
       "path": "workbench/供应链订单贷-演示/runtime/vknow-experience-cards/rmv2-18de3f6eeccb8148c21e5ee48b8ea60c.json",
@@ -1320,9 +1337,14 @@
       "sha256": "8f5a34e9683e0d0975f9a506caf98af6a11c2367a7f9acfd72f79a0cf85590e7"
     },
     {
+      "path": "workbench/供应链订单贷-演示/runtime/vknow-experience-cards/rmv2-d43e638e6f9a31004887a3cf8b7b372b.json",
+      "bytes": 6357,
+      "sha256": "d1422165927cd61eeed25251c94a4404ed17ffedc03a262c8a32aaea7aea42dd"
+    },
+    {
       "path": "workbench/供应链订单贷-演示/runtime/vknow-experience-cards/rmv2-e26c2640fbe47cfcdbf1ee7801f45082.json",
-      "bytes": 3719,
-      "sha256": "1b87ce2a01ada0ebfdaa72e63648acb3b80bd45c110a5a6ca2d9e649052e7544"
+      "bytes": 3778,
+      "sha256": "2df07aacbb6d01a639ca57aae36e8e91f659346a1f072bf631c6abbff3a82a8a"
     },
     {
       "path": "workbench/供应链订单贷-演示/scratch/charts/001_scorecard-dev-roc-ks.png",
@@ -1346,8 +1368,8 @@
     },
     {
       "path": "workbench/供应链订单贷-演示/scratch/charts/005_experiment-forest.png",
-      "bytes": 97627,
-      "sha256": "49314f04930cdc29cdfcce207ee8c8a58d6fabc893a5093608b9270827cfafb5"
+      "bytes": 72709,
+      "sha256": "ea047fe709942f0cebab67f96f1d04e56586fe4d80885e99baae4d9ff0b045eb"
     },
     {
       "path": "workbench/供应链订单贷-演示/scratch/charts/006_scorecard-oot-roc-ks.png",
@@ -1366,13 +1388,18 @@
     },
     {
       "path": "workbench/供应链订单贷-演示/scratch/charts/009_experiment-forest-v2.png",
-      "bytes": 151419,
-      "sha256": "2a98e668cb556381eb1492c2ea85117cb829fb397d347f2476d2a76924d6ee41"
+      "bytes": 106012,
+      "sha256": "da70326fe22399ffdee22c02018a80de1791e093388c03e2f4d09eb950aebec7"
+    },
+    {
+      "path": "workbench/供应链订单贷-演示/scratch/charts/history/index-before-2026-12-02.json",
+      "bytes": 7121,
+      "sha256": "39b32d0892383b25811cc9b2c65df1b7e307bd6fefe30d17fbe9441d71437e68"
     },
     {
       "path": "workbench/供应链订单贷-演示/scratch/charts/index.json",
-      "bytes": 7121,
-      "sha256": "39b32d0892383b25811cc9b2c65df1b7e307bd6fefe30d17fbe9441d71437e68"
+      "bytes": 8599,
+      "sha256": "d38eccb32d288fa9d40c700bc2453fa8f52c0ec8f02ea67ba26a6f92336db2ca"
     },
     {
       "path": "workbench/供应链订单贷-演示/scratch/notebook_cells.jsonl",
@@ -1447,7 +1474,7 @@
     {
       "path": "workbench/供应链订单贷-演示/workspace/project-memory.md",
       "bytes": 6992,
-      "sha256": "e20000438e846c5b7baa9c66ee57fbedc8552b5ccfc1b37e1aec51d19add0567"
+      "sha256": "2ae00ad6ac1fc4bae1b2daccc00c78dd688d2fdca71fc16078c78101a6d3104d"
     },
     {
       "path": "workbench/供应链订单贷-演示/workspace/research/evidence-index.json",
@@ -1456,8 +1483,8 @@
     },
     {
       "path": "workbench/供应链订单贷-演示/workspace/research/review-report.md",
-      "bytes": 9307,
-      "sha256": "0934cbed19e3d2c69baf16b081aba60911670775e5a6c7cbd645cb8891388196"
+      "bytes": 9434,
+      "sha256": "18e6e365206fbcd2818cbf46501db1f4302bc17bd31f1981caa39e0814a21f8b"
     },
     {
       "path": "workbench/供应链订单贷-演示/workspace/scorecard/models/26eda09fe7934207a2960cc55fa3c973/c1f18e7124d30adc0566b016b9561fe940fd5d2a6b3c05e7aac46fce6735910b/development-predictions.csv",
@@ -1690,9 +1717,14 @@
       "sha256": "eeacad07e6f8ab688608badcff1330eaa150eb78dd7fd23151560a36687c22d4"
     },
     {
-      "path": "workbench/微业贷-演示/runtime/vknow-experience-cards/rmv2-0284fffc56e465c49226ca4b698c6b60.json",
+      "path": "workbench/微业贷-演示/runtime/vknow-experience-cards/history/rmv2-0284fffc56e465c49226ca4b698c6b60-8cd659b71ffcc93d26f7cc97147710bae9e29b47e1b1ba937e4a4f605855e7ab.json",
       "bytes": 3731,
       "sha256": "8cd659b71ffcc93d26f7cc97147710bae9e29b47e1b1ba937e4a4f605855e7ab"
+    },
+    {
+      "path": "workbench/微业贷-演示/runtime/vknow-experience-cards/rmv2-0284fffc56e465c49226ca4b698c6b60.json",
+      "bytes": 3940,
+      "sha256": "d97e6363fcb5505324c4e487a0d02664e957723881856cadd9836dac1fea40d2"
     },
     {
       "path": "workbench/微业贷-演示/runtime/vknow-experience-cards/rmv2-5e19708683f7e7ec682d7bc2d650d9ea.json",
@@ -1750,9 +1782,14 @@
       "sha256": "0b34b7dec487c710aeb19cdf044caeb55e3bf50a4d9130bbac685c59cf8cf19d"
     },
     {
-      "path": "workbench/微业贷-演示/scratch/charts/index.json",
+      "path": "workbench/微业贷-演示/scratch/charts/history/index-before-2026-12-02.json",
       "bytes": 6828,
       "sha256": "27d590401f6261612ccca3147d1a1140e687ab39f8824db0f517a6df39367873"
+    },
+    {
+      "path": "workbench/微业贷-演示/scratch/charts/index.json",
+      "bytes": 6577,
+      "sha256": "a41696bed236d72f0844cea183063eb05e1b98156c6b8f9d20ea97c9c41c8801"
     },
     {
       "path": "workbench/微业贷-演示/scratch/notebook_cells.jsonl",
@@ -1806,8 +1843,8 @@
     },
     {
       "path": "workbench/微业贷-演示/workspace/research/review-report.md",
-      "bytes": 7557,
-      "sha256": "06261e3c7fc85d3384a33194e492fb40ca119168714e0629b149e7a385587134"
+      "bytes": 7733,
+      "sha256": "e3646845ed5fbb177629277afcf4db2e80b98cea3ca69afcaf3cd5e1f9dbc0fe"
     },
     {
       "path": "workbench/微业贷-演示/workspace/scorecard/models/0a573b1dfcc04399aa1d41145ba37f1a/cfa4e491d75eab046351dff0ce5d0712b65ae20b8f8a22d5bc960daf4a9180ff/development-predictions.csv",
@@ -2010,9 +2047,24 @@
       "sha256": "cf9fb8f0f0180c63ce73044553813e10ffff34a72b75ff91106354e8f9c45405"
     },
     {
+      "path": "workbench/票税贷-演示/runtime/vknow-experience-cards/history/rmv2-4469fbe1199f0bea732c2e53d9497882-a8d7ab9b1d40f24a897209c7a644e9e79f0388adef79a7ea54af97cef9878564.json",
+      "bytes": 4179,
+      "sha256": "a8d7ab9b1d40f24a897209c7a644e9e79f0388adef79a7ea54af97cef9878564"
+    },
+    {
+      "path": "workbench/票税贷-演示/runtime/vknow-experience-cards/history/rmv2-f70f757d96850445e53ac45206732e86-0f7412110ec7656b3d5b89aaacd96e470c41204782f1a5183036ca7fdf06e1c3.json",
+      "bytes": 4051,
+      "sha256": "0f7412110ec7656b3d5b89aaacd96e470c41204782f1a5183036ca7fdf06e1c3"
+    },
+    {
       "path": "workbench/票税贷-演示/runtime/vknow-experience-cards/rmv2-21677539b7594ded247325081abc9770.json",
       "bytes": 1270,
       "sha256": "8169acdf4710c787c68aa93287192fab5892ce4e378756d4c2894a0ac8373408"
+    },
+    {
+      "path": "workbench/票税贷-演示/runtime/vknow-experience-cards/rmv2-4469fbe1199f0bea732c2e53d9497882.json",
+      "bytes": 4250,
+      "sha256": "6664fdcf3feb5707056d03db93529f1f1fa84992b14ace885b783c9944a75af7"
     },
     {
       "path": "workbench/票税贷-演示/runtime/vknow-experience-cards/rmv2-47e25163843cdf2e10841a48af9c6bec.json",
@@ -2021,8 +2073,8 @@
     },
     {
       "path": "workbench/票税贷-演示/runtime/vknow-experience-cards/rmv2-f70f757d96850445e53ac45206732e86.json",
-      "bytes": 4051,
-      "sha256": "0f7412110ec7656b3d5b89aaacd96e470c41204782f1a5183036ca7fdf06e1c3"
+      "bytes": 4110,
+      "sha256": "2591c8a30357bfa778c9c704f5a205b81d43997ec7e8a04b7de3c27bab44ec52"
     },
     {
       "path": "workbench/票税贷-演示/scratch/audit.json",
@@ -2061,8 +2113,8 @@
     },
     {
       "path": "workbench/票税贷-演示/scratch/charts/005_experiment-forest-piaoshui.png",
-      "bytes": 116720,
-      "sha256": "ea72c93b0ec8b162a724ed2de5ceb92b451f9d04e4c57aaf99cef080dc571565"
+      "bytes": 79626,
+      "sha256": "cfc1e4528dfa97cc4522ded4491f54615370d84db50477a7cbf1c370bf0e00e0"
     },
     {
       "path": "workbench/票税贷-演示/scratch/charts/006_scorecard-oot-roc-ks.png",
@@ -2080,9 +2132,14 @@
       "sha256": "2a1c0d916abacb5b300f8f809bbf456a95ca0393c8f2312227931c38e1c33b3f"
     },
     {
-      "path": "workbench/票税贷-演示/scratch/charts/index.json",
+      "path": "workbench/票税贷-演示/scratch/charts/history/index-before-2026-12-02.json",
       "bytes": 6509,
       "sha256": "9dbd0278bb96cac9d7d3ad767a704d0fd04129816334a73cde5ea3359f233f73"
+    },
+    {
+      "path": "workbench/票税贷-演示/scratch/charts/index.json",
+      "bytes": 7038,
+      "sha256": "08fe558874ccb54ad6765cad8ebc16a6fd5376647d9896366468cdc7327e17d4"
     },
     {
       "path": "workbench/票税贷-演示/scratch/expA.json",
@@ -2156,8 +2213,8 @@
     },
     {
       "path": "workbench/票税贷-演示/workspace/project-memory.md",
-      "bytes": 6301,
-      "sha256": "b54d5f9cdaf5c9db7aea067bcb159b8e19153bbcd0c5bef66124097aff9109a7"
+      "bytes": 6333,
+      "sha256": "d8f9ee5d1e333c40f18d5e1b943198f2924a39058e0730d295c6842158eb4375"
     },
     {
       "path": "workbench/票税贷-演示/workspace/research/evidence-index.json",
@@ -2166,8 +2223,8 @@
     },
     {
       "path": "workbench/票税贷-演示/workspace/research/review-report.md",
-      "bytes": 6486,
-      "sha256": "996cc3fc92158c358849d3bddf09c9657c80513a98ae9ba3e9f315421b51c1ea"
+      "bytes": 6518,
+      "sha256": "b11b2625bb8c3dcb1bc7bc04b3e172392d5f38c941fb7a1627672c08832715ba"
     },
     {
       "path": "workbench/票税贷-演示/workspace/scorecard/models/9d840599c1eb4800b46a679a757494ef/f2e79c71eeec2f06d892afe3a13bcb36ea9491a9c09730b9513af2ec5096a08f/development-predictions.csv",
@@ -2366,8 +2423,8 @@
     },
     {
       "path": "workbench/科企贷-演示/runtime/research-state.json",
-      "bytes": 16579,
-      "sha256": "186a81c5a67c8f053fb61ed0c4d8eb2f783d832209b90861486065c088c873c3"
+      "bytes": 16560,
+      "sha256": "8ad6876d02031c8e73dc61bd48890a4e3154958c0668a68c6d2868239f64e94d"
     },
     {
       "path": "workbench/科企贷-演示/runtime/telemetry-history.json",
@@ -2410,6 +2467,16 @@
       "sha256": "51f0db31e1df2845148469ee77bccf1e7ddd648c21af31971ea8eaa941380537"
     },
     {
+      "path": "workbench/科企贷-演示/runtime/vknow-experience-cards/history/rmv2-83f3fe48f5f0da630c38d0f028ec1a83-a8468d2ef23c76f7546c2b190106ba479b9babb8488019a6899ee83991a1afbe.json",
+      "bytes": 4090,
+      "sha256": "a8468d2ef23c76f7546c2b190106ba479b9babb8488019a6899ee83991a1afbe"
+    },
+    {
+      "path": "workbench/科企贷-演示/runtime/vknow-experience-cards/history/rmv2-88467fe30f070d494dad09272c0a9f71-79ab95cb9110a62e61ebb1dac6b20258605011a843e1875c8ded899a5761ecc0.json",
+      "bytes": 5551,
+      "sha256": "79ab95cb9110a62e61ebb1dac6b20258605011a843e1875c8ded899a5761ecc0"
+    },
+    {
       "path": "workbench/科企贷-演示/runtime/vknow-experience-cards/rmv2-18cd5532d4af9548bdd6d48c2c8634ce.json",
       "bytes": 1195,
       "sha256": "d0ebb5f80ab9715e7c6e7587a519375a51136f5095475f4052e64fb166317279"
@@ -2421,13 +2488,13 @@
     },
     {
       "path": "workbench/科企贷-演示/runtime/vknow-experience-cards/rmv2-83f3fe48f5f0da630c38d0f028ec1a83.json",
-      "bytes": 4090,
-      "sha256": "a8468d2ef23c76f7546c2b190106ba479b9babb8488019a6899ee83991a1afbe"
+      "bytes": 5741,
+      "sha256": "7ddefdb23850e154703f9d6538b766636df2243d93898557451a556bb407745b"
     },
     {
       "path": "workbench/科企贷-演示/runtime/vknow-experience-cards/rmv2-88467fe30f070d494dad09272c0a9f71.json",
-      "bytes": 5551,
-      "sha256": "79ab95cb9110a62e61ebb1dac6b20258605011a843e1875c8ded899a5761ecc0"
+      "bytes": 5610,
+      "sha256": "8c33e6ddbf1ca7844f26a748ac4cfb80f4f3f8478e8ed4d5afd3b050fc2f8efa"
     },
     {
       "path": "workbench/科企贷-演示/scratch/charts/001_scorecard-dev-roc-ks.png",
@@ -2451,8 +2518,8 @@
     },
     {
       "path": "workbench/科企贷-演示/scratch/charts/005_experiment-forest.png",
-      "bytes": 107908,
-      "sha256": "478d86358b6967bd9b0f6b9ff51d8d6788fbb8af1931e80b3256ff9bb986edee"
+      "bytes": 78101,
+      "sha256": "a4caefcefec35303d897b12d71bbd3cb2d1bb60c64b7e103f2dd96ec7cdc8c63"
     },
     {
       "path": "workbench/科企贷-演示/scratch/charts/006_scorecard-oot-roc-ks.png",
@@ -2470,9 +2537,14 @@
       "sha256": "fd219a35774eaeb57fa447f006903d2a6381e380b3fddbf354316013959c580f"
     },
     {
-      "path": "workbench/科企贷-演示/scratch/charts/index.json",
+      "path": "workbench/科企贷-演示/scratch/charts/history/index-before-2026-12-02.json",
       "bytes": 5996,
       "sha256": "8a49d8cbc83f3dba1d2aa54db313f266995866e67d96c25f7895465e57a8580e"
+    },
+    {
+      "path": "workbench/科企贷-演示/scratch/charts/index.json",
+      "bytes": 6781,
+      "sha256": "d521fe602b2ae44f6d4e9ec8b31967e4c27de3ef7272aa45bd003118bc0c32dd"
     },
     {
       "path": "workbench/科企贷-演示/scratch/notebook_cells.jsonl",
@@ -2556,8 +2628,8 @@
     },
     {
       "path": "workbench/科企贷-演示/workspace/project-memory.md",
-      "bytes": 5858,
-      "sha256": "ab96bb40d4aff56e9ecdaa17e64c837ac8cc24c6a1168616ce9df4db0bdbe55e"
+      "bytes": 5891,
+      "sha256": "943ef2662dc2d736ce4fa66e636123cd111136d7945a8f36885bff043d1d22d8"
     },
     {
       "path": "workbench/科企贷-演示/workspace/research/evidence-index.json",
@@ -2566,8 +2638,8 @@
     },
     {
       "path": "workbench/科企贷-演示/workspace/research/review-report.md",
-      "bytes": 9231,
-      "sha256": "0a5b440b2930fe49ad3a0305455934e7d5243ed00e041241033eb2e4764557c3"
+      "bytes": 9745,
+      "sha256": "6573c96220858d183fe736976baa2b92dd24cb697e672df79473cbdb3f3cafad"
     },
     {
       "path": "workbench/科企贷-演示/workspace/scorecard/models/fe275e150a154be09d23efefe952f6bf/5761f700d11b57c6c02370ff2c961175f626689491e3959900d9ca41650d4dfd/development-predictions.csv",

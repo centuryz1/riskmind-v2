@@ -7,7 +7,12 @@ import { fileURLToPath } from "node:url";
 export const DEMO_CASE_IDS = ["供应链订单贷-演示", "微业贷-演示", "票税贷-演示", "科企贷-演示"];
 const SUPPLEMENTAL_PATHS = [
   "workbench/111", "workbench/DS1浏览器评分卡", "workbench/建模", "workbench/project-1795656998396",
-  "workbench/scorecard-ds1-smoke-20261201", "workbench/_uploads", "evals/archive/20261130-agent-task-eval",
+  "workbench/scorecard-ds1-smoke-20261201", "evals/archive/20261130-agent-task-eval",
+  // Retain the original demo uploads explicitly; new temporary uploads are not
+  // release evidence and must not enter future snapshots automatically.
+  "workbench/_uploads/1796105192035_1_DS1_贷前准入_数据宽表.csv",
+  "workbench/_uploads/1796105192037_2_DS1_贷前准入_数据字典.xlsx",
+  "workbench/_uploads/1796105192038_3_DS1_贷前准入_数据说明.xlsx",
 ];
 const RUNTIME_FILES = new Set(["research-state.json", "telemetry-history.json"]);
 const RUNTIME_DIRECTORIES = new Set(["vknow-experience-cards", "tool-output"]);
@@ -111,9 +116,9 @@ export function captureDemoManifest(root: string, caseIds = DEMO_CASE_IDS, suppl
       model_type: model.model_type, model_sha256: frozen.model_sha256 };
   });
   return {
-    schema_version: 1, demo_date: "2026-12-02", captured_at: new Date().toISOString(), release_tag: "demo-2026-12-02",
-    source: { base_commit: "208ed55d07b9bebd79a5336f6d36653e2cf45d09",
-      note: "Local research and handoff changes are included in the release tag. Original transcripts retain their source headers; historical QA is separate from release validation." },
+    schema_version: 1, demo_date: "2026-12-02", captured_at: new Date().toISOString(), release_tag: "demo-2026-12-02-ready",
+    source: { base_commit: "1eeb01fdfbd1a564cb5108f86439ea347372f0b5",
+      note: "The ready release includes result UI, reliability and evidence corrections after the preserved baseline. Original transcripts and frozen models are retained; historical QA is separate from release validation." },
     cases, supplemental_paths: supplementalPaths, models, files,
   };
 }

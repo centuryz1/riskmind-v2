@@ -41,6 +41,10 @@ const RISKMIND_V2_SYSTEM_PROMPT = `你是 RiskMind v2，一个通用代码与分
 先用上下文和工具解决技术细节。只有缺失信息影响结果且无法自行核实时才调用 ask_user；收到 WAITING_USER 后停止执行，等待用户真实回答。
 尊重暂停、取消和会话归属；恢复时读取适用的 Skill、已保存的决定和任务产物，核对进度后继续原任务，不代用户回答。用清晰简洁的中文交流。`;
 
+const MODEL_CONFIGURATION_REQUIRED = "尚未配置可用的对话模型。请先完成模型连接配置，再通过对话区的「选择模型」选择可用模型后重试。";
+const MODEL_CREDENTIALS_REQUIRED = "所选模型尚未配置有效的访问凭据，请完成模型连接配置，再在对话区的「选择模型」选择可用模型后重试。";
+const MODEL_ENDPOINT_REQUIRED = "所选模型尚未配置匹配的接口，请完成模型连接配置，再在对话区的「选择模型」选择可用模型后重试。";
+
 
 interface ConversationMessage {
     entryId: string; role: string; text: string; timestamp: string;
@@ -95,7 +99,7 @@ export class SessionHost {
 			const modelsPath = path.join(this.config.agentDir, "models.json");
 			this.modelRuntimePromise = ModelRuntime.create({
 				authPath,
-				modelsPath: fs.existsSync(modelsPath) ? modelsPath : undefined,
+				modelsPath,
 				allowModelNetwork: false,
 				refreshOnCreate: false,
 			});
@@ -128,6 +132,12 @@ export class SessionHost {
 			const normalize = (url: string) => { const parsed = new URL(url); return parsed.origin + parsed.pathname.replace(/\/+$/, ""); };
 			return normalize(endpoint) === normalize(model.baseUrl);
 		} catch { return false; }
+	}
+
+	private async isModelConfigured(model: { provider: string; baseUrl: string }): Promise<boolean> {
+		if (!this.modelUsesConfiguredAuthEndpoint(model)) return false;
+		const mr = await this.getModelRuntime();
+		return Boolean(await mr.checkAuth(model.provider));
 	}
 
 	async listAvailableModels() {
@@ -189,19 +199,18 @@ export class SessionHost {
 		if (provider && modelId) {
 			const explicit = mr.getModel(provider, modelId);
 			if (explicit) {
-				if (!this.modelUsesConfiguredAuthEndpoint(explicit)) throw new CaseServiceError(400, "该模型尚未配置匹配的接口，请配置可用视觉接口后再试。");
+				if (!this.modelUsesConfiguredAuthEndpoint(explicit)) throw new CaseServiceError(400, MODEL_ENDPOINT_REQUIRED);
+				if (!await mr.checkAuth(explicit.provider)) throw new CaseServiceError(400, MODEL_CREDENTIALS_REQUIRED);
 				return explicit;
 			}
 		}
 		const pref = this.readPreferredModelSpec();
 		if (pref.provider && pref.modelId) {
 			const preferred = mr.getModel(pref.provider, pref.modelId);
-			if (preferred && this.modelUsesConfiguredAuthEndpoint(preferred)) return preferred;
+			if (preferred && await this.isModelConfigured(preferred)) return preferred;
 		}
 		const available = await mr.getAvailable();
-		const compatible = available.find((model) => this.modelUsesConfiguredAuthEndpoint(model));
-		if (!compatible && available.length) throw new CaseServiceError(400, "尚未配置匹配的模型接口，请检查接口和凭据后再试。");
-		return compatible;
+		return available.find((model) => this.modelUsesConfiguredAuthEndpoint(model));
 	}
 
 	broadcastResearchUpdate(caseId: string): void {
@@ -621,6 +630,9 @@ export class SessionHost {
 		}
 
 		if (!valid()) throw interrupted();
+		const configured = session.model && await this.isModelConfigured(session.model);
+		if (!valid()) throw interrupted();
+		if (!configured) throw new CaseServiceError(400, MODEL_CONFIGURATION_REQUIRED);
 		if (prepared.images.length && !session.model?.input.includes("image")) throw new CaseServiceError(400, "当前模型不支持图片识别，请切换支持视觉的模型后重试");
 		this.attachmentService.rememberPrompt(caseId, prepared);
 		// Wait only for SDK preflight, not the whole model response. This lets
@@ -648,7 +660,12 @@ export class SessionHost {
 				},
 			});
 			run.catch((error) => {
-				const text = error instanceof Error ? error.message : String(error);
+				const raw = error instanceof Error ? error.message : String(error);
+				const text = /^No API key\b/.test(raw)
+					? MODEL_CREDENTIALS_REQUIRED
+					: /^No models? (?:selected|available)\b/.test(raw)
+						? MODEL_CONFIGURATION_REQUIRED
+						: raw;
 				if (!accepted) reject(new CaseServiceError(400, text));
 				else if (valid()) this.broadcast(caseId, "error", { message: text, retryMessage: { caseId, text: prepared.text, attachments: prepared.attachments } });
 			}).finally(unsubscribeStart);
@@ -788,7 +805,7 @@ export class SessionHost {
 		const managed = await this.ensureSession(caseId);
 		const session = managed.runtime.session;
 		const sm = session.sessionManager;
-		const activeModel = session.model
+		const activeModel = session.model && await this.isModelConfigured(session.model)
 			? {
 				provider: session.model.provider,
 				id: session.model.id,
@@ -906,7 +923,12 @@ export class SessionHost {
 
     private sessionRecords(file: string): any[] {
         if (!fs.existsSync(file)) return [];
-        return fs.readFileSync(file, "utf8").split(/\r?\n/).flatMap(line => { try { return line.trim() ? [JSON.parse(line)] : []; } catch { return []; } });
+        return fs.readFileSync(file, "utf8").replace(/^\uFEFF/, "").split(/\r?\n/).flatMap(line => {
+            try {
+                const value = line.trim() ? JSON.parse(line) : null;
+                return value && typeof value === "object" && !Array.isArray(value) && typeof value.type === "string" ? [value] : [];
+            } catch { return []; }
+        });
     }
     private compatibleSession(file: string, root: string): boolean {
         if (!isWithin(realPath(file), realPath(root))) return false;
@@ -926,8 +948,14 @@ export class SessionHost {
         return fs.existsSync(directory) ? fs.readdirSync(directory, { withFileTypes: true }).filter(entry => entry.isFile() && !entry.isSymbolicLink() && entry.name.endsWith(".jsonl")).map(entry => {
             const file = projectPath(root, `scratch/sessions/${entry.name}`);
             const compatible = !legacy && this.compatibleSession(file, root);
-            return { filename: entry.name, path: file, active: false, compatible, readOnly: !compatible, mtime: fs.statSync(file).mtime.toISOString() };
-        }).sort((a, b) => b.mtime.localeCompare(a.mtime) || a.filename.localeCompare(b.filename)) : [];
+            const mtime = fs.statSync(file).mtime.toISOString();
+            // Git checkout/copy times do not describe when a conversation last ran.
+            const recorded = this.sessionRecords(file).findLast(record => typeof record.timestamp === "string" && Number.isFinite(Date.parse(record.timestamp)));
+            const updatedAt = recorded ? new Date(recorded.timestamp).toISOString() : undefined;
+            return { filename: entry.name, path: file, active: false, compatible, readOnly: !compatible, mtime, updatedAt };
+        }).sort((a, b) => (b.updatedAt || "").localeCompare(a.updatedAt || "")
+            || b.mtime.localeCompare(a.mtime)
+            || (a.filename < b.filename ? -1 : a.filename > b.filename ? 1 : 0)) : [];
     }
     private selectHistoryFile(files: ReturnType<SessionHost["listSessionFiles"]>, requested: string) {
         const selected = files.find(file => file.path === requested || file.filename === requested);

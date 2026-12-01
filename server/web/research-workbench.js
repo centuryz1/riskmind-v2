@@ -36,17 +36,27 @@
   };
 
   const METRIC_LABELS = {
-    oof_auc: "AUC",
-    oof_ks: "KS",
+    oof_auc: "开发 OOF AUC",
+    oof_ks: "开发 OOF KS",
+    train_auc: "训练 AUC",
+    train_ks: "训练 KS",
+    val_auc: "开发验证 AUC",
+    val_ks: "开发验证 KS",
+    dev_auc: "开发验证 AUC",
+    dev_ks: "开发验证 KS",
+    cv_auc: "交叉验证 AUC",
+    cv_ks: "交叉验证 KS",
+    brier: "概率误差 Brier",
+    log_loss: "对数损失",
     oot_auc: "OOT AUC",
     oot_ks: "OOT KS",
     group_auc: "分组 AUC",
     top10_lift: "Top10% 提升度",
     worst_slice_ks: "最差切片 KS",
-    train_val_gap: "训练/验证差",
+    train_val_gap: "训练与验证差值",
     max_vif: "最大 VIF",
-    max_feature_psi: "最大 PSI",
-    feature_count: "特征数",
+    max_feature_psi: "最大变量 PSI",
+    feature_count: "入模变量数",
     non_monotonic_count: "非单调特征",
     neg_coef_count: "负系数特征",
   };
@@ -67,6 +77,14 @@
   function fmtDelta(v) {
     if (typeof v !== "number" || !Number.isFinite(v)) return "";
     return `${v >= 0 ? "+" : ""}${v.toFixed(4)}`;
+  }
+
+  function deltaClass(key, value) {
+    if (typeof value !== "number" || !Number.isFinite(value) || value === 0) return "";
+    const lowerBetter = ["train_val_gap", "max_vif", "max_feature_psi", "non_monotonic_count", "neg_coef_count", "brier", "log_loss"].includes(key);
+    const higherBetter = /(?:^|_)(?:auc|ks)$/.test(key) || /(?:^|_)lift$/.test(key);
+    if (!lowerBetter && !higherBetter) return "";
+    return (lowerBetter ? value < 0 : value > 0) ? "is-pos" : "is-neg";
   }
 
   function verdictBadge(critic) {
@@ -255,7 +273,7 @@
           <div class="rw-kpi-grid">
             ${heroMetrics.map(([k, v]) => {
               const delta = champ.deltaVsParent?.[k];
-              const deltaCls = typeof delta === "number" ? (delta > 0 ? "is-pos" : delta < 0 ? "is-neg" : "") : "";
+              const deltaCls = deltaClass(k, delta);
               return `
                 <div class="rw-kpi-box" title="${esc(k)}">
                   <span>${esc(fmtMetricLabel(k))}</span>
@@ -340,7 +358,7 @@
                 const a = runA.metrics?.[k];
                 const b = runB.metrics?.[k];
                 const d = typeof a === "number" && typeof b === "number" ? b - a : null;
-                const dCls = d === null ? "" : d > 0 ? "is-pos" : d < 0 ? "is-neg" : "";
+                const dCls = deltaClass(k, d);
                 return `<tr>
                   <td title="${esc(k)}">${esc(fmtMetricLabel(k))}</td>
                   <td>${esc(fmtMetric(a))}</td>
@@ -370,9 +388,10 @@
       const isChamp = run.id === state.championRunId;
       const primaryVal = run.metrics?.[primaryKey];
       const deltaVal = run.deltaVsParent?.[primaryKey];
-      const deltaCls = typeof deltaVal === "number" ? (deltaVal > 0 ? "is-pos" : deltaVal < 0 ? "is-neg" : "") : "";
-      const sigBadge = run.bootstrapCi
-        ? `<span class="rw-sig ${run.bootstrapCi.significant ? "is-yes" : "is-no"}">${run.bootstrapCi.significant ? "显著" : "差距不显著"}</span>`
+      const deltaCls = deltaClass(primaryKey, deltaVal);
+      const interval = run.bootstrapCi;
+      const sigBadge = interval?.metric === primaryKey && [interval.ciLow, interval.ciHigh].every((value) => typeof value === "number" && Number.isFinite(value))
+        ? `<span class="rw-sig">差值区间 ${esc(fmtMetric(interval.ciLow))} ～ ${esc(fmtMetric(interval.ciHigh))}</span>`
         : "";
       const secChips = (state.evalProtocol?.secondaryMetrics || [])
         .map((k) => run.metrics?.[k] !== undefined ? `<span class="rw-chip" title="${esc(k)}">${esc(fmtMetricLabel(k))}: ${esc(fmtMetric(run.metrics[k]))}</span>` : "")

@@ -25,6 +25,8 @@ interface Draft {
 	text: string;
 	contentSha256: string;
 	modelSha256: string;
+	draftKey?: string;
+	supersededBy?: string;
 }
 
 interface Publication {
@@ -56,6 +58,50 @@ function replace(file: string, state: Draft | Publication) {
 		fs.writeFileSync(temp, JSON.stringify(state, null, 2), { flag: "wx" });
 		fs.renameSync(temp, file);
 	} finally { fs.rmSync(temp, { force: true }); }
+}
+
+function archiveDraft(root: string, draft: Draft) {
+	const source = projectPath(root, `runtime/vknow-experience-cards/${draft.id}.json`);
+	const raw = fs.readFileSync(source, "utf8");
+	const history = projectPath(root, "runtime/vknow-experience-cards/history");
+	fs.mkdirSync(history, { recursive: true });
+	const target = path.join(history, `${draft.id}-${digest(raw)}.json`);
+	try { fs.writeFileSync(target, raw, { flag: "wx" }); }
+	catch (error) { if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error; }
+}
+
+function saveCurrentResearchDraft(root: string, caseId: string, version: number, championId: string, name: string, text: string) {
+	fs.mkdirSync(directory(root), { recursive: true });
+	const draftKey = `research:v${version}:${championId}`;
+	const modelSha256 = digest(`${caseId}\n${draftKey}`);
+	const contentSha256 = digest(text);
+	const drafts = fs.readdirSync(directory(root))
+		.filter(file => file.endsWith(".json") && cardId.test(file.slice(0, -5)))
+		.map(file => readJson(projectPath(root, `runtime/vknow-experience-cards/${file}`)) as Draft | null)
+		.filter((draft): draft is Draft => draft !== null);
+	const hasPublication = (draft: Draft) => fs.existsSync(projectPath(root, `runtime/vknow-experience-cards/${draft.id}.publication.json`));
+	const sameRound = (draft: Draft) => draft.draftKey
+		? draft.draftKey.startsWith(`research:v${version}:`)
+		: draft.name.startsWith("RiskMind v2 受控实验与防坑经验卡 ") && draft.text.includes(`- 评估协议：v${version}（`);
+	const matching = drafts.filter(draft => sameRound(draft) && (draft.draftKey === draftKey || (!draft.draftKey && draft.name === name)));
+	const pending = matching.find(draft => !draft.supersededBy && !hasPublication(draft));
+	const published = matching.find(draft => hasPublication(draft) && draft.contentSha256 === contentSha256 && digest(draft.text) === contentSha256);
+	let id = pending?.id ?? published?.id ?? `rmv2-${digest(`${caseId}\n${modelSha256}`).slice(0, 32)}`;
+	if (!pending && !published && fs.existsSync(projectPath(root, `runtime/vknow-experience-cards/${id}.publication.json`))) {
+		id = `rmv2-${digest(`${caseId}\n${draftKey}\n${contentSha256}`).slice(0, 32)}`;
+	}
+	const card: Draft = published && !pending ? published : { id, name, text, modelSha256, contentSha256, draftKey };
+	if (!hasPublication(card)) {
+		const previous = drafts.find(draft => draft.id === id);
+		if (previous && JSON.stringify(previous) !== JSON.stringify(card)) archiveDraft(root, previous);
+		replace(projectPath(root, `runtime/vknow-experience-cards/${id}.json`), card);
+	}
+	for (const previous of drafts) {
+		if (previous.id === id || previous.supersededBy === id || !sameRound(previous) || hasPublication(previous)) continue;
+		archiveDraft(root, previous);
+		replace(projectPath(root, `runtime/vknow-experience-cards/${previous.id}.json`), { ...previous, supersededBy: id });
+	}
+	return card;
 }
 
 export function saveExperienceDraft(root: string, caseId: string, evidence: ExperienceEvidence) {
@@ -134,6 +180,7 @@ export function listExperienceCards(root: string, config?: VKnowConfig) {
 		if (!draft) return null;
 		const file = projectPath(root, `runtime/vknow-experience-cards/${draft.id}.publication.json`);
 		const record = readJson(file) as Publication | null;
+		if (draft.supersededBy && !fs.existsSync(file)) return null;
 		const status = record?.status ?? (fs.existsSync(file) ? "unknown" : "pending");
 		return { ...draft, status, datasetId: record?.datasetId ?? config?.experimentDataset,
 			canPublish: status === "pending" && Boolean(config?.experimentDataset && config.writeKey),
@@ -181,25 +228,29 @@ export function saveResearchExperienceDraft(root: string, caseId: string, state:
 		throw new ProjectStorageError(400, "尚无实验记录或认知沉淀，无法蒸馏经验卡");
 	}
 	const primary = state.evalProtocol.primaryMetric;
-	const signature = `${caseId}\nresearch\n${champion?.id || "none"}\n${state.runs.length}\n${state.beliefs.length}`;
-	const modelSha256 = digest(signature);
-	const id = `rmv2-${digest(`${caseId}\n${modelSha256}`).slice(0, 32)}`;
-	const name = `RiskMind v2 受控实验与防坑经验卡 ${champion?.id || id}`;
+	const name = `RiskMind v2 受控实验与防坑经验卡 ${champion?.id || "认知沉淀"}`;
 	const lines: string[] = [
 		"# 受控变量建模演进与防坑经验卡",
 		"",
-		`- 评估协议：v${state.evalProtocol.version}（主指标 \`${primary}\`，独立 OOT ${state.evalProtocol.ootLocked ? "锁定保护中" : "已解封核验"}）。`,
+		`- 评估协议：v${state.evalProtocol.version}（主指标 \`${primary}\`，独立 OOT ${state.evalProtocol.ootLocked ? "锁定保护中" : "已解封"}）。`,
+		"- 证据范围：以下为开发期受控实验；研究基准的选择不代表已重训冻结或完成独立 OOT 终验。",
 	];
 	if (champion) {
-		const metricStr = Object.entries(champion.metrics)
+		const metricKeys = [...new Set([primary, ...state.evalProtocol.secondaryMetrics, ...Object.keys(champion.metrics)])];
+		const metricStr = metricKeys.filter(key => Object.hasOwn(champion.metrics, key))
 			.slice(0, 6)
-			.map(([k, v]) => `${k}=${typeof v === "number" ? v.toFixed(4) : v}`)
+			.map(k => { const v = champion.metrics[k]; return `${k}=${typeof v === "number" ? v.toFixed(4) : v}`; })
 			.join("，");
 		lines.push(
 			`- 推荐基准（Champion）：\`${champion.id}\` — ${champion.title}。`,
 			`- 基准指标：${metricStr || "-"}。`,
 			`- Critic 审计：${champion.critic.summary}（红线 ${champion.critic.guardrailsPassed}/${champion.critic.guardrailsTotal}）。`,
 		);
+		const featureCount = champion.metrics.feature_count ?? champion.metrics.selected_feature_count;
+		const candidateCount = champion.metrics.candidate_feature_count ?? champion.metrics.n_selected_pool ?? champion.metrics.candidate_features;
+		if (typeof featureCount === "number") {
+			lines.push(`- 本研究记录的入模特征数：${featureCount} 个${typeof candidateCount === "number" ? `（候选池 ${candidateCount} 项）` : ""}。`);
+		}
 	}
 	if (state.runs.length) {
 		lines.push("", "## 关键控制变量演进");
@@ -226,9 +277,5 @@ export function saveResearchExperienceDraft(root: string, caseId: string, state:
 	}
 	lines.push("", "- 适用边界：本经验卡由受控实验总账自动蒸馏，复用前请先核对新项目的数据口径、标签定义与时间边界。");
 	const text = sanitizeToolOutput(lines.join("\n"), root, "research_experience_card", Infinity, Infinity).text;
-	const draftPath = projectPath(root, `runtime/vknow-experience-cards/${id}.json`);
-	const card: Draft = { id, name, text, modelSha256, contentSha256: digest(text) };
-	fs.mkdirSync(directory(root), { recursive: true });
-	insert(draftPath, card);
-	return card;
+	return saveCurrentResearchDraft(root, caseId, state.evalProtocol.version, champion?.id || "none", name, text);
 }

@@ -42,16 +42,27 @@
     "rel_path": "scratch/charts/004_ceiling-waterfall.png",
     "title": "上限拆解 · 模型差距归因",
     "created_at": "2026-12-01T09:15:38+00:00",
-    "size": 144994
+    "size": 144994,
+    "caption": "HGB_d2 上限 AUC = 0.7930 vs 稀疏评分卡 AUC = 0.7966（总差距 -0.0037，交互/分箱 -0.0029，筛选损失 +0.0088）；建议优先修复稀疏筛选损失。"
   },
   {
     "id": "chart-005",
     "filename": "005_experiment-forest.png",
     "path": "D:\\DesktopFiles\\abwang\\riskmind_v2\\workbench\\科企贷-演示\\scratch\\charts\\005_experiment-forest.png",
     "rel_path": "scratch/charts/005_experiment-forest.png",
-    "title": "受控实验 · AUC 差值与 95% 置信区间",
+    "title": "科企贷 · EXP02 相对 EXP01 的受控实验",
     "created_at": "2026-12-01T09:15:42+00:00",
-    "size": 107908
+    "size": 78101,
+    "updated_at": "2026-12-01T16:07:21+00:00",
+    "category": "diagnostic",
+    "caption": "共展示 1 项受控实验相对父节点的 oof_auc 变化，另含 1 个零增量基准锚点，其中 0 项 95% CI 不跨零（显著上升 0 项、显著下降 0 项）。 最大正向变化来自 EXP02（+0.0002），CI 跨零，尚未证实正向增益。",
+    "evidence_sources": [
+      {
+        "path": "workspace/experiments/C_vs_A_bootstrap.json",
+        "run_id": "EXP02",
+        "sha256": "ba0ea3d4f9fcaf7bf97eb48de6c14592dcf61908e9808e4e251295d439f24f3d"
+      }
+    ]
   },
   {
     "id": "chart-006",
@@ -73,7 +84,7 @@
     "title": "独立 OOT · 分档坏率与分数分布",
     "created_at": "2026-12-01T09:16:30+00:00",
     "size": 324382,
-    "caption": "独立 OOT整体坏率 8.1%，最低分档（501–556）坏率 24.4% vs 最高分档 1.6%；若按 85% 通过率截断（≥565 分），通过客群坏率降至 5.1%（拦截 46% 坏样本）。",
+    "caption": "独立 OOT 整体坏率 8.1%，最低分档（501–556）坏率 24.4% vs 最高分档 1.6%；若按 85% 通过率截断（≥565 分），通过客群坏率降至 5.1%（拦截 46% 坏样本）。",
     "category": "review",
     "key": "scorecard:fe275e150a154be09d23efefe952f6bf:08430763d0536f3d082eeb51dd885d0db87a041939db19bb364c41fedd3c260c:oot:score-profile:fc13f93132a67033cbc27d2457eeb6d257879a7d94c1111e5c447e3175cc07c7"
   },

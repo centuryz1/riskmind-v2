@@ -26,9 +26,16 @@ try {
     fs.mkdirSync(path.dirname(destination), { recursive: true });
     fs.copyFileSync(recordPath(root, item.path), destination);
   }
+  // Include the release's saved default model even when its credentials are absent.
+  // A manifest-only copy otherwise misses the configuration used by start_v2.cmd.
+  fs.copyFileSync(path.join(root, "workbench", "_settings.json"), path.join(temporary, "workbench", "_settings.json"));
   for (const key of Object.keys(process.env)) {
     if (/(?:_API_KEY|_AUTH_TOKEN|_OAUTH_TOKEN)$/.test(key)) delete process.env[key];
   }
+  // Emulate a stale environment token for a different API endpoint. This is a
+  // synthetic token and unreachable loopback URL, never a real model credential.
+  process.env.ANTHROPIC_AUTH_TOKEN = "demo-handoff-unused-placeholder";
+  process.env.ANTHROPIC_BASE_URL = "http://127.0.0.1:1/incompatible-anthropic";
   process.env.RISKMIND_V2_WORKBENCH = path.join(temporary, "workbench");
   process.env.PI_CODING_AGENT_DIR = path.join(temporary, "empty-model-config");
   process.env.RISKMIND_V2_TELEMETRY = "1";
@@ -55,6 +62,24 @@ try {
   const health = await json("/api/v2/health");
   assert.equal(health.models.length, 0, "This acceptance run must have no configured model credentials");
   const listing = await json("/api/v2/cases");
+  const emptyCaseId = "empty-handoff-probe";
+  const created = await fetch(`${origin}/api/v2/cases`, {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ caseId: emptyCaseId, goal: "Read-only handoff acceptance" }),
+    signal: AbortSignal.timeout(30_000),
+  });
+  assert.equal(created.status, 201, "An empty project can be created without model credentials");
+  const emptyApi = `/api/v2/cases/${emptyCaseId}`;
+  const emptyView = await json(emptyApi);
+  assert.equal(emptyView.conversation.messages.length, 0);
+  assert.equal((await json(`${emptyApi}/research`)).state.runs.length, 0, "An empty project must not inherit old experiments");
+  const rejectedChat = await fetch(`${origin}${emptyApi}/chat`, {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ message: "Only reply OK" }), signal: AbortSignal.timeout(30_000),
+  });
+  assert.equal(rejectedChat.status, 400, "Sending requires model credentials");
+  assert.match((await rejectedChat.json()).error, /尚未配置|凭据/);
+  assert.equal((await json(emptyApi)).conversation.messages.length, 0, "A rejected send must not append a user message");
   const items = [];
   for (const entry of manifest.cases) {
     assert.ok(listing.cases.some((item: any) => item.caseId === entry.id));
@@ -111,6 +136,8 @@ try {
   }
   await app!.close();
   origin = await open();
+  assert.equal((await json(emptyApi)).conversation.messages.length, 0);
+  assert.equal((await json(`${emptyApi}/research`)).state.runs.length, 0);
   for (const entry of manifest.cases) {
     const api = `/api/v2/cases/${encodeURIComponent(entry.id)}`;
     assert.equal((await json(`${api}/research`)).state.runs.length, entry.research_run_count);
@@ -118,7 +145,10 @@ try {
     assert.equal((await json(`${api}/telemetry`)).summary.totalRuns, items.find(item => item.case === entry.id)!.telemetry_runs);
   }
   verifyDemoManifest(temporary, manifest); // Opening/switching/exporting must preserve the source records.
-  console.log(JSON.stringify({ passed: true, credentials: "empty isolated model directory", restarted: true, records_unchanged: true, cases: items }, null, 2));
+  console.log(JSON.stringify({ passed: true, credentials: "empty isolated model directory", release_settings_loaded: true,
+    stale_endpoint_environment: "synthetic token with incompatible loopback endpoint",
+    empty_project_readable: true, no_credentials_chat_status: rejectedChat.status,
+    restarted: true, records_unchanged: true, cases: items }, null, 2));
   if (serve) {
     console.log(`DEMO_PREVIEW_URL=${origin}`);
     await new Promise<void>(resolve => { process.once("SIGINT", resolve); process.once("SIGTERM", resolve); });
